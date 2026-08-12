@@ -267,8 +267,8 @@ export default function FriendsTabScreen() {
 
     return [
       ...challengeRows,
-      ...(interactionRow ? [interactionRow] : []),
       ...baseRows.slice(0, insertionIndex),
+      ...(interactionRow ? [interactionRow] : []),
       suggestionRow,
       ...baseRows.slice(insertionIndex),
     ];
@@ -1523,13 +1523,14 @@ export default function FriendsTabScreen() {
     }
 
     if (row?.rowType === 'interaction-suggestions') {
+      const visibleInteractions = interactionSuggestions.slice(0, 3);
       return (
         <View style={[formStyles.card, styles.sectionCard]}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recently Interacted</Text>
-            <Text style={styles.sectionCount}>{interactionSuggestions.length}</Text>
+            <Text style={styles.sectionCount}>{visibleInteractions.length}</Text>
           </View>
-          {interactionSuggestions.map((item) => {
+          {visibleInteractions.map((item) => {
             const requestPending = !!pendingSuggestionRequests[item?.uid]
               || pendingOutgoing.some((request) => request?.uid === item?.uid);
             return renderUserRow(item, {
@@ -1566,16 +1567,17 @@ export default function FriendsTabScreen() {
     }
 
     if (row?.rowType === 'suggestions') {
+      const visibleSuggestions = activitySuggestions.slice(0, 3);
       return (
         <View style={[formStyles.card, styles.sectionCard]}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Suggested For You</Text>
-            <Text style={styles.sectionCount}>{activitySuggestions.length}</Text>
+            <Text style={styles.sectionCount}>{visibleSuggestions.length}</Text>
           </View>
-          {!activitySuggestions.length ? (
+          {!visibleSuggestions.length ? (
             <Text style={styles.emptyText}>No suggestions right now.</Text>
           ) : (
-            activitySuggestions.map((item) => {
+            visibleSuggestions.map((item) => {
               const requestPending = !!pendingSuggestionRequests[item?.uid]
                 || pendingOutgoing.some((request) => request?.uid === item?.uid);
               return renderUserRow(item, {
