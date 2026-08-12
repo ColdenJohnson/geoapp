@@ -69,10 +69,6 @@
     <string>Allow $(PRODUCT_NAME) to access your Face ID biometric data.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2025 Colden Johnson. All rights reserved.</string>
-    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your location</string>
-    <key>NSLocationAlwaysUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your location</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>SideQuest uses your location to show nearby photo challenges and enable on‑site submissions.</string>
     <key>NSMicrophoneUsageDescription</key>
