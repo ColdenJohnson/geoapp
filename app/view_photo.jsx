@@ -62,9 +62,11 @@ import {
   subscribeUploadQueue,
   syncQueuedPhotosForPin,
 } from '@/lib/uploadQueue';
+import auth from '@react-native-firebase/auth';
 import BottomBar from '@/components/ui/BottomBar';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
+import { PUBLIC_BASE_URL } from '@/lib/apiClient';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, shadows, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
@@ -1221,7 +1223,17 @@ export default function ViewPhotoScreen() {
     setSavingToLibrary(true);
     const localUri = `${FileSystem.cacheDirectory}geo_save_${Date.now()}.jpg`;
     try {
-      const download = await FileSystem.downloadAsync(url, localUri);
+      const attribution = profile?.photo_attribution !== false;
+      let download;
+      if (attribution) {
+        const token = await auth().currentUser?.getIdToken();
+        const watermarkUrl = `${PUBLIC_BASE_URL}/photo/watermark?url=${encodeURIComponent(url)}`;
+        download = await FileSystem.downloadAsync(watermarkUrl, localUri, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      } else {
+        download = await FileSystem.downloadAsync(url, localUri);
+      }
       await MediaLibrary.saveToLibraryAsync(download.uri);
       showToast('Saved to camera roll.', 2000);
     } catch (error) {
@@ -1231,7 +1243,7 @@ export default function ViewPhotoScreen() {
       setSavingToLibrary(false);
       FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
     }
-  }, [selectedPhoto?.file_url, savingToLibrary, showToast]);
+  }, [selectedPhoto?.file_url, savingToLibrary, showToast, profile?.photo_attribution]);
 
   const retrySelectedPhotoUpload = useCallback(async () => {
     if (!selectedPhotoQueueId) return;

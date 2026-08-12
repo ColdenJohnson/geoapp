@@ -38,6 +38,9 @@ export default function EditProfileScreen() {
   const themePreferenceSyncInFlightRef = useRef(false);
   const desiredThemePreferenceRef = useRef(null);
   const acknowledgedThemePreferenceRef = useRef(null);
+  const photoAttributionSyncInFlightRef = useRef(false);
+  const desiredPhotoAttributionRef = useRef(null);
+  const acknowledgedPhotoAttributionRef = useRef(null);
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -45,6 +48,7 @@ export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const isDefaultPinPrivate = profile?.default_pin_private === true;
   const themePreference = normalizeThemePreference(profile?.theme_preference);
+  const isPhotoAttribution = profile?.photo_attribution !== false;
   const trimmedHandleInput = normalizeHandleInput(handleInput);
   const isHandleChanged = trimmedHandleInput !== '' && trimmedHandleInput !== (profile?.handle || '');
   const handleValidationMessage = isHandleChanged ? getHandleValidationMessage(handleInput) : null;
@@ -147,6 +151,50 @@ export default function EditProfileScreen() {
     setProfile((prev) => ({ ...(prev || {}), theme_preference: optimisticValue }));
     flushThemePreferenceUpdates();
   }, [flushThemePreferenceUpdates, setProfile, user?.uid]);
+
+  useEffect(() => {
+    const value = profile?.photo_attribution !== false;
+    acknowledgedPhotoAttributionRef.current = value;
+    desiredPhotoAttributionRef.current = value;
+  }, [profile?.photo_attribution]);
+
+  const flushPhotoAttributionUpdates = useCallback(async () => {
+    if (!user?.uid || photoAttributionSyncInFlightRef.current) return;
+    photoAttributionSyncInFlightRef.current = true;
+    try {
+      while (
+        typeof desiredPhotoAttributionRef.current === 'boolean' &&
+        desiredPhotoAttributionRef.current !== acknowledgedPhotoAttributionRef.current
+      ) {
+        const target = desiredPhotoAttributionRef.current;
+        const updated = await updateUserProfile(user.uid, { photo_attribution: target });
+        if (!updated || typeof updated?.photo_attribution !== 'boolean') {
+          const fallback = acknowledgedPhotoAttributionRef.current !== false;
+          desiredPhotoAttributionRef.current = fallback;
+          setProfile((prev) => ({ ...(prev || {}), photo_attribution: fallback }));
+          break;
+        }
+        acknowledgedPhotoAttributionRef.current = updated.photo_attribution !== false;
+        setProfile(updated);
+      }
+    } finally {
+      photoAttributionSyncInFlightRef.current = false;
+      if (
+        typeof desiredPhotoAttributionRef.current === 'boolean' &&
+        desiredPhotoAttributionRef.current !== acknowledgedPhotoAttributionRef.current
+      ) {
+        flushPhotoAttributionUpdates();
+      }
+    }
+  }, [setProfile, user?.uid]);
+
+  const onTogglePhotoAttribution = useCallback((nextValue) => {
+    if (!user?.uid) return;
+    const optimisticValue = !!nextValue;
+    desiredPhotoAttributionRef.current = optimisticValue;
+    setProfile((prev) => ({ ...(prev || {}), photo_attribution: optimisticValue }));
+    flushPhotoAttributionUpdates();
+  }, [flushPhotoAttributionUpdates, setProfile, user?.uid]);
 
   async function uploadImageToStorage(uri) {
     // Minimal: no compression here; reuse your existing pattern from Upload tab
@@ -413,6 +461,17 @@ export default function EditProfileScreen() {
               description="When enabled, new pins you create are friends-only unless you change privacy on that pin later."
               value={isDefaultPinPrivate}
               onValueChange={onToggleDefaultPinPrivacy}
+              disabled={!user?.uid}
+            />
+          </View>
+
+          <View style={[formStyles.card, styles.preferenceCard]}>
+            <Text style={styles.sectionTitle}>Downloads</Text>
+            <PreferenceToggleRow
+              label="Save photo attribution"
+              description="When enabled, photos you download include a SideQuest watermark."
+              value={isPhotoAttribution}
+              onValueChange={onTogglePhotoAttribution}
               disabled={!user?.uid}
             />
           </View>
