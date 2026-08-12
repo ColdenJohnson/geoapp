@@ -627,11 +627,17 @@ export default function ViewPhotoScreen() {
   const selectedPhotoUploadMessage = getOptimisticUploadStateMessage(selectedPhoto);
   const selectedPhotoQueueId = typeof selectedPhoto?.queue_id === 'string' ? selectedPhoto.queue_id : null;
   const selectedPhotoCanComment = Boolean(selectedPhoto && !selectedPhoto.optimistic);
+  const isAdmin = Boolean(
+    user?.uid &&
+    String(process.env.EXPO_PUBLIC_ADMIN_UIDS || process.env.EXPO_PUBLIC_ADMIN_UID || '')
+      .split(',').map((uid) => uid.trim()).filter(Boolean)
+      .includes(user.uid)
+  );
   const selectedPhotoCanDelete = Boolean(
     selectedPhoto &&
     !selectedPhoto.optimistic &&
     user?.uid &&
-    String(selectedPhoto?.created_by) === String(user.uid)
+    (isAdmin || String(selectedPhoto?.created_by) === String(user.uid))
   );
   const selectedPhotoDeletePending = Boolean(
     selectedPhoto?._id &&

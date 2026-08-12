@@ -197,37 +197,7 @@ EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=...
 EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
 EXPO_PUBLIC_FIREBASE_APP_ID=...
 
-## Backend base URL configuration
-
-- Local/dev: set `EXPO_PUBLIC_BASE_URL` in `.env.local` (already present). Example: `http://192.168.x.x:3500`.
-- Production builds: set `EXPO_PUBLIC_BASE_URL` in `.env.production`. This value is embedded at build time. Example currently:
-
-```
-EXPO_PUBLIC_BASE_URL=https://geode-backend-834952308922.us-central1.run.app
-```
-
-If the backend address changes, update the respective file and restart the dev server (for dev) or rebuild the app (for production).
-
-## When installing new packages:
-try not to do, but sometimes required ((when editing app.json)):
-npx expo prebuild --clean
-
-`npx expo install __`
-
-`npx pod-install ios`
-
-`npx expo run` & select `(ios)` or
-`npx expo run --device`
-`npx expo start`
-
-
-After this process, the app can be started normally using `npx expo start`
-
-## Publishing to app store:
-Set device to iOS device (arm 64)
-Do Product -> Archive
-
-Currently, CI/CD Pipeline largely deals with this
+> See `DEPLOYMENT.md` at repo root for startup commands, backend URL config, GCP deployment, and App Store publishing.
 
 ## Gource File
 https://github.com/acaudwell/Gource

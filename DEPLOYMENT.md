@@ -1,0 +1,91 @@
+# DEPLOYMENT
+
+## Local Development
+
+### Frontend (`geoapp/`)
+
+First build (installs native deps onto device):
+```bash
+npx expo run --device
+```
+
+Once built, start the dev server without rebuilding:
+```bash
+npx expo start
+```
+
+If you've added a new package that requires native changes (`app.json` edits, new native modules):
+```bash
+npx expo prebuild --clean
+npx expo install <package>
+npx pod-install ios
+npx expo run --device
+```
+
+Update `.env.local` IP to your machine's local IP before running:
+```bash
+ipconfig getifaddr en0
+# then set EXPO_PUBLIC_BASE_URL=http://<ip>:3500 in geoapp/.env.local
+```
+
+> Both host machine and physical device must be on the same network (or VPN in China).
+
+### Backend (`geoapp_backend/`)
+
+```bash
+npm run dev   # nodemon server.js — auto-restarts on changes
+node server.js  # one-shot, no auto-restart
+```
+
+Before starting: ensure your IP is whitelisted in MongoDB Atlas (Network Access → Add IP Address). The current setting is `0.0.0.0/0` (open).
+
+---
+
+## Production Config
+
+- **Backend URL:** `https://geode-backend-834952308922.us-central1.run.app`
+- **Health check:** `curl https://geode-backend-834952308922.us-central1.run.app/healthz/`
+- **GCP project:** `geoapp-fb`
+- **GCP service:** `geode-backend` (Cloud Run, `us-central1`)
+- **GCP account:** `coldenbjohnson@gmail.com` (authuser=1)
+
+Frontend production base URL is set in `geoapp/.env.production`:
+```
+EXPO_PUBLIC_BASE_URL=https://geode-backend-834952308922.us-central1.run.app
+```
+
+---
+
+## Google Cloud Backend Deployment
+
+### Auth (one-time / if session expired)
+```bash
+gcloud auth login                                         # must log in as coldenbjohnson@gmail.com
+gcloud auth configure-docker us-central1-docker.pkg.dev
+gcloud config set project geoapp-fb
+```
+
+> If not logged in as `coldenbjohnson@gmail.com`, tell the user to run `gcloud auth login` and select that account.
+
+### Check Status & Logs
+```bash
+# Service status
+gcloud run services describe geode-backend --region=us-central1
+
+# Tail logs (agent: run this to diagnose backend errors)
+gcloud run services logs read geode-backend --region=us-central1
+```
+
+---
+
+## iOS App Store
+
+1. Set device target to **iOS device (arm64)** in Xcode
+2. **Product → Archive**
+3. CI/CD pipeline handles this automatically for TestFlight
+
+---
+
+## Known TODOs
+
+- MongoDB is open to `0.0.0.0/0` — needs static egress IP from Cloud Run to lock down. Reference: https://medium.com/@burgossrodrigo/connecting-google-cloud-run-to-an-external-mongodb-cluster-with-a-static-ip-address-8adbc6485f3b
