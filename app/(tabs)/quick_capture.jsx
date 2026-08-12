@@ -28,12 +28,18 @@ import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { fetchRankedQuests } from '@/lib/api';
-import { normalizeChallengeCoordinate } from '@/lib/challengeGeoAccess';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
 import { radii, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
+
+function normalizeCoordinate(value) {
+  const latitude = Number(value?.coords?.latitude ?? value?.latitude);
+  const longitude = Number(value?.coords?.longitude ?? value?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return { latitude, longitude };
+}
 
 const MAX_LEN = 50;
 const PHOTO_ASPECT_RATIO = 3 / 4;
@@ -73,7 +79,7 @@ async function readCurrentLocation({ requestPermission = false } = {}) {
     }
 
     const lastKnownPosition = await Location.getLastKnownPositionAsync();
-    const lastKnownCoords = normalizeChallengeCoordinate(lastKnownPosition);
+    const lastKnownCoords = normalizeCoordinate(lastKnownPosition);
     if (lastKnownCoords) {
       return lastKnownCoords;
     }
@@ -81,7 +87,7 @@ async function readCurrentLocation({ requestPermission = false } = {}) {
     const currentPosition = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
-    return normalizeChallengeCoordinate(currentPosition);
+    return normalizeCoordinate(currentPosition);
   } catch (error) {
     console.warn('Failed to read quick capture location', error);
     return null;
@@ -231,17 +237,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     setForceQuestSearch(true);
   }, [normalizedQuestSearchInput]);
 
-  const ensureLocationForCreate = useCallback(async () => {
-    if (userCoords) {
-      return userCoords;
-    }
-    const coords = await readCurrentLocation({ requestPermission: true });
-    if (isMounted.current) {
-      setUserCoords(coords);
-    }
-    return coords;
-  }, [userCoords]);
-
   const handleCreateQuest = useCallback(async () => {
     if (!uri || uploading) return;
     const trimmed = message.trim();
@@ -252,10 +247,9 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       return;
     }
 
-    const challengeCoords = await ensureLocationForCreate();
-    if (!challengeCoords) {
-      Alert.alert('Location unavailable', 'Try again once we have your position.');
-      return;
+    const challengeCoords = userCoords || await readCurrentLocation({ requestPermission: true });
+    if (isMounted.current && challengeCoords) {
+      setUserCoords(challengeCoords);
     }
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
@@ -265,8 +259,10 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       const queuedItem = await enqueueNewChallengeUpload({
         sourceUri: uri,
         message: trimmed,
-        location: { coords: challengeCoords },
-        photoLocation: { coords: challengeCoords },
+        ...(challengeCoords ? {
+          location: { coords: challengeCoords },
+          photoLocation: { coords: challengeCoords },
+        } : {}),
       });
 
       void waitForUploadQueueItem(queuedItem.id)
@@ -285,7 +281,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, ensureLocationForCreate, message, router, uploading, uri]);
+  }, [applyUploadResult, message, router, uploading, uri, userCoords]);
 
   const handleAddToQuest = useCallback(async () => {
     if (!uri || uploading || !selectedQuest) return;
