@@ -162,6 +162,7 @@ export default function FriendsTabScreen() {
     refreshFriendActivity,
     loadMoreFriendActivity,
     dismissInteractionSuggestion,
+    dismissActivitySuggestion,
     removePendingChallenge,
     isAppTutorialStepVisible,
     advanceAppTutorial,
@@ -1581,26 +1582,29 @@ export default function FriendsTabScreen() {
                 keyPrefix: 'suggestion',
                 rowMuted: requestPending,
                 metaText: item?.mutual_count ? `${item.mutual_count} mutual ${item.mutual_count === 1 ? 'friend' : 'friends'}` : null,
-                rightAction: (suggestion) => {
-                  if (requestPending) {
-                    return (
-                      <Pressable disabled style={styles.iconActionBtn}>
-                        <MaterialIcons name="schedule" size={22} color={colors.textMuted} />
-                      </Pressable>
-                    );
-                  }
-
-                  return (
+                rightAction: (suggestion) => (
+                  <View style={styles.iconActionRow}>
                     <Pressable
-                      onPress={() => sendFriendRequest({ targetUid: suggestion.uid })}
-                      disabled={friendActionBusy}
+                      onPress={() => dismissActivitySuggestion(suggestion.uid)}
                       style={({ pressed }) => [styles.iconActionBtn, pressed && styles.pressed]}
                       hitSlop={8}
                     >
-                      <MaterialIcons name="person-add" size={22} color={colors.primary} />
+                      <MaterialIcons name="close" size={18} color={colors.textMuted} />
                     </Pressable>
-                  );
-                },
+                    {requestPending ? (
+                      <MaterialIcons name="schedule" size={26} color={colors.textMuted} />
+                    ) : (
+                      <Pressable
+                        onPress={() => sendFriendRequest({ targetUid: suggestion.uid })}
+                        disabled={friendActionBusy}
+                        style={({ pressed }) => [styles.iconActionBtn, pressed && styles.pressed]}
+                        hitSlop={8}
+                      >
+                        <MaterialIcons name="person-add" size={26} color={colors.primary} />
+                      </Pressable>
+                    )}
+                  </View>
+                ),
               });
             })
           )}
@@ -1661,6 +1665,7 @@ export default function FriendsTabScreen() {
     activitySuggestions,
     interactionSuggestions,
     dismissInteractionSuggestion,
+    dismissActivitySuggestion,
     colors,
     formStyles.card,
     friendActionBusy,

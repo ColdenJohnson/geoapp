@@ -778,6 +778,12 @@ export function AuthProvider({ children }) {
     await dismissFriendSuggestion(targetUid);
   }
 
+  async function dismissActivitySuggestion(targetUid) {
+    if (!targetUid) return;
+    setFriendActivitySuggestions((prev) => prev.filter((s) => s?.uid !== targetUid));
+    await dismissFriendSuggestion(targetUid);
+  }
+
   async function loadMoreFriendActivity() {
     if (!user?.uid) return null;
     if (friendActivityInFlightRef.current) return null;
@@ -985,6 +991,7 @@ export function AuthProvider({ children }) {
       refreshFriendActivity,
       loadMoreFriendActivity,
       dismissInteractionSuggestion,
+      dismissActivitySuggestion,
       markFriendActivitySeen,
       advanceAppTutorial,
       refreshStats,
