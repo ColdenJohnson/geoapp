@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
-import AsyncStorage from '@react-native-async-storage/async-storage';  // TODO: for production prefer expo-secure-store for tokens, or similar -- asyncstorage is plain key-value
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import auth from '@react-native-firebase/auth';
 import {
   fetchAchievementCatalog,
@@ -26,6 +27,7 @@ import { ThemeContext } from '@/hooks/ThemeContext';
 export const AuthContext = createContext();
 const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const FRIEND_ACTIVITY_TTL_MS = 10 * 60 * 1000;
+const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const FRIEND_ACTIVITY_PAGE_SIZE = 12;
 const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v2';
 const ACHIEVEMENT_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
@@ -229,6 +231,7 @@ export function AuthProvider({ children }) {
   const friendsCacheKey = (uid) => `friends_cache_${uid}`;
   const statsCacheKey = (uid) => `stats_cache_${uid}`;
   const topPhotosCacheKey = (uid) => `top_photos_cache_${uid}`;
+  const profileCacheKey = (uid) => `profile_cache_${uid}`;
   const achievementCelebration = achievementCelebrationQueue[0] || null;
 
   const applyStatsSnapshot = useCallback(async (nextStats) => {
@@ -388,9 +391,22 @@ export function AuthProvider({ children }) {
             : { uid: fbUser.uid, email: fbUser.email ?? null, phoneNumber: fbUser.phoneNumber ?? null }; // if prev (user) is null, then create new base from fbUser
           return { ...base, idToken, isNewAccountSession: isNewAccountSession(fbUser?.metadata) };
         });
-        await AsyncStorage.setItem('user_token', idToken);
+        await SecureStore.setItemAsync('user_token', idToken);
       } catch (error) {
         console.warn('Failed to hydrate auth token', error);
+        // Offline or token refresh failed — fall back to the last cached token so the
+        // user state is not left with idToken: null, which would cause incorrect gates to show.
+        try {
+          const cachedToken = await SecureStore.getItemAsync('user_token');
+          if (cachedToken && !cancelled) {
+            setUser((prev) => {
+              if (!prev?.uid) return prev;
+              return { ...prev, idToken: cachedToken };
+            });
+          }
+        } catch (cacheError) {
+          console.warn('Failed to read cached token as offline fallback', cacheError);
+        }
       }
     };
 
@@ -400,7 +416,7 @@ export function AuthProvider({ children }) {
         setProfile(null);
         setAchievementCelebrationQueue([]);
         setLoadingAuth(false);
-        Promise.resolve(AsyncStorage.removeItem('user_token')).catch((error) => {
+        Promise.resolve(SecureStore.deleteItemAsync('user_token')).catch((error) => {
           console.warn('Failed to clear auth token from cache', error);
         });
         return;
@@ -433,28 +449,64 @@ export function AuthProvider({ children }) {
     let cancelled = false;
 
     async function loadProfile() {
-      if (user?.uid) {
-        setLoadingProfile(true);
+      if (!user?.uid) {
         setProfile(null);
-        try {
-          const p = await fetchUsersByUID(user.uid);
-          if (cancelled) return;
+        setLoadingProfile(false);
+        return;
+      }
+
+      setLoadingProfile(true);
+      setProfile(null);
+
+      // Phase 1: serve from cache immediately to unblock the UI shield
+      let hadCachedProfile = false;
+      try {
+        const raw = await AsyncStorage.getItem(profileCacheKey(user.uid));
+        if (!cancelled && raw) {
+          const parsed = JSON.parse(raw);
+          const cachedAt = Number(parsed?.cachedAt);
+          const isProfileCacheFresh = Number.isFinite(cachedAt) && Date.now() - cachedAt < PROFILE_CACHE_TTL_MS;
+          if (parsed?.profile && isProfileCacheFresh) {
+            hadCachedProfile = true;
+            setProfile(parsed.profile);
+            setLoadingProfile(false);
+            if (parsed.profile?.photo_url) {
+              Image.prefetch(parsed.profile.photo_url).catch(() => {});
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to read profile cache', error);
+      }
+
+      // Phase 2: background refresh — always fetch fresh data, no loading state shown
+      try {
+        const p = await fetchUsersByUID(user.uid);
+        if (cancelled) return;
+        if (p) {
           if (p?.photo_url) {
             Image.prefetch(p.photo_url).catch((error) => {
               console.warn('Failed to prefetch profile photo', error);
             });
           }
           setProfile(p);
-        } finally {
-          if (!cancelled) {
-            setLoadingProfile(false);
-          }
+          setLoadingProfile(false);
+          AsyncStorage.setItem(
+            profileCacheKey(user.uid),
+            JSON.stringify({ profile: p, cachedAt: Date.now() })
+          ).catch((error) => {
+            console.warn('Failed to write profile cache', error);
+          });
         }
-      } else {
-        setProfile(null);
-        setLoadingProfile(false);
+      } catch {
+        // Network failed. If we had a cached profile it's already showing; otherwise clear the
+        // loading state so the app doesn't block behind an unavailable network.
+        if (!cancelled && !hadCachedProfile) {
+          setLoadingProfile(false);
+        }
       }
     }
+
     loadProfile();
 
     return () => {

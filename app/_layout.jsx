@@ -89,7 +89,6 @@ function IntroVideoGate({ onComplete }) {
 function RootLayoutContent() {
   const colorScheme = useColorScheme();
   const colors = usePalette();
-  const [isLoadingIntroGate, setIsLoadingIntroGate] = useState(true);
   const [shouldShowIntroGate, setShouldShowIntroGate] = useState(false);
   const introDismissedRef = useRef(false);
   const {
@@ -108,27 +107,16 @@ function RootLayoutContent() {
     const hydrateIntroGate = async () => {
       try {
         const hasSeenIntroVideo = await AsyncStorage.getItem(INTRO_VIDEO_SEEN_STORAGE_KEY);
-        if (!isActive) {
-          return;
-        }
+        if (!isActive) return;
         setShouldShowIntroGate(FORCE_INTRO_VIDEO || hasSeenIntroVideo !== 'true');
       } catch (error) {
-        if (!isActive) {
-          return;
-        }
+        if (!isActive) return;
         console.warn('Failed to load intro video state', error);
-        setShouldShowIntroGate(false);
-      } finally {
-        if (isActive) {
-          setIsLoadingIntroGate(false);
-        }
       }
     };
 
     hydrateIntroGate();
-    return () => {
-      isActive = false;
-    };
+    return () => { isActive = false; };
   }, []);
 
   const navigationTheme = useMemo(() => {
@@ -180,8 +168,8 @@ function RootLayoutContent() {
   const shouldShowCreateUsernameGate = Boolean(user?.uid && !loadingProfile && !profile?.handle);
   const shouldShieldAuthedApp = Boolean(user?.uid && (loadingProfile || shouldShowCreateUsernameGate));
 
-  // Show splash screen while loading / not authorized
-  if (loadingAuth || isLoadingIntroGate) {
+  // Show splash screen while Firebase auth state resolves
+  if (loadingAuth) {
     return (
       <>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
