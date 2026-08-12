@@ -52,6 +52,15 @@ target 'SideQuest' do
       :ccache_enabled => podfile_properties['apple.ccacheEnabled'] == 'true',
     )
 
+    # fmt consteval incompatibility with Xcode 26 / Apple Clang 17+
+    installer.pods_project.targets.each do |target|
+      if target.name == 'fmt'
+        target.build_configurations.each do |config|
+          config.build_settings['OTHER_CPLUSPLUSFLAGS'] = ['$(inherited)', '-DFMT_USE_CONSTEVAL=0']
+        end
+      end
+    end
+
     # This is necessary for Xcode 14, because it signs resource bundles by default
     # when building for devices.
     installer.target_installation_results.pod_target_installation_results
@@ -60,17 +69,6 @@ target 'SideQuest' do
         resource_bundle_target.build_configurations.each do |config|
           config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
         end
-      end
-    end
-
-    # Work around fmt 11 + newer Apple toolchain consteval compilation failures.
-    installer.pods_project.targets.each do |target|
-      next unless target.name == 'fmt'
-
-      target.build_configurations.each do |config|
-        # fmt 11.0.2 has consteval issues with newer Apple clang in C++20 mode.
-        # Keep this override scoped to fmt only.
-        config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
       end
     end
   end

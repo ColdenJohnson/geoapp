@@ -84,6 +84,9 @@ gcloud run services logs read geode-backend --region=us-central1
 2. **Product → Archive**
 3. CI/CD pipeline handles this automatically for TestFlight
 
+**Device UDID (Xiaohouzi, iPhone 14 Plus):** `00008110-0005651401B9401E`  
+Run non-interactively with: `npx expo run:ios --device 00008110-0005651401B9401E`
+
 ---
 
 ## Known TODOs
