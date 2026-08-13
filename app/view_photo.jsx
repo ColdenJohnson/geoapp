@@ -1284,7 +1284,7 @@ export default function ViewPhotoScreen() {
 
   const handleCommentDraftChange = useCallback((nextValue) => {
     const nextDraft = typeof nextValue === 'string'
-      ? nextValue.slice(0, COMMENT_MAX_LENGTH)
+      ? nextValue.replace(/\n{2,}/g, '\n').slice(0, COMMENT_MAX_LENGTH)
       : '';
     setCommentDraft(nextDraft);
     setCommentSelection((current) => {
@@ -1363,7 +1363,7 @@ export default function ViewPhotoScreen() {
   }, []);
 
   const submitComment = useCallback(async () => {
-    const normalizedText = commentDraft.trim();
+    const normalizedText = commentDraft.trim().replace(/\n{2,}/g, '\n');
     if (!selectedPhotoCanComment || !selectedPhotoId || !normalizedText) {
       return;
     }
