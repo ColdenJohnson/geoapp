@@ -72,6 +72,7 @@ import { radii, shadows, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
 const COMMENT_MAX_LENGTH = 200;
+const COMMENT_MAX_LINES = 5;
 const EMOJI_PICKER_W = 200;
 const EMOJI_PICKER_H = 104;
 const MENTION_PICKER_WIDTH = 248;
@@ -1284,7 +1285,7 @@ export default function ViewPhotoScreen() {
 
   const handleCommentDraftChange = useCallback((nextValue) => {
     const nextDraft = typeof nextValue === 'string'
-      ? nextValue.replace(/\n{2,}/g, '\n').slice(0, COMMENT_MAX_LENGTH)
+      ? nextValue.split('\n').slice(0, COMMENT_MAX_LINES).join('\n').slice(0, COMMENT_MAX_LENGTH)
       : '';
     setCommentDraft(nextDraft);
     setCommentSelection((current) => {
@@ -1363,7 +1364,7 @@ export default function ViewPhotoScreen() {
   }, []);
 
   const submitComment = useCallback(async () => {
-    const normalizedText = commentDraft.trim().replace(/\n{2,}/g, '\n');
+    const normalizedText = commentDraft.trim().split('\n').slice(0, COMMENT_MAX_LINES).join('\n');
     if (!selectedPhotoCanComment || !selectedPhotoId || !normalizedText) {
       return;
     }
