@@ -152,7 +152,7 @@ export default function ViewPhotoChallengeScreen() {
   const { message: toastMessage, show: showToast } = useToast(3500);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { user, friends } = useContext(AuthContext);
+  const { user, friends, dailyChallengeInfo } = useContext(AuthContext);
 
   const promptParamText = normalizeParamText(promptParam);
   const handleParamText = normalizeParamText(handleParam);
@@ -164,6 +164,12 @@ export default function ViewPhotoChallengeScreen() {
     challengeMeta.created_by === user.uid
   );
   const isPrivateChallenge = challengeMeta?.isPrivate === true;
+  const isPhotosLocked = Boolean(
+    dailyChallengeInfo?.pinId &&
+    dailyChallengeInfo.pinId === pinId &&
+    !dailyChallengeInfo.viewerHasUploaded
+  );
+
   const uploadBlockedMessage = useMemo(() => {
     if (!pinId) {
       return 'No valid challenge selected.';
@@ -591,6 +597,11 @@ export default function ViewPhotoChallengeScreen() {
       <View style={styles.container}>
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 24 }} />
+        ) : isPhotosLocked ? (
+          <View style={styles.lockedState}>
+            <MaterialIcons name="lock" size={48} color={colors.textMuted} />
+            <Text style={styles.lockedTitle}>Join to unlock</Text>
+          </View>
         ) : (
           <FlatList
             data={sortedPhotos}
@@ -989,5 +1000,18 @@ function createStyles(colors) {
       textAlign: 'center',
       lineHeight: 20,
     },
+    lockedState: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+      gap: spacing.sm,
+    },
+    lockedTitle: {
+      ...textStyles.title,
+      color: colors.text,
+      textAlign: 'center',
+    },
+
   });
 }

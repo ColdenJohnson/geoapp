@@ -47,6 +47,7 @@ import {
   requestContactsPermission,
 } from '@/lib/contactDiscovery';
 import { buildViewPhotoChallengePhotoRoute, buildViewPhotoChallengeRoute } from '@/lib/navigation';
+import { setUploadSubmitResolver } from '@/lib/promiseStore';
 import { usePalette } from '@/hooks/usePalette';
 import { CTAButton, SecondaryButton } from '@/components/ui/Buttons';
 import { createFormStyles } from '@/components/ui/FormStyles';
@@ -167,6 +168,9 @@ export default function FriendsTabScreen() {
     isAppTutorialStepVisible,
     advanceAppTutorial,
     applyUploadResult,
+    dailyChallengeInfo,
+    friendActivityDailyChallengePinId,
+    markDailyChallengeCompleted,
   } = useContext(AuthContext);
   const { handle: sharedHandleParam } = useLocalSearchParams();
   const [activeTab, setActiveTab] = useState('activity');
@@ -855,6 +859,27 @@ export default function FriendsTabScreen() {
       createdByHandle: challenge.challenge_created_by_handle || '',
     }));
   }, [router]);
+
+  const handleDailyChallengeUpload = useCallback(() => {
+    if (!dailyChallengeInfo?.pinId) return;
+    Haptics.selectionAsync().catch(() => {});
+    const uploadRequestId = `daily-upload-${dailyChallengeInfo.pinId}-${Date.now()}`;
+    setUploadSubmitResolver((submitResult) => {
+      if (submitResult?.submitted) {
+        markDailyChallengeCompleted(dailyChallengeInfo.pinId);
+      }
+    }, uploadRequestId);
+    router.push({
+      pathname: '/upload',
+      params: {
+        next: '/view_photochallenge',
+        pinId: dailyChallengeInfo.pinId,
+        prompt: dailyChallengeInfo.prompt || '',
+        created_by_handle: dailyChallengeInfo.creatorHandleRaw || '',
+        uploadRequestId,
+      },
+    });
+  }, [dailyChallengeInfo, markDailyChallengeCompleted, router]);
 
   const runFriendSearch = useCallback(async (query, { showLoading = false, allowShort = false } = {}) => {
     const trimmed = normalizeHandleQuery(query ?? friendSearchInput);
@@ -1617,6 +1642,13 @@ export default function FriendsTabScreen() {
     const item = row?.item;
     const handleLabel = getHandleLabel({ handle: item?.actor_handle });
     const showQuestPhoto = !item?.comment_text && !!item?.challenge_photo_url;
+    // Lock daily-challenge photos until we KNOW the viewer has uploaded.
+    // friendActivityDailyChallengePinId comes from the same server response as the items,
+    // eliminating the race with the separate refreshDailyChallenge call.
+    const isPhotoLocked = showQuestPhoto
+      && !!friendActivityDailyChallengePinId
+      && item.pin_id === friendActivityDailyChallengePinId
+      && dailyChallengeInfo?.viewerHasUploaded !== true;
 
     return (
       <View style={styles.activityEntry}>
@@ -1642,21 +1674,30 @@ export default function FriendsTabScreen() {
 
         <Pressable
           disabled={!item?.pin_id}
-          onPress={() => openChallenge(item)}
+          onPress={isPhotoLocked ? handleDailyChallengeUpload : () => openChallenge(item)}
           style={({ pressed }) => [
             styles.activityContent,
             item?.comment_text && styles.activityContentComment,
-            !item?.can_open && styles.activityBodyStatic,
+            !item?.can_open && !isPhotoLocked && styles.activityBodyStatic,
             item?.pin_id && pressed && styles.pressed,
           ]}
         >
           {showQuestPhoto ? (
-            <Image
-              source={{ uri: item.challenge_photo_url }}
-              style={styles.activityImage}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
+            <View style={styles.activityImageContainer}>
+              <Image
+                source={{ uri: item.challenge_photo_url }}
+                style={styles.activityImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                blurRadius={isPhotoLocked ? 76 : 0}
+              />
+              {isPhotoLocked ? (
+                <View style={styles.activityImageLockOverlay}>
+                  <MaterialIcons name="lock" size={22} color="#FFFFFF" />
+                  <Text style={styles.activityImageLockText}>Join to unlock</Text>
+                </View>
+              ) : null}
+            </View>
           ) : null}
           <Text style={styles.activityPrompt}>{item?.challenge_prompt}</Text>
           {item?.comment_text ? <Text style={styles.activityComment}>"{item.comment_text}"</Text> : null}
@@ -1671,6 +1712,9 @@ export default function FriendsTabScreen() {
     colors,
     formStyles.card,
     friendActionBusy,
+    dailyChallengeInfo,
+    friendActivityDailyChallengePinId,
+    handleDailyChallengeUpload,
     handleDeclineChallenge,
     handleUploadForChallenge,
     handleViewChallengeQuest,
@@ -2120,12 +2164,28 @@ function createStyles(colors) {
       width: '100%',
       maxWidth: 320,
     },
+    activityImageContainer: {
+      width: '100%',
+      maxWidth: 320,
+    },
     activityImage: {
       width: '100%',
       maxWidth: 320,
       aspectRatio: 3 / 4,
       borderRadius: radii.md,
       backgroundColor: colors.bg,
+    },
+    activityImageLockOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      backgroundColor: 'rgba(0,0,0,0.25)',
+      borderRadius: radii.md,
+    },
+    activityImageLockText: {
+      ...textStyles.bodySmallBold,
+      color: '#FFFFFF',
     },
     activityFooter: {
       marginTop: spacing.xs,

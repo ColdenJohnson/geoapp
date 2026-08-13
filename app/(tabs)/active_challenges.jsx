@@ -144,13 +144,13 @@ function prefetchChallengeTeaserPhotos(challengeItems) {
 
 async function readRankedQuestCache(uid) {
   if (!uid) {
-    return { challenges: null, hadCache: false };
+    return { challenges: null, hadCache: false, dailyChallengePinId: null };
   }
 
   try {
     const raw = await AsyncStorage.getItem(rankedQuestCacheKey(uid));
     if (!raw) {
-      return { challenges: null, hadCache: false };
+      return { challenges: null, hadCache: false, dailyChallengePinId: null };
     }
 
     const parsed = JSON.parse(raw);
@@ -158,27 +158,35 @@ async function readRankedQuestCache(uid) {
       ? parsed.challenges.map(normalizeCachedChallenge).filter(Boolean)
       : null;
     if (!challenges) {
-      return { challenges: null, hadCache: false };
+      return { challenges: null, hadCache: false, dailyChallengePinId: null };
     }
 
-    return { challenges, hadCache: true };
+    const today = new Date().toISOString().slice(0, 10);
+    const dailyChallengePinId = typeof parsed?.dailyChallengePinId === 'string' && parsed.dailyChallengePinIdDate === today
+      ? parsed.dailyChallengePinId
+      : null;
+
+    return { challenges, hadCache: true, dailyChallengePinId };
   } catch (error) {
     console.warn('Failed to read ranked quests cache', error);
-    return { challenges: null, hadCache: false };
+    return { challenges: null, hadCache: false, dailyChallengePinId: null };
   }
 }
 
-async function writeRankedQuestCache(uid, challenges) {
+async function writeRankedQuestCache(uid, challenges, dailyChallengePinId = null) {
   if (!uid || !Array.isArray(challenges)) {
     return;
   }
 
   try {
+    const pinId = typeof dailyChallengePinId === 'string' ? dailyChallengePinId : null;
     await AsyncStorage.setItem(
       rankedQuestCacheKey(uid),
       JSON.stringify({
         challenges,
         fetchedAt: Date.now(),
+        dailyChallengePinId: pinId,
+        dailyChallengePinIdDate: pinId ? new Date().toISOString().slice(0, 10) : null,
       })
     );
   } catch (error) {
@@ -248,6 +256,18 @@ export function mergeRefreshedChallengesWithSessionQueue(
     challenges: [...preservedVisibleChallenges, ...upcomingChallenges, ...deferredChallenges],
     deferredPinIds: nextDeferredPinIds,
   };
+}
+
+// Moves the daily challenge to position 0 in the array without mutating it.
+// Returns the same reference if already first or not found (safe to use on every cache write).
+function withDailyChallengeFirst(arr, pinId) {
+  if (!pinId || !Array.isArray(arr) || arr.length === 0) return arr;
+  const idx = arr.findIndex((c) => c?.pinId === pinId);
+  if (idx <= 0) return arr;
+  const next = [...arr];
+  const [daily] = next.splice(idx, 1);
+  next.unshift(daily);
+  return next;
 }
 
 function normalizeTeaserComment(comment) {
@@ -474,7 +494,7 @@ export default function ActiveChallengesScreen() {
   const insets = useSafeAreaInsets();
   const bottomTabOverflow = useBottomTabOverflow();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { user, friends, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
+  const { user, friends, isAppTutorialStepVisible, advanceAppTutorial, dailyChallengeInfo, markDailyChallengeCompleted } = useContext(AuthContext);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
@@ -501,6 +521,8 @@ export default function ActiveChallengesScreen() {
   const [friendSelectorBusy, setFriendSelectorBusy] = useState(false);
   // Map of pinId -> Set<recipientUid> tracking challenges sent this session
   const sentChallengesRef = useRef({});
+  // Ref so loadChallenges (memoized on user?.uid only) can always read the current daily challenge pinId.
+  const dailyChallengePinIdRef = useRef(dailyChallengeInfo?.pinId ?? null);
   const cardPan = useRef(new Animated.ValueXY()).current;
   const swipeAnimatingPinId = useRef(null);
   const longPressTimerRef = useRef(null);
@@ -744,6 +766,7 @@ export default function ActiveChallengesScreen() {
 
   useEffect(() => {
     resetSessionChallengeCache(user?.uid);
+    dailyChallengePinIdRef.current = null;
     setChallenges([]);
     setLoading(true);
     setRefreshing(false);
@@ -770,10 +793,16 @@ export default function ActiveChallengesScreen() {
     };
   }, []);
 
+  // Keep the ref current so loadChallenges always reads the latest daily challenge pinId.
+  useEffect(() => {
+    dailyChallengePinIdRef.current = dailyChallengeInfo?.pinId ?? null;
+  }, [dailyChallengeInfo?.pinId]);
+
   const loadChallenges = useCallback(async ({ showSpinner = true, mode = 'all', force = false } = {}) => {
+    const pinId = dailyChallengePinIdRef.current;
     const cachedRows = force ? null : SESSION_CHALLENGE_CACHE[mode];
     if (Array.isArray(cachedRows)) {
-      setChallenges(cachedRows);
+      setChallenges(withDailyChallengeFirst(cachedRows, pinId));
       setLoading(false);
       setRefreshing(false);
       return true;
@@ -781,11 +810,12 @@ export default function ActiveChallengesScreen() {
 
     let hydratedFromDiskCache = false;
     if (!force && mode === 'all') {
-      const { challenges: cachedChallenges, hadCache } = await readRankedQuestCache(user?.uid);
+      const { challenges: cachedChallenges, hadCache, dailyChallengePinId: cachedDailyPinId } = await readRankedQuestCache(user?.uid);
       if (hadCache) {
-        SESSION_CHALLENGE_CANONICAL_CACHE.all = cachedChallenges;
-        SESSION_CHALLENGE_CACHE.all = cachedChallenges;
-        setChallenges(cachedChallenges);
+        const sortedDisk = withDailyChallengeFirst(cachedChallenges, pinId || cachedDailyPinId);
+        SESSION_CHALLENGE_CANONICAL_CACHE.all = sortedDisk;
+        SESSION_CHALLENGE_CACHE.all = sortedDisk;
+        setChallenges(sortedDisk);
         setLoading(false);
         hydratedFromDiskCache = true;
       }
@@ -836,7 +866,7 @@ export default function ActiveChallengesScreen() {
             }));
           }
           if (user?.uid && Array.isArray(SESSION_CHALLENGE_CANONICAL_CACHE.all)) {
-            await writeRankedQuestCache(user.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all);
+            await writeRankedQuestCache(user.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all, dailyChallengePinIdRef.current);
           }
         }
       }
@@ -849,12 +879,14 @@ export default function ActiveChallengesScreen() {
         );
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.push(...deferredPinIds);
-        SESSION_CHALLENGE_CACHE.all = mergedChallenges;
-        prefetchChallengeTeaserPhotos(mergedChallenges);
+        const freshPinId = dailyChallengePinIdRef.current;
+        const sortedMerged = withDailyChallengeFirst(mergedChallenges, freshPinId);
+        SESSION_CHALLENGE_CACHE.all = sortedMerged;
+        prefetchChallengeTeaserPhotos(sortedMerged);
         if (user?.uid) {
-          await writeRankedQuestCache(user.uid, hydratedChallenges);
+          await writeRankedQuestCache(user.uid, hydratedChallenges, freshPinId);
         }
-        setChallenges(mergedChallenges);
+        setChallenges(sortedMerged);
         return true;
       }
       SESSION_CHALLENGE_CACHE[mode] = hydratedChallenges;
@@ -892,6 +924,17 @@ export default function ActiveChallengesScreen() {
   useEffect(() => {
     closeChallengeOptions();
   }, [closeChallengeOptions, queueMode]);
+
+  // Race-case fix: dailyChallengeInfo may arrive after loadChallenges has already set challenges
+  // from the disk cache. When the pinId first becomes available, reorder the live state and
+  // the session cache so the next merge also preserves position 0.
+  useEffect(() => {
+    if (!dailyChallengeInfo?.pinId || queueMode !== 'all') return;
+    setChallenges((current) => withDailyChallengeFirst(current, dailyChallengeInfo.pinId));
+    if (SESSION_CHALLENGE_CACHE.all) {
+      SESSION_CHALLENGE_CACHE.all = withDailyChallengeFirst(SESSION_CHALLENGE_CACHE.all, dailyChallengeInfo.pinId);
+    }
+  }, [dailyChallengeInfo?.pinId, queueMode]);
 
   const handleQuestSearchInputChange = useCallback((value) => {
     setQuestSearchInput(value);
@@ -996,6 +1039,9 @@ export default function ActiveChallengesScreen() {
     setUploadSubmitResolver((submitResult) => {
       if (submitResult?.submitted) {
         advanceChallengeQueue('upload', challenge.pinId);
+        if (dailyChallengeInfo?.pinId === challenge.pinId) {
+          markDailyChallengeCompleted(challenge.pinId);
+        }
       }
     }, uploadRequestId);
     router.push({
@@ -1012,7 +1058,7 @@ export default function ActiveChallengesScreen() {
     // Only lock while handing off into the upload flow. Once the user is back on quests,
     // let the upload finish in the background without freezing the deck.
     setUploadingPinId(null);
-  }, [advanceChallengeQueue, dismissQuestTutorial, router]);
+  }, [advanceChallengeQueue, dailyChallengeInfo?.pinId, dismissQuestTutorial, markDailyChallengeCompleted, router]);
 
   const handleUpSwipeAction = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
@@ -1428,6 +1474,7 @@ export default function ActiveChallengesScreen() {
     const teaserComment = challenge.teaserTopComment;
     const showsBottomTeaser = !!friendParticipationLabel || !!teaserComment?.text;
     const challengeTags = getQuestDisplayTagIds(challenge);
+    const isDailyChallenge = !!dailyChallengeInfo?.pinId && challenge.pinId === dailyChallengeInfo.pinId;
 
     return (
       <Animated.View
@@ -1500,6 +1547,11 @@ export default function ActiveChallengesScreen() {
                   <Text style={styles.challengeBannerLabel} numberOfLines={1}>
                     {`challenged by @${challenge.challengeBanner.senderHandle || 'friend'}`}
                   </Text>
+                </View>
+              ) : isDailyChallenge ? (
+                <View style={styles.challengeBannerContent}>
+                  <MaterialIcons name="today" size={16} color={colors.primary} />
+                  <Text style={styles.dailyChallengeBannerLabel} numberOfLines={1}>Daily Challenge</Text>
                 </View>
               ) : challengeTags.length ? (
                 <ScrollView
@@ -1694,11 +1746,13 @@ export default function ActiveChallengesScreen() {
     challengeOptions,
     queueMode,
     styles,
+    colors,
     handleDeclineChallenge,
     handleViewPhotos,
     handleShareChallenge,
     interactionLocked,
     toggleChallengeSavedState,
+    dailyChallengeInfo?.pinId,
   ]);
 
   return (
@@ -1809,14 +1863,24 @@ export default function ActiveChallengesScreen() {
                   <MaterialIcons name="refresh" size={22} color={colors.text} />
                 </Pressable>
                 {showAdminQuestTools ? (
-                  <Pressable
-                    style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
-                    onPress={() => router.push('/admin/quest-tags')}
-                    accessibilityLabel="Open admin quest tagging"
-                    testID="quest-admin-tags-button"
-                  >
-                    <MaterialIcons name="admin-panel-settings" size={22} color={colors.text} />
-                  </Pressable>
+                  <>
+                    <Pressable
+                      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
+                      onPress={() => router.push('/admin/quest-tags')}
+                      accessibilityLabel="Open admin quest tagging"
+                      testID="quest-admin-tags-button"
+                    >
+                      <MaterialIcons name="admin-panel-settings" size={22} color={colors.text} />
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
+                      onPress={() => router.push('/admin/daily-challenge')}
+                      accessibilityLabel="Open daily challenge admin"
+                      testID="quest-admin-daily-button"
+                    >
+                      <MaterialIcons name="today" size={22} color={colors.text} />
+                    </Pressable>
+                  </>
                 ) : null}
               </View>
               <View style={styles.headerSearchRow}>
@@ -2312,6 +2376,15 @@ function createStyles(colors) {
       color: '#FFFFFF',
       textTransform: 'uppercase',
       letterSpacing: 0.8,
+      flex: 1,
+      flexShrink: 1,
+    },
+    dailyChallengeBannerLabel: {
+      ...textStyles.eyebrow,
+      color: '#FFFFFF',
+      textTransform: 'uppercase',
+      letterSpacing: 0.8,
+      fontSize: 13,
       flex: 1,
       flexShrink: 1,
     },
