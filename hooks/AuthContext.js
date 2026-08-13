@@ -30,7 +30,7 @@ const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const FRIEND_ACTIVITY_TTL_MS = 10 * 60 * 1000;
 const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const FRIEND_ACTIVITY_PAGE_SIZE = 12;
-const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v2';
+const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v3';
 const ACHIEVEMENT_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 export const APP_TUTORIAL_STEPS = Object.freeze({
   QUESTS_TAB: 'quests_tab',

@@ -216,25 +216,33 @@ export function ProfileStatsCard({
     : Number.isFinite(fallbackProfile?.photo_count)
       ? fallbackProfile.photo_count
       : 0;
+  const resolvedDailyCount = Number.isFinite(stats?.daily_challenge_count)
+    ? stats.daily_challenge_count
+    : Number.isFinite(fallbackProfile?.daily_challenge_count)
+      ? fallbackProfile.daily_challenge_count
+      : 0;
   const statItems = [
-    { key: 'friends', label: 'Friends', icon: 'people', value: resolvedFriendCount },
-    { key: 'quests', label: 'Quests', icon: 'explore', value: resolvedQuestCount },
-    { key: 'photos', label: 'Photos', icon: 'photo-camera', value: resolvedPhotoCount },
+    { key: 'friends', singular: 'Friend', plural: 'Friends', icon: 'people', value: resolvedFriendCount },
+    { key: 'photos', singular: 'Photo', plural: 'Photos', icon: 'photo-camera', value: resolvedPhotoCount },
+    { key: 'dailies', singular: 'Daily', plural: 'Daily', icon: 'today', value: resolvedDailyCount },
   ];
 
   return (
     <View style={styles.statsCard}>
       <View style={styles.statsRow}>
-        {statItems.map((item, index) => (
-          <View key={item.key} style={styles.statCluster}>
-            {index > 0 ? <Text style={styles.statsSeparator}>•</Text> : null}
-            <View style={styles.statItem} accessibilityLabel={`${item.value} ${item.label}`}>
-              <MaterialIcons name={item.icon} size={14} style={styles.statIcon} />
-              <Text style={styles.statNumber}>{item.value}</Text>
-              <Text style={styles.statLabel}>{item.label}</Text>
+        {statItems.map((item, index) => {
+          const label = item.value === 1 ? item.singular : item.plural;
+          return (
+            <View key={item.key} style={styles.statCluster}>
+              {index > 0 ? <Text style={styles.statsSeparator}>•</Text> : null}
+              <View style={styles.statItem} accessibilityLabel={`${item.value} ${label}`}>
+                <MaterialIcons name={item.icon} size={14} style={styles.statIcon} />
+                <Text style={styles.statNumber}>{item.value}</Text>
+                <Text style={styles.statLabel}>{label}</Text>
+              </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -332,7 +340,6 @@ export function createProfileStyles(colors) {
     statsRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      flexWrap: 'wrap',
     },
     statCluster: {
       flexDirection: 'row',
@@ -359,7 +366,7 @@ export function createProfileStyles(colors) {
     statsSeparator: {
       ...textStyles.bodySmallStrong,
       color: colors.textMuted,
-      marginHorizontal: spacing.sm,
+      marginHorizontal: spacing.xs,
     },
     shareRow: {
       flexDirection: 'row',
