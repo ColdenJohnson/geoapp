@@ -17,10 +17,13 @@ npx expo start
 If you've added a new package that requires native changes (`app.json` edits, new native modules):
 ```bash
 npx expo prebuild --clean
+git checkout -- ios/ci_scripts   # prebuild --clean deletes it; Xcode Cloud fails without it
 npx expo install <package>
 npx pod-install ios
 npx expo run --device
 ```
+
+> `ios/ci_scripts/ci_post_clone.sh` is what runs `npm ci` + `pod install` on Xcode Cloud. If it's missing, archives fail immediately with "Unable to open base configuration reference file ... Pods-SideQuest.release.xcconfig".
 
 Update `.env.local` IP to your machine's local IP before running:
 ```bash
