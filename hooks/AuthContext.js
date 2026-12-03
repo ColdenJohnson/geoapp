@@ -12,7 +12,6 @@ import {
   fetchUserStats,
   fetchUserTopPhotos,
   dismissFriendSuggestion,
-  fetchDailyChallenge,
 } from '@/lib/api';
 import {
   getAchievementDefinition,
@@ -212,8 +211,6 @@ export function AuthProvider({ children }) {
   const [friendActivitySuggestions, setFriendActivitySuggestions] = useState([]);
   const [friendActivityInteractionSuggestions, setFriendActivityInteractionSuggestions] = useState([]);
   const [friendActivityPendingChallenges, setFriendActivityPendingChallenges] = useState([]);
-  const [friendActivityDailyChallengePinId, setFriendActivityDailyChallengePinId] = useState(null);
-  const [dailyChallengeInfo, setDailyChallengeInfo] = useState(null);
   const [friendActivityLoading, setFriendActivityLoading] = useState(false);
   const [friendActivityLoadingMore, setFriendActivityLoadingMore] = useState(false);
   const [friendActivityNextCursor, setFriendActivityNextCursor] = useState(null);
@@ -597,14 +594,12 @@ export function AuthProvider({ children }) {
     setFriendActivityItems([]);
     setFriendActivitySuggestions([]);
     setFriendActivityInteractionSuggestions([]);
-    setFriendActivityDailyChallengePinId(null);
     setFriendActivityLoading(false);
     setFriendActivityLoadingMore(false);
     setFriendActivityNextCursor(null);
     setFriendActivityFetchedAt(null);
     setHasUnseenFriendActivity(false);
     setAppTutorialVisibility(createAppTutorialVisibilityState());
-    setDailyChallengeInfo(null);
   }, [user?.uid]);
 
   useEffect(() => {
@@ -803,7 +798,6 @@ export function AuthProvider({ children }) {
       const nextSuggestions = Array.isArray(payload?.suggestions) ? payload.suggestions : [];
       const nextInteractionSuggestions = Array.isArray(payload?.interactionSuggestions) ? payload.interactionSuggestions : [];
       const nextPendingChallenges = Array.isArray(payload?.pendingChallenges) ? payload.pendingChallenges : [];
-      const nextDailyChallengePinId = typeof payload?.dailyChallengePinId === 'string' ? payload.dailyChallengePinId : null;
       const nextCursor = payload?.nextCursor || null;
       const fetchedAt = Date.now();
 
@@ -811,7 +805,6 @@ export function AuthProvider({ children }) {
       setFriendActivitySuggestions(nextSuggestions);
       setFriendActivityInteractionSuggestions(nextInteractionSuggestions);
       setFriendActivityPendingChallenges(nextPendingChallenges);
-      setFriendActivityDailyChallengePinId(nextDailyChallengePinId);
       setFriendActivityNextCursor(nextCursor);
       setFriendActivityFetchedAt(fetchedAt);
       friendActivityHasLoadedRef.current = true;
@@ -830,36 +823,6 @@ export function AuthProvider({ children }) {
       if (showLoading) setFriendActivityLoading(false);
     }
   }
-
-  const refreshDailyChallenge = useCallback(async () => {
-    if (!user?.uid) return;
-    try {
-      const result = await fetchDailyChallenge();
-      if (result?.pin?._id) {
-        const pinId = String(result.pin._id);
-        const handle = typeof result.pin.created_by_handle === 'string'
-          ? result.pin.created_by_handle.replace(/^@/, '')
-          : '';
-        setDailyChallengeInfo({
-          pinId,
-          viewerHasUploaded: !!result.viewer_has_uploaded,
-          prompt: typeof result.pin.message === 'string' ? result.pin.message.trim() : '',
-          creatorHandleRaw: handle,
-        });
-      } else {
-        setDailyChallengeInfo(null);
-      }
-    } catch (e) {
-      console.warn('[daily-challenge] Failed to fetch', e);
-    }
-  }, [user?.uid]);
-
-  const markDailyChallengeCompleted = useCallback((pinId) => {
-    setDailyChallengeInfo((prev) => {
-      if (!prev || prev.pinId !== pinId) return prev;
-      return { ...prev, viewerHasUploaded: true };
-    });
-  }, []);
 
   async function dismissInteractionSuggestion(targetUid) {
     if (!targetUid) return;
@@ -1035,8 +998,6 @@ export function AuthProvider({ children }) {
       preloadRef.current.friendActivity = true;
       refreshFriendActivity({ force: true, showLoading: false });
     }
-    // Always refresh daily challenge on login — it's lightweight and date-sensitive
-    refreshDailyChallenge();
   }, [user?.uid]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -1069,7 +1030,6 @@ export function AuthProvider({ children }) {
       friendActivitySuggestions,
       friendActivityInteractionSuggestions,
       friendActivityPendingChallenges,
-      friendActivityDailyChallengePinId,
       friendActivityLoading,
       friendActivityLoadingMore,
       friendActivityFetchedAt,
@@ -1094,9 +1054,6 @@ export function AuthProvider({ children }) {
       applyStatsSnapshot,
       applyUploadResult,
       dismissAchievementCelebration,
-      dailyChallengeInfo,
-      refreshDailyChallenge,
-      markDailyChallengeCompleted,
     }}>
       <ThemeContext.Provider value={themePreference}>
         {children}
