@@ -88,6 +88,7 @@ const ROUTABLE_PATHS = new Set([
   '/edit_profile',
   '/upload',
   '/enter_message',
+  '/daily_prompt_results',
 ]);
 
 function normalizeRoute(route) {
@@ -114,6 +115,9 @@ function buildNavigationTarget(data) {
   }
   if (data?.uid != null) {
     params.uid = `${data.uid}`;
+  }
+  if (data?.challengeId != null) {
+    params.challengeId = `${data.challengeId}`;
   }
 
   return { pathname: normalizedRoute, params };

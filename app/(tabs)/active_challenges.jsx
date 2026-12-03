@@ -39,6 +39,7 @@ import { subscribeUploadQueue } from '@/lib/uploadQueue';
 import { readPinCommentsCache } from '@/lib/pinChallengeCache';
 import { getTopRankedPhotoComment } from '@/lib/photoCommentRanking';
 import { useBottomTabOverflow } from '@/components/ui/TabBarBackground';
+import { DailyPromptTab } from '@/components/dailyPrompt/DailyPromptTab';
 import {
   PressHoldActionMenu,
   PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE,
@@ -96,6 +97,11 @@ const QUEST_FILTERS = [
   { id: 'new', label: 'New', type: 'new' },
   ...STORED_QUEST_TAGS.map((tag) => ({ ...tag, type: 'tag' })),
 ];
+const QUEST_SCOPES = [
+  { id: 'friends', label: 'Friends' },
+  { id: 'explore', label: 'Explore' },
+  { id: 'daily', label: 'Daily' },
+];
 const ADMIN_UIDS = String(process.env.EXPO_PUBLIC_ADMIN_UIDS || process.env.EXPO_PUBLIC_ADMIN_UID || '')
   .split(',')
   .map((uid) => uid.trim())
@@ -144,13 +150,13 @@ function prefetchChallengeTeaserPhotos(challengeItems) {
 
 async function readRankedQuestCache(uid) {
   if (!uid) {
-    return { challenges: null, hadCache: false, dailyChallengePinId: null };
+    return { challenges: null, hadCache: false };
   }
 
   try {
     const raw = await AsyncStorage.getItem(rankedQuestCacheKey(uid));
     if (!raw) {
-      return { challenges: null, hadCache: false, dailyChallengePinId: null };
+      return { challenges: null, hadCache: false };
     }
 
     const parsed = JSON.parse(raw);
@@ -158,35 +164,27 @@ async function readRankedQuestCache(uid) {
       ? parsed.challenges.map(normalizeCachedChallenge).filter(Boolean)
       : null;
     if (!challenges) {
-      return { challenges: null, hadCache: false, dailyChallengePinId: null };
+      return { challenges: null, hadCache: false };
     }
 
-    const today = new Date().toISOString().slice(0, 10);
-    const dailyChallengePinId = typeof parsed?.dailyChallengePinId === 'string' && parsed.dailyChallengePinIdDate === today
-      ? parsed.dailyChallengePinId
-      : null;
-
-    return { challenges, hadCache: true, dailyChallengePinId };
+    return { challenges, hadCache: true };
   } catch (error) {
     console.warn('Failed to read ranked quests cache', error);
-    return { challenges: null, hadCache: false, dailyChallengePinId: null };
+    return { challenges: null, hadCache: false };
   }
 }
 
-async function writeRankedQuestCache(uid, challenges, dailyChallengePinId = null) {
+async function writeRankedQuestCache(uid, challenges) {
   if (!uid || !Array.isArray(challenges)) {
     return;
   }
 
   try {
-    const pinId = typeof dailyChallengePinId === 'string' ? dailyChallengePinId : null;
     await AsyncStorage.setItem(
       rankedQuestCacheKey(uid),
       JSON.stringify({
         challenges,
         fetchedAt: Date.now(),
-        dailyChallengePinId: pinId,
-        dailyChallengePinIdDate: pinId ? new Date().toISOString().slice(0, 10) : null,
       })
     );
   } catch (error) {
@@ -259,17 +257,6 @@ export function mergeRefreshedChallengesWithSessionQueue(
 }
 
 // Moves the daily challenge to position 0 in the array without mutating it.
-// Returns the same reference if already first or not found (safe to use on every cache write).
-function withDailyChallengeFirst(arr, pinId) {
-  if (!pinId || !Array.isArray(arr) || arr.length === 0) return arr;
-  const idx = arr.findIndex((c) => c?.pinId === pinId);
-  if (idx <= 0) return arr;
-  const next = [...arr];
-  const [daily] = next.splice(idx, 1);
-  next.unshift(daily);
-  return next;
-}
-
 function normalizeTeaserComment(comment) {
   const text = typeof comment?.text === 'string' ? comment.text.trim() : '';
   if (!text) return null;
@@ -453,6 +440,12 @@ function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
   const friendParticipantCount = Number.isFinite(pin?.friend_participant_count)
     ? Math.max(0, pin.friend_participant_count)
     : 0;
+  const isFriendPin = !!pin?.is_friend_pin;
+  const creatorUid = typeof pin?.created_by === 'string' && pin.created_by ? pin.created_by : null;
+  const location = Number.isFinite(pin?.location?.latitude) && Number.isFinite(pin?.location?.longitude)
+    ? { latitude: pin.location.latitude, longitude: pin.location.longitude }
+    : null;
+  const isGeoLocked = !!pin?.isGeoLocked;
   const teaserTopComment = teaserPhotoId
     ? normalizeTeaserComment(pin?.top_global_photo?.top_comment)
     : null;
@@ -474,6 +467,7 @@ function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
     prompt,
     creatorHandle: `@${creatorHandleRaw}`,
     creatorHandleRaw,
+    creatorUid,
     featuredPhotoHandle: `@${featuredPhotoHandleRaw}`,
     creatorName,
     uploadsCount,
@@ -481,6 +475,9 @@ function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
     teaserPhotoId,
     teaserTopComment,
     friendParticipantCount,
+    isFriendPin,
+    location,
+    isGeoLocked,
     tags,
     createdAt: pin?.createdAt || null,
     createdAtMs,
@@ -494,7 +491,7 @@ export default function ActiveChallengesScreen() {
   const insets = useSafeAreaInsets();
   const bottomTabOverflow = useBottomTabOverflow();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { user, friends, isAppTutorialStepVisible, advanceAppTutorial, dailyChallengeInfo, markDailyChallengeCompleted } = useContext(AuthContext);
+  const { user, friends, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
@@ -514,15 +511,18 @@ export default function ActiveChallengesScreen() {
   const [questSearchInput, setQuestSearchInput] = useState('');
   const [forceQuestSearch, setForceQuestSearch] = useState(false);
   const [selectedQuestFilter, setSelectedQuestFilter] = useState('all');
+  const [selectedQuestScope, setSelectedQuestScope] = useState('explore');
+  const [scopeTabLayouts, setScopeTabLayouts] = useState({});
   const [showSavedQueueHint, setShowSavedQueueHint] = useState(false);
   const [friendSelectorVisible, setFriendSelectorVisible] = useState(false);
   const [friendSelectorQuest, setFriendSelectorQuest] = useState(null);
   const [friendSelectorBusy, setFriendSelectorBusy] = useState(false);
   // Map of pinId -> Set<recipientUid> tracking challenges sent this session
   const sentChallengesRef = useRef({});
-  // Ref so loadChallenges (memoized on user?.uid only) can always read the current daily challenge pinId.
-  const dailyChallengePinIdRef = useRef(dailyChallengeInfo?.pinId ?? null);
   const cardPan = useRef(new Animated.ValueXY()).current;
+  const scopeIndicatorX = useRef(new Animated.Value(0)).current;
+  const scopeIndicatorWidth = useRef(new Animated.Value(0)).current;
+  const scopeContentAnim = useRef(new Animated.Value(1)).current;
   const swipeAnimatingPinId = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressTriggeredRef = useRef(false);
@@ -607,10 +607,23 @@ export default function ActiveChallengesScreen() {
     () => QUEST_FILTERS.find((filter) => filter.id === selectedQuestFilter) || QUEST_FILTERS[0],
     [selectedQuestFilter]
   );
+  const scopedChallenges = useMemo(() => {
+    if (selectedQuestScope === 'friends') {
+      return challenges.filter((challenge) => (
+        challenge?.isFriendPin || (Number.isFinite(challenge?.friendParticipantCount) && challenge.friendParticipantCount > 0)
+      ));
+    }
+    return challenges;
+  }, [challenges, selectedQuestScope]);
+
   const filteredChallenges = useMemo(() => {
     const searchedChallenges = questSearchEnabled
-      ? filterChallengesByPrompt(challenges, questSearchInput)
-      : challenges;
+      ? filterChallengesByPrompt(scopedChallenges, questSearchInput)
+      : scopedChallenges;
+
+    if (selectedQuestScope === 'friends') {
+      return searchedChallenges;
+    }
 
     if (selectedQuestFilterOption.type === 'new') {
       return searchedChallenges.filter((challenge) => isNewQuest(challenge));
@@ -623,8 +636,8 @@ export default function ActiveChallengesScreen() {
     }
 
     return searchedChallenges;
-  }, [challenges, questSearchEnabled, questSearchInput, selectedQuestFilterOption]);
-  const hasActiveQuestFilter = selectedQuestFilterOption.type !== 'all';
+  }, [scopedChallenges, questSearchEnabled, questSearchInput, selectedQuestFilterOption, selectedQuestScope]);
+  const hasActiveQuestFilter = selectedQuestScope !== 'friends' && selectedQuestFilterOption.type !== 'all';
   const showOfflineBanner = queueMode === 'all' && isOffline && challenges.length > 0 && !loading;
   const showRefreshingBanner = queueMode === 'all' && refreshing && challenges.length > 0 && !loading && !isOffline;
   const stack = filteredChallenges.slice(0, STACK_DEPTH);
@@ -764,7 +777,6 @@ export default function ActiveChallengesScreen() {
 
   useEffect(() => {
     resetSessionChallengeCache(user?.uid);
-    dailyChallengePinIdRef.current = null;
     setChallenges([]);
     setLoading(true);
     setRefreshing(false);
@@ -791,16 +803,10 @@ export default function ActiveChallengesScreen() {
     };
   }, []);
 
-  // Keep the ref current so loadChallenges always reads the latest daily challenge pinId.
-  useEffect(() => {
-    dailyChallengePinIdRef.current = dailyChallengeInfo?.pinId ?? null;
-  }, [dailyChallengeInfo?.pinId]);
-
   const loadChallenges = useCallback(async ({ showSpinner = true, mode = 'all', force = false } = {}) => {
-    const pinId = dailyChallengePinIdRef.current;
     const cachedRows = force ? null : SESSION_CHALLENGE_CACHE[mode];
     if (Array.isArray(cachedRows)) {
-      setChallenges(withDailyChallengeFirst(cachedRows, pinId));
+      setChallenges(cachedRows);
       setLoading(false);
       setRefreshing(false);
       return true;
@@ -808,12 +814,11 @@ export default function ActiveChallengesScreen() {
 
     let hydratedFromDiskCache = false;
     if (!force && mode === 'all') {
-      const { challenges: cachedChallenges, hadCache, dailyChallengePinId: cachedDailyPinId } = await readRankedQuestCache(user?.uid);
+      const { challenges: cachedChallenges, hadCache } = await readRankedQuestCache(user?.uid);
       if (hadCache) {
-        const sortedDisk = withDailyChallengeFirst(cachedChallenges, pinId || cachedDailyPinId);
-        SESSION_CHALLENGE_CANONICAL_CACHE.all = sortedDisk;
-        SESSION_CHALLENGE_CACHE.all = sortedDisk;
-        setChallenges(sortedDisk);
+        SESSION_CHALLENGE_CANONICAL_CACHE.all = cachedChallenges;
+        SESSION_CHALLENGE_CACHE.all = cachedChallenges;
+        setChallenges(cachedChallenges);
         setLoading(false);
         hydratedFromDiskCache = true;
       }
@@ -864,7 +869,7 @@ export default function ActiveChallengesScreen() {
             }));
           }
           if (user?.uid && Array.isArray(SESSION_CHALLENGE_CANONICAL_CACHE.all)) {
-            await writeRankedQuestCache(user.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all, dailyChallengePinIdRef.current);
+            await writeRankedQuestCache(user.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all);
           }
         }
       }
@@ -877,14 +882,12 @@ export default function ActiveChallengesScreen() {
         );
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.push(...deferredPinIds);
-        const freshPinId = dailyChallengePinIdRef.current;
-        const sortedMerged = withDailyChallengeFirst(mergedChallenges, freshPinId);
-        SESSION_CHALLENGE_CACHE.all = sortedMerged;
-        prefetchChallengeTeaserPhotos(sortedMerged);
+        SESSION_CHALLENGE_CACHE.all = mergedChallenges;
+        prefetchChallengeTeaserPhotos(mergedChallenges);
         if (user?.uid) {
-          await writeRankedQuestCache(user.uid, hydratedChallenges, freshPinId);
+          await writeRankedQuestCache(user.uid, hydratedChallenges);
         }
-        setChallenges(sortedMerged);
+        setChallenges(mergedChallenges);
         return true;
       }
       SESSION_CHALLENGE_CACHE[mode] = hydratedChallenges;
@@ -943,18 +946,26 @@ export default function ActiveChallengesScreen() {
 
   useEffect(() => {
     closeChallengeOptions();
-  }, [closeChallengeOptions, queueMode]);
+  }, [closeChallengeOptions, queueMode, selectedQuestScope]);
 
-  // Race-case fix: dailyChallengeInfo may arrive after loadChallenges has already set challenges
-  // from the disk cache. When the pinId first becomes available, reorder the live state and
-  // the session cache so the next merge also preserves position 0.
   useEffect(() => {
-    if (!dailyChallengeInfo?.pinId || queueMode !== 'all') return;
-    setChallenges((current) => withDailyChallengeFirst(current, dailyChallengeInfo.pinId));
-    if (SESSION_CHALLENGE_CACHE.all) {
-      SESSION_CHALLENGE_CACHE.all = withDailyChallengeFirst(SESSION_CHALLENGE_CACHE.all, dailyChallengeInfo.pinId);
-    }
-  }, [dailyChallengeInfo?.pinId, queueMode]);
+    const layout = scopeTabLayouts[selectedQuestScope];
+    if (!layout) return;
+    Animated.parallel([
+      Animated.spring(scopeIndicatorX, {
+        toValue: layout.x,
+        useNativeDriver: false,
+        damping: 18,
+        stiffness: 180,
+      }),
+      Animated.spring(scopeIndicatorWidth, {
+        toValue: layout.width,
+        useNativeDriver: false,
+        damping: 18,
+        stiffness: 180,
+      }),
+    ]).start();
+  }, [scopeIndicatorWidth, scopeIndicatorX, scopeTabLayouts, selectedQuestScope]);
 
   const handleQuestSearchInputChange = useCallback((value) => {
     setQuestSearchInput(value);
@@ -971,6 +982,34 @@ export default function ActiveChallengesScreen() {
   const handleQuestFilterPress = useCallback((filterId) => {
     if (!filterId) return;
     setSelectedQuestFilter(filterId);
+  }, []);
+
+  const handleQuestScopePress = useCallback((scopeId) => {
+    if (!scopeId || scopeId === selectedQuestScope) return;
+    Haptics.selectionAsync().catch(() => {});
+    Animated.timing(scopeContentAnim, {
+      toValue: 0,
+      duration: 120,
+      useNativeDriver: true,
+    }).start(() => {
+      setSelectedQuestScope(scopeId);
+      Animated.timing(scopeContentAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [scopeContentAnim, selectedQuestScope]);
+
+  const handleScopeTabLayout = useCallback((scopeId, event) => {
+    const { x, width } = event.nativeEvent.layout;
+    setScopeTabLayouts((prev) => {
+      const existing = prev[scopeId];
+      if (existing && existing.x === x && existing.width === width) {
+        return prev;
+      }
+      return { ...prev, [scopeId]: { x, width } };
+    });
   }, []);
 
   const handleQueueModeToggle = useCallback(() => {
@@ -1059,9 +1098,6 @@ export default function ActiveChallengesScreen() {
     setUploadSubmitResolver((submitResult) => {
       if (submitResult?.submitted) {
         advanceChallengeQueue('upload', challenge.pinId);
-        if (dailyChallengeInfo?.pinId === challenge.pinId) {
-          markDailyChallengeCompleted(challenge.pinId);
-        }
       }
     }, uploadRequestId);
     router.push({
@@ -1078,7 +1114,7 @@ export default function ActiveChallengesScreen() {
     // Only lock while handing off into the upload flow. Once the user is back on quests,
     // let the upload finish in the background without freezing the deck.
     setUploadingPinId(null);
-  }, [advanceChallengeQueue, dailyChallengeInfo?.pinId, dismissQuestTutorial, markDailyChallengeCompleted, router]);
+  }, [advanceChallengeQueue, dismissQuestTutorial, router]);
 
   const handleUpSwipeAction = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
@@ -1494,7 +1530,6 @@ export default function ActiveChallengesScreen() {
     const teaserComment = challenge.teaserTopComment;
     const showsBottomTeaser = !!friendParticipationLabel || !!teaserComment?.text;
     const challengeTags = getQuestDisplayTagIds(challenge);
-    const isDailyChallenge = !!dailyChallengeInfo?.pinId && challenge.pinId === dailyChallengeInfo.pinId;
 
     return (
       <Animated.View
@@ -1567,11 +1602,6 @@ export default function ActiveChallengesScreen() {
                   <Text style={styles.challengeBannerLabel} numberOfLines={1}>
                     {`challenged by @${challenge.challengeBanner.senderHandle || 'friend'}`}
                   </Text>
-                </View>
-              ) : isDailyChallenge ? (
-                <View style={styles.challengeBannerContent}>
-                  <MaterialIcons name="today" size={16} color={colors.primary} />
-                  <Text style={styles.dailyChallengeBannerLabel} numberOfLines={1}>Daily Challenge</Text>
                 </View>
               ) : challengeTags.length ? (
                 <ScrollView
@@ -1772,7 +1802,6 @@ export default function ActiveChallengesScreen() {
     handleShareChallenge,
     interactionLocked,
     toggleChallengeSavedState,
-    dailyChallengeInfo?.pinId,
   ]);
 
   return (
@@ -1801,40 +1830,75 @@ export default function ActiveChallengesScreen() {
             </View>
           ) : null}
 
+          <View style={[styles.scopeTabRow, { width: cardWidth }]}>
+            {QUEST_SCOPES.map((scope) => {
+              const selected = scope.id === selectedQuestScope;
+              return (
+                <Pressable
+                  key={scope.id}
+                  style={styles.scopeTab}
+                  onLayout={(event) => handleScopeTabLayout(scope.id, event)}
+                  onPress={() => handleQuestScopePress(scope.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Show ${scope.label} quests`}
+                  testID={`quest-scope-${scope.id}`}
+                >
+                  <Text style={[styles.scopeTabText, selected && styles.scopeTabTextSelected]}>
+                    {scope.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.scopeTabIndicator,
+                { transform: [{ translateX: scopeIndicatorX }], width: scopeIndicatorWidth },
+              ]}
+            />
+          </View>
+
+          {selectedQuestScope === 'daily' ? (
+            <DailyPromptTab />
+          ) : (
+          <>
           <View style={styles.headerRow}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={[styles.questFilterScroller, { width: cardWidth }]}
-              contentContainerStyle={styles.questFilterContent}
-              keyboardShouldPersistTaps="handled"
-            >
-              {QUEST_FILTERS.map((filter) => {
-                const selected = filter.id === selectedQuestFilter;
-                return (
-                  <Pressable
-                    key={filter.id}
-                    style={({ pressed }) => [
-                      styles.questFilterChip,
-                      selected && styles.questFilterChipSelected,
-                      pressed && !selected ? styles.questFilterChipPressed : null,
-                    ]}
-                    onPress={() => handleQuestFilterPress(filter.id)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={`Filter quests by ${filter.label}`}
-                    testID={`quest-filter-${filter.id}`}
-                  >
-                    <Text style={[
-                      styles.questFilterChipText,
-                      selected && styles.questFilterChipTextSelected,
-                    ]}>
-                      {filter.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            {selectedQuestScope !== 'friends' ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={[styles.questFilterScroller, { width: cardWidth }]}
+                contentContainerStyle={styles.questFilterContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                {QUEST_FILTERS.map((filter) => {
+                  const selected = filter.id === selectedQuestFilter;
+                  return (
+                    <Pressable
+                      key={filter.id}
+                      style={({ pressed }) => [
+                        styles.questFilterChip,
+                        selected && styles.questFilterChipSelected,
+                        pressed && !selected ? styles.questFilterChipPressed : null,
+                      ]}
+                      onPress={() => handleQuestFilterPress(filter.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Filter quests by ${filter.label}`}
+                      testID={`quest-filter-${filter.id}`}
+                    >
+                      <Text style={[
+                        styles.questFilterChipText,
+                        selected && styles.questFilterChipTextSelected,
+                      ]}>
+                        {filter.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
             <View style={[styles.headerControlsRow, { width: cardWidth }]}>
               <View style={styles.headerActions}>
                 <Pressable
@@ -1886,8 +1950,8 @@ export default function ActiveChallengesScreen() {
                     </Pressable>
                     <Pressable
                       style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
-                      onPress={() => router.push('/admin/daily-challenge')}
-                      accessibilityLabel="Open daily challenge admin"
+                      onPress={() => router.push('/admin/daily-prompt')}
+                      accessibilityLabel="Open daily prompt admin"
                       testID="quest-admin-daily-button"
                     >
                       <MaterialIcons name="today" size={22} color={colors.text} />
@@ -1936,6 +2000,20 @@ export default function ActiveChallengesScreen() {
           ) : null}
 
           <View style={styles.stackStage} onLayout={handleStageLayout}>
+            <Animated.View
+              style={[
+                styles.stackStageContent,
+                {
+                  opacity: scopeContentAnim,
+                  transform: [{
+                    translateY: scopeContentAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [16, 0],
+                    }),
+                  }],
+                },
+              ]}
+            >
             {showQuestTutorial && stack.length > 0 ? (
               <TutorialCallout
                 title="Quests"
@@ -1960,9 +2038,11 @@ export default function ActiveChallengesScreen() {
                     ? 'No quests found for that search.'
                     : hasActiveQuestFilter && challenges.length > 0
                       ? 'No quests found for that filter.'
-                      : queueMode === 'saved'
-                      ? 'No saved challenges yet.'
-                      : 'No non-geo challenges yet.'}
+                      : selectedQuestScope === 'friends'
+                        ? 'No quests from friends yet.'
+                        : queueMode === 'saved'
+                          ? 'No saved challenges yet.'
+                          : 'No non-geo challenges yet.'}
                 </Text>
               </View>
             ) : (
@@ -1974,6 +2054,7 @@ export default function ActiveChallengesScreen() {
                   return renderChallengeCard(challenge, stackIndex);
                 })
             )}
+            </Animated.View>
           </View>
 
           <PressHoldActionMenu
@@ -1990,6 +2071,8 @@ export default function ActiveChallengesScreen() {
             onOptionLayout={handleChallengeMenuOptionLayout}
             onOptionPress={handleChallengeMenuSelection}
           />
+          </>
+          )}
 
           <Toast message={toastMessage} bottomOffset={toastBottomOffset} />
         </View>
@@ -2246,6 +2329,39 @@ function createStyles(colors) {
       justifyContent: 'center',
       position: 'relative',
     },
+    stackStageContent: {
+      flex: 1,
+      width: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+    },
+    scopeTabRow: {
+      alignSelf: 'center',
+      flexDirection: 'row',
+      position: 'relative',
+      marginBottom: spacing.xs,
+    },
+    scopeTab: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: spacing.xs,
+    },
+    scopeTabText: {
+      ...textStyles.bodySmallStrong,
+      color: colors.textMuted,
+      letterSpacing: 0.3,
+    },
+    scopeTabTextSelected: {
+      color: colors.primary,
+    },
+    scopeTabIndicator: {
+      position: 'absolute',
+      bottom: 0,
+      height: 3,
+      borderRadius: radii.pill,
+      backgroundColor: colors.primary,
+    },
     questTutorialWrap: {
       position: 'absolute',
       bottom: spacing.lg,
@@ -2388,15 +2504,6 @@ function createStyles(colors) {
       color: '#FFFFFF',
       textTransform: 'uppercase',
       letterSpacing: 0.8,
-      flex: 1,
-      flexShrink: 1,
-    },
-    dailyChallengeBannerLabel: {
-      ...textStyles.eyebrow,
-      color: '#FFFFFF',
-      textTransform: 'uppercase',
-      letterSpacing: 0.8,
-      fontSize: 13,
       flex: 1,
       flexShrink: 1,
     },
