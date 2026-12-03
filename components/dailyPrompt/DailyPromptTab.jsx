@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { fetchDailyPromptState } from '@/lib/api';
+import { subscribeUploadQueue } from '@/lib/uploadQueue';
 import { usePalette } from '@/hooks/usePalette';
 import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
@@ -23,6 +24,17 @@ export function DailyPromptTab() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  // Submits/votes go through the upload queue, so the focus refetch can run before they land.
+  // Refetch whenever a queued daily item finishes (leaves the queue).
+  useEffect(() => {
+    let pendingDaily = null;
+    return subscribeUploadQueue((items) => {
+      const count = items.filter((i) => i.type === 'daily_submit' || i.type === 'daily_vote').length;
+      if (pendingDaily !== null && count < pendingDaily) load();
+      pendingDaily = count;
+    });
+  }, [load]);
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -41,7 +53,14 @@ export function DailyPromptTab() {
           disabled={today.viewerHasSubmitted}
           onPress={() => router.push({
             pathname: '/daily_prompt_submit',
-            params: { challengeId: today.challengeId, prompt: today.prompt },
+            params: {
+              challengeId: today.challengeId,
+              prompt: today.prompt,
+              // Lets the submit screen go straight into voting on yesterday's prompt.
+              ...(yesterday && !yesterday.viewerHasVoted
+                ? { voteChallengeId: yesterday.challengeId, votePrompt: yesterday.prompt }
+                : {}),
+            },
           })}
         >
           <Text style={styles.cardEyebrow}>Today</Text>

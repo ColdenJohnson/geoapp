@@ -15,7 +15,7 @@ import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
 export default function DailyPromptSubmitScreen() {
-  const { challengeId, prompt } = useLocalSearchParams();
+  const { challengeId, prompt, voteChallengeId, votePrompt } = useLocalSearchParams();
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -39,13 +39,22 @@ export default function DailyPromptSubmitScreen() {
       void waitForUploadQueueItem(queuedItem.id).catch((error) => {
         console.warn('Daily prompt submission failed after queueing', error);
       });
-      router.replace('/(tabs)/active_challenges');
+      if (voteChallengeId) {
+        // Submitting unlocks yesterday's vote, so drop the user straight into it.
+        router.replace({
+          pathname: '/daily_prompt_vote',
+          params: { challengeId: String(voteChallengeId), prompt: String(votePrompt || '') },
+        });
+      } else {
+        // Back (not replace) so the quests tab keeps its Daily scope instead of remounting on Explore.
+        goBackOrHome(router);
+      }
     } catch (error) {
       console.error('Failed to queue daily prompt submission', error);
       Alert.alert('Submission failed', 'Unable to submit this photo right now. Please try again.');
       setSubmitting(false);
     }
-  }, [challengeId, router, submitting, uri]);
+  }, [challengeId, router, submitting, uri, voteChallengeId, votePrompt]);
 
   if (!hasPermission) {
     return (

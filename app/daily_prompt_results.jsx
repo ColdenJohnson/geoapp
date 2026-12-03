@@ -33,11 +33,12 @@ function placeColor(place) {
   return null;
 }
 
+// Mirrors placeLabelFor in geoapp_backend/server.js: 11-13 take 'th', otherwise 1/2/3 -> st/nd/rd.
 function placeLabelFor(place) {
-  if (place === 1) return '1st Place';
-  if (place === 2) return '2nd Place';
-  if (place === 3) return '3rd Place';
-  return place ? `${place}th Place` : '';
+  if (!place) return '';
+  const mod100 = place % 100;
+  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[place % 10] || 'th');
+  return `${place}${suffix} Place`;
 }
 
 export default function DailyPromptResultsScreen() {
