@@ -46,15 +46,19 @@ Before starting: ensure your IP is whitelisted in MongoDB Atlas (Network Access 
 
 ## Production Config
 
-- **Backend URL:** `https://geode-backend-834952308922.us-central1.run.app`
-- **Health check:** `curl https://geode-backend-834952308922.us-central1.run.app/healthz/`
+- **API URL:** `https://api.startside.quest` (Cloud Run domain mapping)
+- **Web / share-link URL:** `https://startside.quest` (same service for now; serves universal links + App Store fallback)
+- **Legacy URL:** `https://geode-backend-834952308922.us-central1.run.app` — keep it working: app builds before the custom domain still call it, and old share links point at it
+- **Health check:** `curl https://api.startside.quest/healthz/` (trailing slash required: Cloud Run reserves paths ending in `z`)
+- **DNS:** Porkbun (A/AAAA records on the bare domain, CNAME `api` → `ghs.googlehosted.com`)
 - **GCP project:** `geoapp-fb`
 - **GCP service:** `geode-backend` (Cloud Run, `us-central1`)
 - **GCP account:** `coldenbjohnson@gmail.com` (authuser=1)
 
-Frontend production base URL is set in `geoapp/.env.production`:
+Frontend production URLs are set in `geoapp/.env.production`:
 ```
-EXPO_PUBLIC_BASE_URL=https://geode-backend-834952308922.us-central1.run.app
+EXPO_PUBLIC_BASE_URL=https://api.startside.quest
+EXPO_PUBLIC_WEB_URL=https://startside.quest
 ```
 
 ---

@@ -40,7 +40,7 @@ import { PreferenceToggleRow } from '@/components/ui/PreferenceToggleRow';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { radii, shadows, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -463,7 +463,7 @@ export default function ViewPhotoChallengeScreen() {
 
   const handleShareChallenge = useCallback(async () => {
     if (!pinId) return;
-    const shareUrl = `${PUBLIC_BASE_URL}/view_photochallenge/${encodeURIComponent(pinId)}`;
+    const shareUrl = `${PUBLIC_WEB_URL}/view_photochallenge/${encodeURIComponent(pinId)}`;
     const message = promptText
       ? `Check out this SideQuest quest: "${promptText}"`
       : 'Check out this SideQuest quest.';

@@ -32,6 +32,7 @@ jest.mock('@/lib/api', () => ({
 
 jest.mock('@/lib/apiClient', () => ({
   PUBLIC_BASE_URL: 'https://example.com',
+  PUBLIC_WEB_URL: 'https://example.com',
 }));
 
 jest.mock('@/hooks/usePalette', () => ({

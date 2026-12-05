@@ -18,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import Constants from 'expo-constants';
+import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { Image } from 'expo-image';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
@@ -57,11 +57,6 @@ import { textStyles } from '@/theme/typography';
 const FRIEND_ACTIVITY_PAGE_SIZE = 12;
 const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
 const CONTACTS_INTRO_SEEN_KEY_PREFIX = 'friends_contacts_intro_seen';
-const PUBLIC_SHARE_BASE_URL =
-  process.env.EXPO_PUBLIC_BASE_URL ||
-  (Constants?.expoConfig?.extra &&
-    (Constants.expoConfig.extra.EXPO_PUBLIC_BASE_URL || Constants.expoConfig.extra.apiBaseUrl)) ||
-  'https://geode-backend-834952308922.us-central1.run.app';
 
 function getNotificationsIntroSeenStorageKey(uid) {
   return `${NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX}_${uid}`;
@@ -208,7 +203,7 @@ export default function FriendsTabScreen() {
   );
   const shareProfileUrl = useMemo(() => {
     if (!user?.uid) return null;
-    return `${PUBLIC_SHARE_BASE_URL}/user_profile/${encodeURIComponent(user.uid)}`;
+    return `${PUBLIC_WEB_URL}/user_profile/${encodeURIComponent(user.uid)}`;
   }, [user?.uid]);
   const defaultContactCountry = useMemo(
     () => inferDefaultCountryFromPhone(user?.phoneNumber),

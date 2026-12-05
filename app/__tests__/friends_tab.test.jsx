@@ -61,6 +61,10 @@ jest.mock('@/lib/contactDiscovery', () => ({
   requestContactsPermission: jest.fn(async () => 'granted'),
 }));
 
+jest.mock('@/lib/apiClient', () => ({
+  PUBLIC_WEB_URL: 'https://example.com',
+}));
+
 jest.mock('@/lib/api', () => ({
   acceptFriendRequest: jest.fn(async () => ({ success: true })),
   cancelFriendRequest: jest.fn(async () => ({ success: true })),

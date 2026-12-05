@@ -19,7 +19,7 @@ import {
   ProfileTopPhotosCard,
 } from '@/components/profile/ProfileShared';
 import { spacing } from '@/theme/tokens';
-import { PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 
 export default function UserProfileScreen() {
   const {
@@ -83,7 +83,7 @@ export default function UserProfileScreen() {
 
   const shareProfileUrl = useMemo(() => {
     if (!user?.uid) return null;
-    return `${PUBLIC_BASE_URL}/user_profile/${encodeURIComponent(user.uid)}`;
+    return `${PUBLIC_WEB_URL}/user_profile/${encodeURIComponent(user.uid)}`;
   }, [user?.uid]);
 
   const onShareProfile = useCallback(async () => {
