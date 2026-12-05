@@ -10,6 +10,7 @@
     </array>
     <key>com.apple.developer.associated-domains</key>
     <array>
+      <string>applinks:startside.quest</string>
       <string>applinks:geode-backend-834952308922.us-central1.run.app</string>
     </array>
   </dict>

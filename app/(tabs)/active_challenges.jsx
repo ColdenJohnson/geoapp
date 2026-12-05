@@ -51,7 +51,7 @@ import { createFormStyles } from '@/components/ui/FormStyles';
 import { TutorialCallout } from '@/components/ui/TutorialCallout';
 import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
@@ -1149,7 +1149,7 @@ export default function ActiveChallengesScreen() {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
     Haptics.selectionAsync().catch(() => {});
-    const shareUrl = `${PUBLIC_BASE_URL}/view_photochallenge/${encodeURIComponent(challenge.pinId)}`;
+    const shareUrl = `${PUBLIC_WEB_URL}/view_photochallenge/${encodeURIComponent(challenge.pinId)}`;
     const message = challenge?.prompt
       ? `Check out this SideQuest quest: "${challenge.prompt}"`
       : 'Check out this SideQuest quest.';

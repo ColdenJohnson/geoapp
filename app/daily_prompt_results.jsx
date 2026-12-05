@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePalette } from '@/hooks/usePalette';
 import { buildDailyPromptShareCardUrl, fetchDailyPromptResults } from '@/lib/api';
-import { getAuthHeader, PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { getAuthHeader, PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -82,7 +82,7 @@ export default function DailyPromptResultsScreen() {
       const label = placeLabelFor(slide.place).replace(' Place', '') || 'Ranked';
       await Share.share({
         url: localUri,
-        message: `${label} place on SideQuest today. can u beat me? ${PUBLIC_BASE_URL}`,
+        message: `${label} place on SideQuest today. can u beat me? ${PUBLIC_WEB_URL}`,
       });
     } catch (error) {
       console.warn('Failed to share daily prompt result', error);
