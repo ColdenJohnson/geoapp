@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCameraPermission } from 'react-native-vision-camera';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
 import { CTAButton } from '@/components/ui/Buttons';
@@ -14,10 +15,16 @@ import { enqueueDailySubmitUpload, waitForUploadQueueItem } from '@/lib/uploadQu
 import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
+// Layout mirrors app/upload.jsx (adding a photo to an existing quest) so both capture flows match.
+const PHOTO_ASPECT_RATIO = 3 / 4;
+const EXTRA_BOTTOM_BUFFER = spacing.md;
+const BACK_BUTTON_HEIGHT = 20 + spacing.xs * 2;
+
 export default function DailyPromptSubmitScreen() {
   const { challengeId, prompt, voteChallengeId, votePrompt } = useLocalSearchParams();
   const router = useRouter();
   const colors = usePalette();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { hasPermission, requestPermission } = useCameraPermission();
   const [uri, setUri] = useState(null);
@@ -68,78 +75,118 @@ export default function DailyPromptSubmitScreen() {
     );
   }
 
+  const backButtonClearance = insets.top + spacing.sm + BACK_BUTTON_HEIGHT;
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <Pressable onPress={() => goBackOrHome(router)} style={styles.backButton} hitSlop={10}>
+    <View style={styles.container}>
+      <Pressable
+        onPress={() => goBackOrHome(router)}
+        style={[styles.backButton, { top: insets.top + spacing.sm }]}
+        hitSlop={10}
+      >
         <MaterialIcons name="arrow-back" size={20} color={colors.text} />
         <Text style={styles.backText}>Back</Text>
       </Pressable>
-      {uri ? (
-        <View style={styles.previewStage}>
-          <Image source={{ uri }} style={styles.previewImage} contentFit="cover" />
-          <Text style={styles.promptText} numberOfLines={3}>"{prompt}"</Text>
-          <View style={styles.previewActions}>
-            <Pressable
-              style={({ pressed }) => [styles.retakeButton, pressed && styles.pressed]}
-              onPress={() => setUri(null)}
-              disabled={submitting}
-            >
-              <Text style={styles.retakeText}>Retake</Text>
-            </Pressable>
-            <CTAButton
-              title="Submit"
-              onPress={handleSubmit}
-              loading={submitting}
-              style={styles.submitButton}
-            />
+      <View
+        style={[
+          styles.content,
+          {
+            paddingTop: backButtonClearance,
+            paddingBottom: spacing.sm + insets.bottom + EXTRA_BOTTOM_BUFFER,
+          },
+        ]}
+      >
+        {uri ? (
+          <View>
+            <View style={styles.card}>
+              <Image source={{ uri }} style={styles.photo} contentFit="cover" />
+              <View style={[StyleSheet.absoluteFillObject, styles.cardOverlay]} pointerEvents="none" />
+              <Pressable
+                style={styles.closeButton}
+                onPress={() => setUri(null)}
+                disabled={submitting}
+                hitSlop={12}
+                accessibilityLabel="Retake photo"
+              >
+                <FontAwesome6 name="xmark" size={18} color="#FFFFFF" />
+              </Pressable>
+            </View>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={handleSubmit}
+                disabled={submitting}
+                style={({ pressed }) => [
+                  styles.createAction,
+                  pressed && { opacity: 0.7 },
+                  submitting && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={styles.createText}>{submitting ? 'SUBMITTING...' : 'SUBMIT>'}</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
-      ) : (
-        <ChallengeCameraStage
-          promptText={String(prompt || '')}
-          helperText=""
-          onPhotoCaptured={handlePhotoCaptured}
-          disabled={submitting}
-        />
-      )}
-    </SafeAreaView>
+        ) : (
+          <ChallengeCameraStage
+            promptText={String(prompt || '')}
+            helperText=""
+            onPhotoCaptured={handlePhotoCaptured}
+            disabled={submitting}
+          />
+        )}
+      </View>
+    </View>
   );
 }
 
 function createStyles(colors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
+    container: { flex: 1, backgroundColor: colors.surface },
     backButton: {
       position: 'absolute',
-      top: spacing.xl,
       left: spacing.md,
       zIndex: 10,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(0,0,0,0.4)',
+      paddingRight: spacing.sm,
+      paddingLeft: spacing.xs,
     },
-    backText: { ...textStyles.bodySmallStrong, color: '#FFFFFF' },
+    backText: { ...textStyles.navLabel, color: colors.text },
     permissionState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
     permissionTitle: { ...textStyles.title, color: colors.text, textAlign: 'center' },
-    previewStage: { flex: 1, padding: spacing.lg, paddingTop: spacing['4xl'], gap: spacing.md },
-    previewImage: { flex: 1, borderRadius: radii.lg, backgroundColor: colors.surface },
-    promptText: { ...textStyles.title, color: colors.text, fontStyle: 'italic', textAlign: 'center' },
-    previewActions: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-    retakeButton: {
-      flex: 1,
+    content: { flex: 1, padding: spacing.sm, justifyContent: 'center', gap: spacing.lg },
+    card: {
+      width: '100%',
+      maxWidth: 520,
+      aspectRatio: PHOTO_ASPECT_RATIO,
+      borderRadius: radii.lg,
+      overflow: 'hidden',
+      backgroundColor: colors.bg,
+      shadowColor: '#000000',
+      shadowOffset: { width: 0, height: 18 },
+      shadowRadius: 30,
+      shadowOpacity: 0.18,
+      elevation: 14,
+      borderWidth: 1,
+      borderColor: colors.barBorder,
+    },
+    photo: { ...StyleSheet.absoluteFillObject },
+    cardOverlay: { backgroundColor: 'rgba(12,7,3,0.1)' },
+    closeButton: {
+      position: 'absolute',
+      top: spacing.md,
+      right: spacing.md,
+      width: 34,
+      height: 34,
+      borderRadius: 12,
+      backgroundColor: 'rgba(12,7,3,0.48)',
       alignItems: 'center',
       justifyContent: 'center',
-      paddingVertical: spacing.md,
-      borderRadius: radii.md,
-      borderWidth: 1,
-      borderColor: colors.border,
     },
-    retakeText: { ...textStyles.bodyStrong, color: colors.text },
-    submitButton: { flex: 2 },
-    pressed: { opacity: 0.7 },
+    actions: { width: '100%', flexDirection: 'row', marginTop: spacing.sm },
+    createAction: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 0 },
+    createText: { ...textStyles.accentAction, color: colors.primary },
   });
 }

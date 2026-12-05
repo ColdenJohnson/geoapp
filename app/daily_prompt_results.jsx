@@ -14,11 +14,11 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePalette } from '@/hooks/usePalette';
 import { buildDailyPromptShareCardUrl, fetchDailyPromptResults } from '@/lib/api';
 import { getAuthHeader, PUBLIC_BASE_URL } from '@/lib/apiClient';
-import { goBackOrHome } from '@/lib/navigation';
 import { spacing, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -44,6 +44,7 @@ function placeLabelFor(place) {
 export default function DailyPromptResultsScreen() {
   const { challengeId } = useLocalSearchParams();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = usePalette();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors, windowWidth, windowHeight), [colors, windowWidth, windowHeight]);
@@ -136,7 +137,13 @@ export default function DailyPromptResultsScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <Pressable onPress={() => goBackOrHome(router)} style={styles.backButton} hitSlop={10}>
+      <Pressable
+        // dismissTo pops back to the Daily tab if it's in the stack, otherwise opens it, so a
+        // results push notification (opened from anywhere, or a cold start) also lands there.
+        onPress={() => router.dismissTo({ pathname: '/active_challenges', params: { scope: 'daily' } })}
+        style={[styles.backButton, { top: insets.top + spacing.sm }]}
+        hitSlop={10}
+      >
         <MaterialIcons name="arrow-back" size={20} color={colors.text} />
         <Text style={styles.backText}>Back</Text>
       </Pressable>
@@ -154,7 +161,8 @@ export default function DailyPromptResultsScreen() {
       ) : (
         <FlatList
           data={slides}
-          keyExtractor={(item, index) => item._id || `slide-${index}`}
+          // The viewer's final slide reuses their top-5 submission's _id, so prefix with the slide kind.
+          keyExtractor={(item, index) => `${item.kind}-${item._id || index}`}
           renderItem={renderSlide}
           horizontal
           pagingEnabled
@@ -170,20 +178,19 @@ function createStyles(colors, windowWidth, windowHeight) {
   const topImageHeight = Math.min(windowHeight * 0.58, 560);
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
+    // Same back button as app/upload.jsx; `top` comes from the safe-area inset at render.
     backButton: {
       position: 'absolute',
-      top: spacing.xl,
       left: spacing.md,
       zIndex: 10,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(0,0,0,0.4)',
+      paddingRight: spacing.sm,
+      paddingLeft: spacing.xs,
     },
-    backText: { ...textStyles.bodySmallStrong, color: '#FFFFFF' },
+    backText: { ...textStyles.navLabel, color: colors.text },
     prompt: {
       ...textStyles.title,
       color: colors.text,

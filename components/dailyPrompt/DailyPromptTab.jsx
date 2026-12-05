@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect, useRouter } from 'expo-router';
 
@@ -13,6 +13,7 @@ export function DailyPromptTab() {
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { height: windowHeight } = useWindowDimensions();
   const [state, setState] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -73,11 +74,29 @@ export function DailyPromptTab() {
           ) : (
             <Text style={styles.cardCta}>Take a photo →</Text>
           )}
+          {today.submissionsCloseAt ? (
+            <Countdown
+              key={today.challengeId}
+              closesAt={today.submissionsCloseAt}
+              // Submissions closing is also when voting on this prompt opens.
+              label={today.viewerHasSubmitted ? 'Voting opening soon' : 'Time left to submit'}
+              onExpire={load}
+              styles={styles}
+            />
+          ) : null}
         </Pressable>
       ) : (
-        <View style={styles.card}>
-          <Text style={styles.cardEyebrow}>Today</Text>
-          <Text style={styles.cardEmpty}>No challenge yet — check back soon.</Text>
+        // RN percentage margins resolve against width, so offset by 20% of the window height.
+        <View style={[styles.emptyState, { marginTop: windowHeight * 0.2 }]}>
+          <Text style={styles.emptyTitle}>No challenge yet.</Text>
+          <Pressable
+            onPress={() => router.push('/suggest_prompt')}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel="Suggest a daily challenge"
+          >
+            <Text style={styles.emptyLink}>Suggest one?</Text>
+          </Pressable>
         </View>
       )}
 
@@ -121,12 +140,45 @@ export function DailyPromptTab() {
           <Text style={styles.cardCta}>View results →</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
 
-      {!today && !yesterday && !twoDaysAgo ? (
-        <View style={styles.centered}>
-          <Text style={styles.cardEmpty}>No daily challenges yet — check back soon.</Text>
-        </View>
-      ) : null}
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// HH:MM:SS to `closesAt`, ticking every second. At zero it refetches every 15s until the
+// backend scheduler (60s poll) moves the stage on and this card gets new data.
+function Countdown({ closesAt, label, onExpire, styles }) {
+  const [now, setNow] = useState(() => Date.now());
+  const remainingMs = Math.max(0, new Date(closesAt).getTime() - now);
+  const expired = remainingMs === 0;
+
+  useEffect(() => {
+    const id = globalThis.setInterval(() => (expired ? onExpire() : setNow(Date.now())), expired ? 15000 : 1000);
+    return () => globalThis.clearInterval(id);
+  }, [expired, onExpire]);
+
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const units = [
+    [Math.floor(totalSeconds / 3600), 'Hrs'],
+    [Math.floor(totalSeconds / 60) % 60, 'Mins'],
+    [totalSeconds % 60, 'Secs'],
+  ];
+
+  return (
+    <View style={styles.timerPanel} accessibilityLabel={`${label}: ${units.map(([n, u]) => `${n} ${u}`).join(' ')}`}>
+      <Text style={styles.timerLabel}>{label}</Text>
+      <View style={styles.timerRow}>
+        {units.map(([value, unit], index) => (
+          <View key={unit} style={styles.timerRow}>
+            {index > 0 ? <Text style={styles.timerColon}>:</Text> : null}
+            <View style={styles.timerUnit}>
+              <Text style={styles.timerDigits}>{pad2(value)}</Text>
+              <Text style={styles.timerUnitLabel}>{unit}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -147,7 +199,29 @@ function createStyles(colors) {
     cardEyebrow: { ...textStyles.eyebrow, color: colors.textMuted },
     cardPrompt: { ...textStyles.title, color: colors.text, fontStyle: 'italic' },
     cardCta: { ...textStyles.bodyStrong, color: colors.primary, marginTop: spacing.xs },
-    cardEmpty: { ...textStyles.body, color: colors.textMuted },
+    emptyState: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
+    emptyTitle: { ...textStyles.heading, color: colors.text, textAlign: 'center' },
+    emptyLink: { ...textStyles.bodyStrong, color: colors.primary, textDecorationLine: 'underline' },
+    // Sleeper-style countdown band across the bottom of the Today card.
+    timerPanel: {
+      marginTop: spacing.md,
+      marginHorizontal: -spacing.lg,
+      marginBottom: -spacing.lg,
+      paddingVertical: spacing.md,
+      alignItems: 'center',
+      gap: spacing.xs,
+      backgroundColor: colors.bg,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      borderBottomLeftRadius: radii.lg,
+      borderBottomRightRadius: radii.lg,
+    },
+    timerLabel: { ...textStyles.eyebrow, color: colors.textMuted },
+    timerRow: { flexDirection: 'row', alignItems: 'flex-start' },
+    timerUnit: { alignItems: 'center', minWidth: 64 },
+    timerDigits: { ...textStyles.headingLg, color: colors.primary, fontVariant: ['tabular-nums'] },
+    timerColon: { ...textStyles.headingLg, color: colors.textMuted, marginHorizontal: spacing.xs },
+    timerUnitLabel: { ...textStyles.eyebrow, color: colors.textMuted },
     cardStatusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
     cardStatusText: { ...textStyles.bodyStrong, color: colors.success },
     cardStatusTextMuted: { ...textStyles.bodySmall, color: colors.textMuted },

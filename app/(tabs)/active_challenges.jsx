@@ -22,7 +22,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { Image } from 'expo-image';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -512,6 +512,11 @@ export default function ActiveChallengesScreen() {
   const [forceQuestSearch, setForceQuestSearch] = useState(false);
   const [selectedQuestFilter, setSelectedQuestFilter] = useState('all');
   const [selectedQuestScope, setSelectedQuestScope] = useState('explore');
+  // `?scope=daily` (e.g. Back from daily results) opens a specific scope tab.
+  const { scope: scopeParam } = useLocalSearchParams();
+  useEffect(() => {
+    if (QUEST_SCOPES.some((scope) => scope.id === scopeParam)) setSelectedQuestScope(scopeParam);
+  }, [scopeParam]);
   const [scopeTabLayouts, setScopeTabLayouts] = useState({});
   const [showSavedQueueHint, setShowSavedQueueHint] = useState(false);
   const [friendSelectorVisible, setFriendSelectorVisible] = useState(false);
