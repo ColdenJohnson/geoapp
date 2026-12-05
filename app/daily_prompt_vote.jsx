@@ -7,7 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { CTAButton } from '@/components/ui/Buttons';
 import { usePalette } from '@/hooks/usePalette';
-import { fetchDailyPromptVoteOptions } from '@/lib/api';
+import { loadDailyVoteOptions, peekDailyVoteOptions } from '@/lib/dailyVoteCache';
 import { goBackOrHome } from '@/lib/navigation';
 import { enqueueDailyVote, waitForUploadQueueItem } from '@/lib/uploadQueue';
 import { spacing, radii } from '@/theme/tokens';
@@ -20,9 +20,11 @@ export default function DailyPromptVoteScreen() {
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [loading, setLoading] = useState(true);
-  const [options, setOptions] = useState([]);
-  const [prompt, setPrompt] = useState(String(promptParam || ''));
+  // Prefetched on app open (lib/dailyVoteCache), so this usually renders the options immediately.
+  const cached = peekDailyVoteOptions(challengeId);
+  const [loading, setLoading] = useState(!cached);
+  const [options, setOptions] = useState(Array.isArray(cached?.options) ? cached.options : []);
+  const [prompt, setPrompt] = useState(cached?.prompt || String(promptParam || ''));
   const [alreadyVoted, setAlreadyVoted] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const lastTapRef = useRef({});
@@ -30,7 +32,7 @@ export default function DailyPromptVoteScreen() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const result = await fetchDailyPromptVoteOptions(String(challengeId));
+      const result = await loadDailyVoteOptions(challengeId);
       if (cancelled) return;
       setOptions(Array.isArray(result?.options) ? result.options : []);
       if (result?.prompt) setPrompt(result.prompt);

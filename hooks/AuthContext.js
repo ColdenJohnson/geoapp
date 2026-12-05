@@ -23,6 +23,10 @@ import {
   normalizeThemePreference,
 } from '@/theme/themePreference';
 import { ThemeContext } from '@/hooks/ThemeContext';
+import { clearDailyVoteOptions, prefetchDailyVoteOptions } from '@/lib/dailyVoteCache';
+
+// Delay after sign-in before warming daily vote options, so app load stays unaffected.
+const DAILY_VOTE_PREFETCH_DELAY_MS = 4000;
 
 export const AuthContext = createContext();
 const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -580,6 +584,20 @@ export function AuthProvider({ children }) {
       console.warn('Failed to cache theme preference', error);
     });
   }, [profile, user?.uid]);
+
+  // On app open / sign-in: warm yesterday's daily vote options + photos; drop another account's.
+  // Never awaited, and deferred so it doesn't compete with the first-load requests (profile,
+  // friends, quests) or the image queue; the vote screen fetches on demand if it isn't warm yet.
+  useEffect(() => {
+    clearDailyVoteOptions();
+    if (!user?.uid) return undefined;
+    const timer = globalThis.setTimeout(() => {
+      prefetchDailyVoteOptions().catch((error) => {
+        console.warn('Failed to prefetch daily vote options', error);
+      });
+    }, DAILY_VOTE_PREFETCH_DELAY_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [user?.uid]);
 
   useEffect(() => {
     preloadRef.current = { friends: false, stats: false, topPhotos: false, friendActivity: false };

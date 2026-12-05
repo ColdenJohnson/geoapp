@@ -205,14 +205,14 @@ export const textStyles = Object.freeze({
     lineHeight: 15,
     fontWeight: '800',
   }),
+  // TextInput-only styles: no lineHeight on purpose. On iOS a TextInput with lineHeight renders
+  // the placeholder and typed text at different baselines, so text jumps down on the first keystroke.
   input: createTextStyle({
     fontSize: 16,
-    lineHeight: 22,
     fontWeight: '500',
   }),
   inputLarge: createTextStyle({
     fontSize: 18,
-    lineHeight: 22,
     fontWeight: '500',
   }),
   italic: createTextStyle({

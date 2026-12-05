@@ -65,6 +65,7 @@
     "react-native": "0.79.6",
     "react-native-country-picker-modal": "^2.0.0",
     "react-native-device-info": "^14.0.4",
+    "react-native-draggable-flatlist": "^4.0.3",
     "react-native-gesture-handler": "~2.24.0",
     "react-native-maps": "1.20.1",
     "react-native-reanimated": "~3.17.4",

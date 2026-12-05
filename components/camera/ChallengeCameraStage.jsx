@@ -235,6 +235,9 @@ export default function ChallengeCameraStage({
             format={cameraFormat}
             isActive
             photo
+            // 'preview' ties the photo to the (portrait-locked) preview. The default 'device' follows
+            // how the phone is physically held, so a sideways phone produced a landscape photo.
+            outputOrientation="preview"
             zoom={selectedZoom}
             enableZoomGesture={false}
             onInitialized={() => setIsCameraReady(true)}

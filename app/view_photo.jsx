@@ -2305,7 +2305,8 @@ function createStyles(colors) {
     commentHandle: {
       ...textStyles.bodyXsBold,
       color: colors.text,
-      flex: 1,
+      // No flex here: the wrapping Pressable (flex: 1) fills the row. flex on this Text sized it
+      // along the Pressable's vertical axis instead of to its glyphs, clipping descenders.
     },
     commentTimestamp: {
       ...textStyles.eyebrow,
