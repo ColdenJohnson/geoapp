@@ -60,5 +60,19 @@ target 'SideQuest' do
         end
       end
     end
+
+    # Newer Xcode (iOS 27 SDK, used by Xcode Cloud) errors on pod targets below iOS 15.0,
+    # so lift every pod target (incl. resource bundles) to the app's deployment target.
+    min_ios = podfile_properties['ios.deploymentTarget'] || '15.1'
+    installer.generated_projects.each do |project|
+      project.targets.each do |target|
+        target.build_configurations.each do |config|
+          if Gem::Version.new(config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] || '0') < Gem::Version.new(min_ios)
+            config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios
+          end
+        end
+      end
+      project.save
+    end
   end
 end
