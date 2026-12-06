@@ -87,9 +87,14 @@ gcloud run services logs read geode-backend --region=us-central1
 
 ## iOS App Store
 
-1. Set device target to **iOS device (arm64)** in Xcode
-2. **Product → Archive**
-3. CI/CD pipeline handles this automatically for TestFlight
+Publishing is automated: an Xcode Cloud workflow builds and uploads to App Store Connect whenever the `publish` branch is pushed (`ios/ci_scripts/ci_post_clone.sh` installs deps on the CI runner).
+
+To publish (agents may do this directly when asked to publish to the App Store):
+```bash
+git fetch origin
+git push origin origin/main:publish   # fast-forward publish to the latest main
+```
+Track the build in App Store Connect → Xcode Cloud. Manual fallback: Xcode → device target **iOS device (arm64)** → **Product → Archive**.
 
 **Device UDID (Xiaohouzi, iPhone 14 Plus):** `00008110-0005651401B9401E`  
 Run non-interactively with: `npx expo run:ios --device 00008110-0005651401B9401E`
