@@ -16,3 +16,5 @@ maestro test .maestro/login.yaml
 - Flows without `launchApp` run against whatever is on screen, so you can chain steps without restarting.
 - Tab labels are full accessibility strings: tap `"Vote, tab.*"`, not `"Vote"`.
 - `maestro hierarchy --compact` dumps the current screen's labels/testIDs.
+- The simulator has no camera: in `__DEV__` builds with no camera device, the shutter in `ChallengeCameraStage` returns `assets/images/Ex_Header.jpg`.
+- Interactive driving: `claude mcp add maestro -- maestro mcp --no-viewer` gives agents live tap/inspect/screenshot tools (new session required).

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Camera, useCameraDevice, useCameraFormat } from 'react-native-vision-camera';
 import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { Asset } from 'expo-asset';
 import { VolumeManager } from 'react-native-volume-manager';
 
 import { usePalette } from '@/hooks/usePalette';
@@ -100,7 +101,10 @@ export default function ChallengeCameraStage({
   const currentLensLabel = lensPreset === HALF_LENS && supportsHalfZoom ? HALF_LENS : DEFAULT_LENS;
   const timerIconName = timerSeconds === 0 ? 'timer-off' : 'timer';
 
-  const shutterDisabled = disabled || isCapturing || countdownValue !== null || !activeDevice || !isCameraReady;
+  // ponytail: dev-only stand-in for the iOS simulator, which has no camera, so E2E flows can capture.
+  const useDevPhoto = __DEV__ && !activeDevice;
+  const shutterDisabled = disabled || isCapturing || countdownValue !== null
+    || (!useDevPhoto && (!activeDevice || !isCameraReady));
   const secondaryControlsDisabled = disabled || isCapturing || countdownValue !== null || !activeDevice;
 
   useEffect(() => {
@@ -125,6 +129,12 @@ export default function ChallengeCameraStage({
   }, [activeDevice?.hasFlash, flashEnabled]);
 
   const capturePhoto = useCallback(async () => {
+    if (useDevPhoto) {
+      const asset = Asset.fromModule(require('@/assets/images/Ex_Header.jpg'));
+      await asset.downloadAsync();
+      onPhotoCaptured(asset.localUri);
+      return;
+    }
     if (!cameraRef.current || !activeDevice || disabled || isCapturing) {
       return;
     }
@@ -147,7 +157,7 @@ export default function ChallengeCameraStage({
     } finally {
       setIsCapturing(false);
     }
-  }, [activeDevice, disabled, flashEnabled, isCapturing, onPhotoCaptured]);
+  }, [activeDevice, disabled, flashEnabled, isCapturing, onPhotoCaptured, useDevPhoto]);
 
   useEffect(() => {
     if (countdownValue === null) {
