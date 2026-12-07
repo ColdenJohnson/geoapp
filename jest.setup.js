@@ -264,10 +264,16 @@ jest.mock('react-native-volume-manager', () => ({
 
 jest.mock('react-native-safe-area-context', () => {
   const React = require('react');
+  const { View } = require('react-native');
+  // Mutable so tests can simulate a large device (see top_safe_area.test.jsx).
+  const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
   return {
-    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    useSafeAreaInsets: () => mockInsets,
     SafeAreaProvider: ({ children }) => <>{children}</>,
-    SafeAreaView: ({ children }) => <>{children}</>,
+    SafeAreaView: ({ children, style, edges = ['top', 'right', 'bottom', 'left'], ...rest }) => (
+      <View {...rest} style={[style, edges.includes('top') && { paddingTop: mockInsets.top }]}>{children}</View>
+    ),
+    __mockInsets: mockInsets,
   };
 });
 
