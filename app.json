@@ -59,13 +59,6 @@
         }
       ],
       [
-        "expo-camera",
-        {
-          "cameraPermission": "SideQuest needs camera access to take challenge photos.",
-          "recordAudioAndroid": false
-        }
-      ],
-      [
         "react-native-vision-camera",
         {
           "cameraPermissionText": "SideQuest needs camera access to take challenge photos.",

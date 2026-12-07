@@ -21,7 +21,7 @@ SideQuest is a **location-based photo challenge app**. Users create challenges a
 | Client | Expo + React Native | widely used + fast iteration |
 | Navigation | Expo Router | file-based routes in `geoapp/app/` |
 | Maps/Location | `react-native-maps` + `expo-location` | photo pins + live user location |
-| Media | `expo-camera`, `expo-image` | img capture |
+| Media | `react-native-vision-camera`, `expo-image` | img capture |
 | Auth | Firebase Auth | email + phone (SMS) |
 | Storage | Firebase Storage | image uploads + retrieval |
 | Push | `expo-notifications` | push notifications |

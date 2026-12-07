@@ -58,30 +58,6 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => {
 
 // Camera mocks: grant permissions by default and expose a stub ref API
 
-jest.mock('expo-camera', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-
-  const takePictureAsyncMock = jest.fn(async () => ({ uri: 'mock://photo.jpg' }));
-
-  const CameraView = React.forwardRef((props, ref) => {
-    React.useImperativeHandle(ref, () => ({
-      takePictureAsync: takePictureAsyncMock,
-      resumePreview: jest.fn(),
-      pausePreview: jest.fn(),
-    }));
-    return <View {...props} />;
-  });
-
-  return {
-    CameraMode: { picture: 'picture', video: 'video' },
-    CameraType: { back: 'back', front: 'front' },
-    CameraView,
-    useCameraPermissions: jest.fn(() => [{ granted: true }, jest.fn()]),
-    __mocks__: { takePictureAsyncMock },
-  };
-});
-
 jest.mock('react-native-vision-camera', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -283,5 +259,4 @@ jest.mock('react-native-reanimated', () => {
 
 // Expose mocks for easier access in tests
 export const testingRouter = require('expo-router').__mocks__.routerMock;
-export const testingCamera = require('expo-camera').__mocks__.takePictureAsyncMock;
 export const testingLocation = require('expo-location').__mocks__.removeWatcherMock;
