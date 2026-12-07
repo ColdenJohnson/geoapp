@@ -1,0 +1,50 @@
+# Logs in with the Firebase test number (no real SMS) and lands on the tabs.
+# Gates, in order (app/_layout.jsx): intro video -> LoginScreen -> CreateUsernameScreen (no handle) -> tabs.
+appId: com.coldenjohnson.geode
+---
+# Firebase keeps the session in the Keychain, which clearState doesn't touch.
+- clearKeychain
+- launchApp:
+    clearState: true
+# Dev client: point it at local Metro (no-op deep link in release builds).
+- openLink: "exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+# Dev-menu first-run sheet, then the menu itself (its X has no label;
+# ponytail: point tap, breaks if expo-dev-menu layout moves).
+- tapOn:
+    text: "Continue"
+    optional: true
+- runFlow:
+    when:
+      visible: "Connected to:"
+    commands:
+      - tapOn:
+          point: "94%,43%"
+# IntroVideoGate: CTA reads SKIP> while playing, NEXT> after; both complete the gate.
+- extendedWaitUntil:
+    visible: "(SKIP|NEXT)>"
+    timeout: 60000
+- tapOn: "(SKIP|NEXT)>"
+- tapOn:
+    id: "phone-number-input"
+- inputText: "6505553434"
+- tapOn: "Send verification text"
+# sms-code-input is a hidden, auto-focused TextInput; LoginScreen auto-confirms at 6 digits.
+- extendedWaitUntil:
+    visible: "Verify your number"
+    timeout: 30000
+- inputText: "123456"
+- extendedWaitUntil:
+    notVisible: "Verify your number"
+    timeout: 30000
+# First-ever login of the test account only.
+- runFlow:
+    when:
+      visible: "Create a username"
+    commands:
+      - tapOn: "your_handle"
+      - inputText: "e2e_tester"
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Quests, tab.*"
+    timeout: 30000
+- takeScreenshot: login-done

@@ -60,7 +60,7 @@ describe('AuthProvider', () => {
       },
     ];
     AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key === 'achievement_catalog_cache_v2'
+      key === 'achievement_catalog_cache_v3'
         ? JSON.stringify({ catalog: cachedCatalog, fetchedAt: Date.now() })
         : null
     ));
