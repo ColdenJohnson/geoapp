@@ -126,10 +126,10 @@ function createStyles(colors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg, padding: spacing.md, paddingTop: spacing['4xl'] },
     backButton: {
-      position: 'absolute',
-      top: spacing.xl,
-      left: spacing.md,
-      zIndex: 10,
+      // In-flow (not absolute) so SafeAreaView keeps it below the status bar / Dynamic Island.
+      alignSelf: 'flex-start',
+      marginLeft: spacing.md,
+      marginTop: spacing.sm,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
