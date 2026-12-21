@@ -62,18 +62,17 @@ import {
   subscribeUploadQueue,
   syncQueuedPhotosForPin,
 } from '@/lib/uploadQueue';
-import auth from '@react-native-firebase/auth';
 import BottomBar from '@/components/ui/BottomBar';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
-import { PUBLIC_BASE_URL } from '@/lib/apiClient';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, shadows, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
 const COMMENT_MAX_LENGTH = 200;
 const COMMENT_MAX_LINES = 5;
-const EMOJI_PICKER_W = 200;
+const COMMENT_COLLAPSED_LINES = 2;
+const EMOJI_PICKER_W = 234; // 5 x 38px buttons + gaps + padding
 const EMOJI_PICKER_H = 104;
 const MENTION_PICKER_WIDTH = 248;
 const MENTION_PICKER_ROW_HEIGHT = 58;
@@ -112,12 +111,14 @@ function mergeServerPhotosWithPending(serverRows, localRows) {
   return [...pendingRows, ...normalizedServerRows];
 }
 
+const PREFETCH_PHOTO_LIMIT = 6;
+
 function prefetchPhotoUrls(rows) {
   if (!Array.isArray(rows)) return;
-  for (const row of rows) {
+  for (const row of rows.slice(0, PREFETCH_PHOTO_LIMIT)) {
     const url = row?.file_url;
-    if (typeof url !== 'string' || !url) continue;
-    // TODO: Skip or downscale optimistic local file:// URLs here; they point at full-size queued images and can be written into SDImageCache.
+    // Optimistic local file:// URLs are already on disk; prefetching would copy full-size images into SDImageCache.
+    if (typeof url !== 'string' || !url || url.startsWith('file:')) continue;
     Image.prefetch(url).catch((error) => {
       console.warn('Failed to prefetch pin photo', error);
     });
@@ -219,7 +220,7 @@ function estimateMentionAnchorOffset(text, mentionStart, inputWidth) {
   return spacing.md + Math.min(innerWidth, column * estimatedCharWidth);
 }
 
-const REACTION_EMOJIS = ['🔥', '❤️', '😂', '😮', '🦆', '🫠', '💀', '🏆'];
+export const REACTION_EMOJIS = ['🔥', '❤️', '😂', '😮', '😋', '🦆', '🫠', '💀', '🏆'];
 
 function applyOptimisticReaction(groups, prevEmoji, nextEmoji, viewerHandle) {
   let updated = groups.map((g) => ({ ...g, reactors: [...(g.reactors || [])] }));
@@ -408,7 +409,7 @@ function UserAvatar({ uri, label, size, styles }) {
   );
 }
 
-function ZoomableDetailImage({ uri, styles, onInteractionChange }) {
+function ZoomableDetailImage({ uri, placeholderUri, styles, onInteractionChange }) {
   const frameWidth = useSharedValue(0);
   const frameHeight = useSharedValue(0);
   const scale = useSharedValue(1);
@@ -555,9 +556,12 @@ function ZoomableDetailImage({ uri, styles, onInteractionChange }) {
             {/* TODO: For optimistic local file:// uploads, this memory-disk cache can persist the full-size queued image in SDImageCache. */}
             <Image
               source={uri ? { uri } : undefined}
+              placeholder={placeholderUri ? { uri: placeholderUri } : undefined}
+              placeholderContentFit="cover"
               style={styles.detailImage}
               contentFit="cover"
               cachePolicy="memory-disk"
+              transition={120}
             />
           </Animated.View>
         </GestureDetector>
@@ -574,6 +578,7 @@ export default function ViewPhotoScreen() {
 
   const [photos, setPhotos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [expandedCommentIds, setExpandedCommentIds] = useState(() => new Set());
   const [photoSourceSettled, setPhotoSourceSettled] = useState(false);
   const [commentsRefreshing, setCommentsRefreshing] = useState(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState(null);
@@ -598,6 +603,7 @@ export default function ViewPhotoScreen() {
   const pendingCommentLikeIdsRef = useRef(new Set());
   const commentsRevisionRef = useRef(0);
   const photoCommentsRef = useRef([]);
+  const loadInFlightRef = useRef(null);
   const isMountedRef = useRef(true);
   const selectedPhotoIdRef = useRef(null);
   const missingParamsHandledRef = useRef(false);
@@ -838,29 +844,39 @@ export default function ViewPhotoScreen() {
     await writePinCommentsCache(photoId, normalizedComments, { isDirty });
   }, []);
 
-  const loadPhotos = useCallback(async ({ showSpinner = true } = {}) => {
-    if (!pinId) return false;
-    if (showSpinner) setLoading(true);
-    try {
-      const [{ photos: cachedPhotos }, data] = await Promise.all([
-        readPinPhotosCache(pinId, { ttlMs: Number.MAX_SAFE_INTEGER }),
-        fetchPhotosByPinId(pinId),
-      ]);
-      const rows = Array.isArray(data) ? data : [];
-      const localRows = Array.isArray(cachedPhotos) && cachedPhotos.length > 0
-        ? cachedPhotos
-        : photosRef.current;
-      const mergedRows = mergeServerPhotosWithPending(rows, localRows);
-      setPhotos(mergedRows);
-      prefetchPhotoUrls(mergedRows);
-      await writePinPhotosCache(pinId, mergedRows);
-      return true;
-    } catch (error) {
-      console.error('Failed to fetch photos for pin', pinId, error);
-      return false;
-    } finally {
-      if (showSpinner) setLoading(false);
+  const loadPhotos = useCallback(({ showSpinner = true } = {}) => {
+    if (!pinId) return Promise.resolve(false);
+
+    async function fetchAndMergePhotos() {
+      try {
+        const [{ photos: cachedPhotos }, data] = await Promise.all([
+          readPinPhotosCache(pinId, { ttlMs: Number.MAX_SAFE_INTEGER }),
+          fetchPhotosByPinId(pinId),
+        ]);
+        const rows = Array.isArray(data) ? data : [];
+        const localRows = Array.isArray(cachedPhotos) && cachedPhotos.length > 0
+          ? cachedPhotos
+          : photosRef.current;
+        const mergedRows = mergeServerPhotosWithPending(rows, localRows);
+        setPhotos(mergedRows);
+        prefetchPhotoUrls(mergedRows);
+        await writePinPhotosCache(pinId, mergedRows);
+        return true;
+      } catch (error) {
+        console.error('Failed to fetch photos for pin', pinId, error);
+        return false;
+      }
     }
+
+    // Mount and focus can both request a refresh at once; share one request.
+    if (!loadInFlightRef.current) {
+      loadInFlightRef.current = fetchAndMergePhotos().finally(() => {
+        loadInFlightRef.current = null;
+      });
+    }
+    if (!showSpinner) return loadInFlightRef.current;
+    setLoading(true);
+    return loadInFlightRef.current.finally(() => setLoading(false));
   }, [pinId]);
 
   useEffect(() => {
@@ -875,7 +891,13 @@ export default function ViewPhotoScreen() {
         return;
       }
 
-      const { photos: cachedPhotos, hadCache, isFresh } = await readPinPhotosCache(pinId);
+      const { photos: cachedPhotos, hadCache: hadPinCache, isFresh } = await readPinPhotosCache(pinId);
+      // A cache that predates the requested photo (e.g. opened from the feed) can't render it; fetch instead
+      // of settling, which would bounce the user back with "Photo unavailable".
+      const hadCache = hadPinCache && (
+        !selectedPhotoId ||
+        (Array.isArray(cachedPhotos) && cachedPhotos.some((photo) => String(photo?._id) === String(selectedPhotoId)))
+      );
       if (hadCache && !cancelled) {
         setPhotos(Array.isArray(cachedPhotos) ? cachedPhotos : []);
         setLoading(false);
@@ -910,7 +932,7 @@ export default function ViewPhotoScreen() {
     return () => {
       cancelled = true;
     };
-  }, [loadPhotos, pinId]);
+  }, [loadPhotos, pinId, selectedPhotoId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1224,16 +1246,10 @@ export default function ViewPhotoScreen() {
     setSavingToLibrary(true);
     const localUri = `${FileSystem.cacheDirectory}geo_save_${Date.now()}.jpg`;
     try {
-      const attribution = profile?.photo_attribution !== false;
-      let download;
-      if (attribution) {
-        const token = await auth().currentUser?.getIdToken();
-        const watermarkUrl = `${PUBLIC_BASE_URL}/photo/watermark?url=${encodeURIComponent(url)}`;
-        download = await FileSystem.downloadAsync(watermarkUrl, localUri, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-      } else {
-        download = await FileSystem.downloadAsync(url, localUri);
+      // TODO: Re-add a proper watermark; /photo/watermark is only kept for old app versions.
+      const download = await FileSystem.downloadAsync(url, localUri);
+      if (download?.status !== 200) {
+        throw new Error(`Photo download failed with status ${download?.status}`);
       }
       await MediaLibrary.saveToLibraryAsync(download.uri);
       showToast('Saved to camera roll.', 2000);
@@ -1244,7 +1260,7 @@ export default function ViewPhotoScreen() {
       setSavingToLibrary(false);
       FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
     }
-  }, [selectedPhoto?.file_url, savingToLibrary, showToast, profile?.photo_attribution]);
+  }, [selectedPhoto?.file_url, savingToLibrary, showToast]);
 
   const retrySelectedPhotoUpload = useCallback(async () => {
     if (!selectedPhotoQueueId) return;
@@ -1566,6 +1582,18 @@ export default function ViewPhotoScreen() {
     });
   }, []);
 
+  // Long comments are clamped; tapping the text expands/collapses it.
+  const toggleCommentExpanded = useCallback((commentId) => {
+    if (commentId == null) return;
+    const key = String(commentId);
+    setExpandedCommentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
   const renderCommentItem = useCallback(({ item }) => {
     const commentHandle = typeof item?.created_by_handle === 'string'
       ? item.created_by_handle.trim()
@@ -1605,7 +1633,13 @@ export default function ViewPhotoScreen() {
             </Pressable>
             <Text style={styles.commentTimestamp}>{formatShortDate(item?.createdAt)}</Text>
           </View>
-          <Text style={styles.commentText}>{item?.text || ''}</Text>
+          <Text
+            style={styles.commentText}
+            numberOfLines={expandedCommentIds.has(String(item?._id)) ? undefined : COMMENT_COLLAPSED_LINES}
+            onPress={() => toggleCommentExpanded(item?._id)}
+          >
+            {item?.text || ''}
+          </Text>
           {canReply ? (
             <Pressable
               onPress={() => onPressReplyComment(item)}
@@ -1645,10 +1679,12 @@ export default function ViewPhotoScreen() {
     colors.primary,
     colors.textMuted,
     currentUserHandle,
+    expandedCommentIds,
     navigateToUserProfile,
     onPressLikeComment,
     onPressReplyComment,
     styles,
+    toggleCommentExpanded,
     user?.uid,
   ]);
 
@@ -1709,6 +1745,7 @@ export default function ViewPhotoScreen() {
                 <ZoomableDetailImage
                   key={selectedPhoto?._id ? String(selectedPhoto._id) : selectedPhoto?.file_url || 'detail-image'}
                   uri={selectedPhoto?.file_url || null}
+                  placeholderUri={selectedPhoto?.thumb_url || null}
                   styles={styles}
                   onInteractionChange={setDetailImageZoomLocked}
                 />
