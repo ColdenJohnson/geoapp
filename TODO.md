@@ -15,11 +15,20 @@ Things deferred during the redesign. Add new items as they come up.
 - Check that prod has the unique `{created_by, client_upload_id}` index; the test DB doesn't.
 - `/view_photos_by_pin` and `/ranked_quests` still return everything with no limits. Both screens are cache-first, but add pagination if quests grow large.
 - `PATCH /update_user_profile/:uid` is now owner-only. Before, any signed-in user could edit any profile.
-- Set `VOTE_TOKEN_SECRET` in Secret Manager / Cloud Run env.
+- **Set `VOTE_TOKEN_SECRET` in Secret Manager / Cloud Run env before deploying.** The server refuses to start in production without it.
+- `make_all_pins_public.js` needs `--apply --expect-db geode_prod`. Keep the JSON file of changed pin ids it writes, so the change can be undone.
+- Optionally drop the stale `voter_uid_1_winner_photo_id_1_loser_photo_id_1` index on PhotoDuelGlobal; Mongoose won't drop it.
 - New indexes are built by Mongoose on startup; check they finish on prod.
 - `/photo/watermark` is kept only for old app versions. Remove it once they're gone.
 - `MAX_GLOBAL_VOTES_PER_HOUR` env var is no longer used. Remove it from Cloud Run.
 - Old app versions now get 402 (not 429) when out of votes. They show their locked state from `remainingVotes:0`.
+
+## Small follow-ups found in QA
+- The quest screen doesn't reload by itself when you come back online, or when a queued upload lands; pull-to-refresh works. Refetch on reconnect.
+- A "+1 vote" pop-up for the challenge *sender* falls back to "Challenge completed" when the friend's profile can't be found. It should always say "@friend completed your challenge".
+- The camera preview takes most of the screen, so on smaller phones the Join list needs a short scroll. Consider a smaller preview once a quest is being picked.
+- Back from a photo opened from the feed should slide; check it on a device (it's restored after the photo appears).
+- Volume-button shutter: check on a device at max and min volume, and that the volume is restored when you leave the camera.
 
 ## Housekeeping
 - Delete the QA Firebase accounts `voter@bevotes.example.test` and `sender@bevotes.example.test`, and their data in the test DB.
