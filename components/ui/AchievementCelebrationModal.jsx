@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import { getAchievementDefinition } from '@/lib/achievements';
+import { holdVoteRewards } from '@/lib/voteWallet';
 import { radii, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -13,6 +15,11 @@ export function AchievementCelebrationModal({
   onClose,
 }) {
   const definition = getAchievementDefinition(achievementCatalog, achievement?.id);
+  const showing = Boolean(visible && definition);
+
+  // A "+1 vote" pop-up would auto-dismiss unseen behind this modal: hold it until we close.
+  useEffect(() => (showing ? holdVoteRewards() : undefined), [showing]);
+
   if (!definition) {
     return null;
   }
