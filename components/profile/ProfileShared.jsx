@@ -207,11 +207,6 @@ export function ProfileStatsCard({
     : Number.isFinite(stats?.friend_count)
       ? stats.friend_count
       : 0;
-  const resolvedQuestCount = Number.isFinite(stats?.pin_count)
-    ? stats.pin_count
-    : Number.isFinite(fallbackProfile?.pin_count)
-      ? fallbackProfile.pin_count
-      : 0;
   const resolvedPhotoCount = Number.isFinite(stats?.photo_count)
     ? stats.photo_count
     : Number.isFinite(fallbackProfile?.photo_count)

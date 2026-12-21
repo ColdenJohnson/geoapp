@@ -14,30 +14,23 @@ import {
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import Avatar, { userHandle } from '@/components/friends/Avatar';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { sendQuestChallenge } from '@/lib/api';
 import { markChallengeSent } from '@/lib/pinChallengeCache';
+import { readRankedQuestCache } from '@/lib/questCache';
 import { filterChallengesByPrompt } from '@/lib/questSearch';
 import { radii, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
 const DEFAULT_VISIBLE = 20;
 
-// Same AsyncStorage entry the Quests tab persists its ranked list to, so this works offline.
+// Same cache the Quests tab persists its ranked list to, so this works offline.
 export async function readCachedQuests(uid) {
-  if (!uid) return [];
-  try {
-    const parsed = JSON.parse((await AsyncStorage.getItem(`ranked_quests_cache_${uid}`)) || 'null');
-    const list = Array.isArray(parsed?.challenges) ? parsed.challenges : [];
-    return list.filter((quest) => quest?.pinId && quest?.prompt);
-  } catch (error) {
-    console.warn('Failed to read cached quests', error);
-    return [];
-  }
+  const cached = await readRankedQuestCache(uid);
+  return (cached?.challenges || []).filter((quest) => quest.prompt);
 }
 
 // Pick one of the cached quests and challenge `friend` to it.
