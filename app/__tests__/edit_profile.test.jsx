@@ -43,7 +43,7 @@ function renderScreen(overrides = {}) {
       handle: 'valid_name',
       display_name: 'Tester',
       bio: 'Hello',
-      default_pin_private: false,
+      hide_gallery: false,
       theme_preference: themePreference,
       ...overrides.profile,
     },
@@ -104,5 +104,16 @@ describe('EditProfileScreen', () => {
     expect(bioInput.props.multiline).toBe(true);
     expect(bioInput.props.numberOfLines).toBe(2);
     expect(bioInput.props.scrollEnabled).toBe(false);
+  });
+
+  it('persists the hide gallery toggle and drops the removed settings', async () => {
+    const { getByRole, queryByText } = renderScreen();
+
+    expect(queryByText('New pins private by default')).toBeNull();
+    expect(queryByText('Save photo attribution')).toBeNull();
+
+    fireEvent(getByRole('switch'), 'valueChange', true);
+
+    await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { hide_gallery: true }));
   });
 });

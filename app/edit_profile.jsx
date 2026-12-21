@@ -32,23 +32,19 @@ export default function EditProfileScreen() {
   const [deleting, setDeleting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [handleStatus, setHandleStatus] = useState(null);
-  const defaultPrivacySyncInFlightRef = useRef(false);
-  const desiredDefaultPrivateRef = useRef(null);
-  const acknowledgedDefaultPrivateRef = useRef(null);
+  const hideGallerySyncInFlightRef = useRef(false);
+  const desiredHideGalleryRef = useRef(null);
+  const acknowledgedHideGalleryRef = useRef(null);
   const themePreferenceSyncInFlightRef = useRef(false);
   const desiredThemePreferenceRef = useRef(null);
   const acknowledgedThemePreferenceRef = useRef(null);
-  const photoAttributionSyncInFlightRef = useRef(false);
-  const desiredPhotoAttributionRef = useRef(null);
-  const acknowledgedPhotoAttributionRef = useRef(null);
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const isDefaultPinPrivate = profile?.default_pin_private === true;
+  const isGalleryHidden = profile?.hide_gallery === true;
   const themePreference = normalizeThemePreference(profile?.theme_preference);
-  const isPhotoAttribution = profile?.photo_attribution !== false;
   const trimmedHandleInput = normalizeHandleInput(handleInput);
   const isHandleChanged = trimmedHandleInput !== '' && trimmedHandleInput !== (profile?.handle || '');
   const handleValidationMessage = isHandleChanged ? getHandleValidationMessage(handleInput) : null;
@@ -61,10 +57,10 @@ export default function EditProfileScreen() {
   }, [profile?.display_name, profile?.bio, profile?.handle]);
 
   useEffect(() => {
-    const value = profile?.default_pin_private === true;
-    acknowledgedDefaultPrivateRef.current = value;
-    desiredDefaultPrivateRef.current = value;
-  }, [profile?.default_pin_private]);
+    const value = profile?.hide_gallery === true;
+    acknowledgedHideGalleryRef.current = value;
+    desiredHideGalleryRef.current = value;
+  }, [profile?.hide_gallery]);
 
   useEffect(() => {
     const value = normalizeThemePreference(profile?.theme_preference);
@@ -72,46 +68,46 @@ export default function EditProfileScreen() {
     desiredThemePreferenceRef.current = value;
   }, [profile?.theme_preference]);
 
-  const flushDefaultPrivacyUpdates = useCallback(async () => {
-    if (!user?.uid || defaultPrivacySyncInFlightRef.current) return;
-    defaultPrivacySyncInFlightRef.current = true;
+  const flushHideGalleryUpdates = useCallback(async () => {
+    if (!user?.uid || hideGallerySyncInFlightRef.current) return;
+    hideGallerySyncInFlightRef.current = true;
     try {
       while (
-        typeof desiredDefaultPrivateRef.current === 'boolean' &&
-        desiredDefaultPrivateRef.current !== acknowledgedDefaultPrivateRef.current
+        typeof desiredHideGalleryRef.current === 'boolean' &&
+        desiredHideGalleryRef.current !== acknowledgedHideGalleryRef.current
       ) {
-        const target = desiredDefaultPrivateRef.current;
-        const updated = await updateUserProfile(user.uid, { default_pin_private: target });
-        if (!updated || typeof updated?.default_pin_private !== 'boolean') {
-          const fallback = typeof acknowledgedDefaultPrivateRef.current === 'boolean'
-            ? acknowledgedDefaultPrivateRef.current
+        const target = desiredHideGalleryRef.current;
+        const updated = await updateUserProfile(user.uid, { hide_gallery: target });
+        if (!updated || typeof updated?.hide_gallery !== 'boolean') {
+          const fallback = typeof acknowledgedHideGalleryRef.current === 'boolean'
+            ? acknowledgedHideGalleryRef.current
             : false;
-          desiredDefaultPrivateRef.current = fallback;
-          setProfile((prev) => ({ ...(prev || {}), default_pin_private: fallback }));
+          desiredHideGalleryRef.current = fallback;
+          setProfile((prev) => ({ ...(prev || {}), hide_gallery: fallback }));
           break;
         }
-        const persisted = updated.default_pin_private === true;
-        acknowledgedDefaultPrivateRef.current = persisted;
+        const persisted = updated.hide_gallery === true;
+        acknowledgedHideGalleryRef.current = persisted;
         setProfile(updated);
       }
     } finally {
-      defaultPrivacySyncInFlightRef.current = false;
+      hideGallerySyncInFlightRef.current = false;
       if (
-        typeof desiredDefaultPrivateRef.current === 'boolean' &&
-        desiredDefaultPrivateRef.current !== acknowledgedDefaultPrivateRef.current
+        typeof desiredHideGalleryRef.current === 'boolean' &&
+        desiredHideGalleryRef.current !== acknowledgedHideGalleryRef.current
       ) {
-        flushDefaultPrivacyUpdates();
+        flushHideGalleryUpdates();
       }
     }
   }, [setProfile, user?.uid]);
 
-  const onToggleDefaultPinPrivacy = useCallback((nextValue) => {
+  const onToggleHideGallery = useCallback((nextValue) => {
     if (!user?.uid) return;
     const optimisticValue = !!nextValue;
-    desiredDefaultPrivateRef.current = optimisticValue;
-    setProfile((prev) => ({ ...(prev || {}), default_pin_private: optimisticValue }));
-    flushDefaultPrivacyUpdates();
-  }, [flushDefaultPrivacyUpdates, setProfile, user?.uid]);
+    desiredHideGalleryRef.current = optimisticValue;
+    setProfile((prev) => ({ ...(prev || {}), hide_gallery: optimisticValue }));
+    flushHideGalleryUpdates();
+  }, [flushHideGalleryUpdates, setProfile, user?.uid]);
 
   const flushThemePreferenceUpdates = useCallback(async () => {
     if (!user?.uid || themePreferenceSyncInFlightRef.current) return;
@@ -151,50 +147,6 @@ export default function EditProfileScreen() {
     setProfile((prev) => ({ ...(prev || {}), theme_preference: optimisticValue }));
     flushThemePreferenceUpdates();
   }, [flushThemePreferenceUpdates, setProfile, user?.uid]);
-
-  useEffect(() => {
-    const value = profile?.photo_attribution !== false;
-    acknowledgedPhotoAttributionRef.current = value;
-    desiredPhotoAttributionRef.current = value;
-  }, [profile?.photo_attribution]);
-
-  const flushPhotoAttributionUpdates = useCallback(async () => {
-    if (!user?.uid || photoAttributionSyncInFlightRef.current) return;
-    photoAttributionSyncInFlightRef.current = true;
-    try {
-      while (
-        typeof desiredPhotoAttributionRef.current === 'boolean' &&
-        desiredPhotoAttributionRef.current !== acknowledgedPhotoAttributionRef.current
-      ) {
-        const target = desiredPhotoAttributionRef.current;
-        const updated = await updateUserProfile(user.uid, { photo_attribution: target });
-        if (!updated || typeof updated?.photo_attribution !== 'boolean') {
-          const fallback = acknowledgedPhotoAttributionRef.current !== false;
-          desiredPhotoAttributionRef.current = fallback;
-          setProfile((prev) => ({ ...(prev || {}), photo_attribution: fallback }));
-          break;
-        }
-        acknowledgedPhotoAttributionRef.current = updated.photo_attribution !== false;
-        setProfile(updated);
-      }
-    } finally {
-      photoAttributionSyncInFlightRef.current = false;
-      if (
-        typeof desiredPhotoAttributionRef.current === 'boolean' &&
-        desiredPhotoAttributionRef.current !== acknowledgedPhotoAttributionRef.current
-      ) {
-        flushPhotoAttributionUpdates();
-      }
-    }
-  }, [setProfile, user?.uid]);
-
-  const onTogglePhotoAttribution = useCallback((nextValue) => {
-    if (!user?.uid) return;
-    const optimisticValue = !!nextValue;
-    desiredPhotoAttributionRef.current = optimisticValue;
-    setProfile((prev) => ({ ...(prev || {}), photo_attribution: optimisticValue }));
-    flushPhotoAttributionUpdates();
-  }, [flushPhotoAttributionUpdates, setProfile, user?.uid]);
 
   async function uploadImageToStorage(uri) {
     // Minimal: no compression here; reuse your existing pattern from Upload tab
@@ -455,23 +407,11 @@ export default function EditProfileScreen() {
           </View>
 
           <View style={[formStyles.card, styles.preferenceCard]}>
-            <Text style={styles.sectionTitle}>Upload Defaults</Text>
             <PreferenceToggleRow
-              label="New pins private by default"
-              description="When enabled, new pins you create are friends-only unless you change privacy on that pin later."
-              value={isDefaultPinPrivate}
-              onValueChange={onToggleDefaultPinPrivacy}
-              disabled={!user?.uid}
-            />
-          </View>
-
-          <View style={[formStyles.card, styles.preferenceCard]}>
-            <Text style={styles.sectionTitle}>Downloads</Text>
-            <PreferenceToggleRow
-              label="Save photo attribution"
-              description="When enabled, photos you download include a SideQuest watermark."
-              value={isPhotoAttribution}
-              onValueChange={onTogglePhotoAttribution}
+              label="Hide gallery"
+              description="Friends won't see your full gallery. Top photos stay public."
+              value={isGalleryHidden}
+              onValueChange={onToggleHideGallery}
               disabled={!user?.uid}
             />
           </View>
