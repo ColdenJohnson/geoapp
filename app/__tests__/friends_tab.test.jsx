@@ -1,126 +1,81 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-const mockShowToast = jest.fn();
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const store = new Map();
+  return {
+    getItem: jest.fn(async (key) => (store.has(key) ? store.get(key) : null)),
+    setItem: jest.fn(async (key, value) => { store.set(key, value); }),
+    removeItem: jest.fn(async (key) => { store.delete(key); }),
+    __store: store,
+  };
+});
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-}));
+jest.mock('expo-image', () => {
+  const { Image } = require('react-native');
+  Image.prefetch = jest.fn(() => Promise.resolve(true));
+  return { Image };
+});
 
 jest.mock('@/hooks/AuthContext', () => {
   const React = require('react');
   return {
     AuthContext: React.createContext({}),
-    APP_TUTORIAL_STEPS: {
-      QUESTS_TAB: 'quests_tab',
-      FRIENDS_ADD: 'friends_add',
-      PROFILE_EDIT: 'profile_edit',
-      COMPLETED: 'completed',
-      NOT_ELIGIBLE: 'not_eligible',
-    },
+    APP_TUTORIAL_STEPS: { QUESTS_TAB: 'quests_tab', FRIENDS_ADD: 'friends_add', PROFILE_EDIT: 'profile_edit' },
   };
 });
 
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
-  return {
-    useFocusEffect: (callback) => {
-      React.useEffect(() => callback(), [callback]);
-    },
-  };
+  return { useFocusEffect: (callback) => { React.useEffect(() => callback(), [callback]); } };
 });
 
-jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}));
-
-jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({
-    surface: '#f5f5f5',
-    bg: '#ffffff',
-    border: '#d0d0d0',
-    text: '#111111',
-    textMuted: '#666666',
-    primary: '#ff6b35',
-    primaryTextOn: '#ffffff',
-  }),
-}));
-
 jest.mock('@/hooks/usePushNotifications', () => ({
-  ensurePushRegistration: jest.fn(async () => 'ExpoPushToken-mock'),
-  getNotificationPermissionStatus: jest.fn(async () => 'undetermined'),
+  ensurePushRegistration: jest.fn(async () => 'token'),
+  getNotificationPermissionStatus: jest.fn(async () => 'granted'),
   requestNotificationPermission: jest.fn(async () => 'granted'),
 }));
 
-jest.mock('@/lib/contactDiscovery', () => ({
-  getContactsPermissionStatus: jest.fn(async () => 'undetermined'),
-  inferDefaultCountryFromPhone: jest.fn(() => 'US'),
-  loadNormalizedContactPhoneNumbers: jest.fn(async () => []),
-  requestContactsPermission: jest.fn(async () => 'granted'),
-}));
-
-jest.mock('@/lib/apiClient', () => ({
-  PUBLIC_WEB_URL: 'https://example.com',
-}));
-
 jest.mock('@/lib/api', () => ({
-  acceptFriendRequest: jest.fn(async () => ({ success: true })),
-  cancelFriendRequest: jest.fn(async () => ({ success: true })),
-  rejectFriendRequest: jest.fn(async () => ({ success: true })),
+  fetchFeed: jest.fn(),
+  declineQuestChallenge: jest.fn(async () => ({ success: true })),
+  dismissFriendSuggestion: jest.fn(async () => ({ success: true })),
   requestFriend: jest.fn(async () => ({ success: true })),
-  searchUserByHandle: jest.fn(async () => []),
-}));
-
-jest.mock('@/components/ui/Toast', () => ({
-  Toast: () => null,
-  useToast: () => ({ message: null, show: mockShowToast }),
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { cancelFriendRequest } from '@/lib/api';
-import { getContactsPermissionStatus, requestContactsPermission } from '@/lib/contactDiscovery';
-import {
-  ensurePushRegistration,
-  getNotificationPermissionStatus,
-  requestNotificationPermission,
-} from '@/hooks/usePushNotifications';
+import { declineQuestChallenge, fetchFeed, requestFriend } from '@/lib/api';
+import { getNotificationPermissionStatus } from '@/hooks/usePushNotifications';
+import { feedCacheKey, hydrateFeed } from '@/lib/feedStore';
 import FriendsTabScreen from '@/app/(tabs)/friends_tab';
 import { AuthContext } from '@/hooks/AuthContext';
 const { router } = require('expo-router');
 
+const photoItem = (id, overrides = {}) => ({
+  id,
+  type: 'photo',
+  source: 'friend',
+  actor: { uid: `u-${id}`, handle: `ana_${id}`, display_name: 'Ana', photo_url: null },
+  pin_id: `pin-${id}`,
+  prompt: `Prompt ${id}`,
+  photo: { _id: `photo-${id}`, file_url: `https://img/${id}.jpg`, thumb_url: `https://img/${id}_t.jpg` },
+  comment_text: null,
+  created_at: new Date().toISOString(),
+  ...overrides,
+});
+
+const emptyPage = { items: [], nextCursor: null, pendingChallenges: [], suggestions: [] };
+
 function renderScreen(overrides = {}) {
   const value = {
-    friends: [],
+    user: { uid: 'me' },
     friendRequests: { incoming: [], outgoing: [] },
-    friendsLoading: false,
+    refreshFriendRequests: jest.fn(async () => null),
     markFriendActivitySeen: jest.fn(),
-    refreshFriends: jest.fn(async () => []),
-    refreshFriendRequests: jest.fn(async () => ({ incoming: [], outgoing: [] })),
-    friendActivityItems: [],
-    friendActivitySuggestions: [],
-    friendActivityInteractionSuggestions: [],
-    friendActivityPendingChallenges: [],
-    friendActivityLoading: false,
-    friendActivityLoadingMore: false,
-    friendActivityFetchedAt: Date.now(),
-    refreshFriendActivity: jest.fn(async () => ({
-      items: [],
-      suggestions: [],
-      interactionSuggestions: [],
-      pendingChallenges: [],
-      nextCursor: null,
-    })),
-    loadMoreFriendActivity: jest.fn(),
-    dismissInteractionSuggestion: jest.fn(),
-    removePendingChallenge: jest.fn(),
-    appTutorialStep: null,
     isAppTutorialStepVisible: jest.fn(() => false),
     advanceAppTutorial: jest.fn(),
     ...overrides,
   };
-
   return render(
     <AuthContext.Provider value={value}>
       <FriendsTabScreen />
@@ -128,220 +83,135 @@ function renderScreen(overrides = {}) {
   );
 }
 
-describe('FriendsTabScreen', () => {
-  beforeEach(() => {
+async function renderSettled(overrides) {
+  const result = renderScreen(overrides);
+  await act(async () => {});
+  return result;
+}
+
+describe('FriendsTabScreen (feed)', () => {
+  beforeEach(async () => {
     jest.clearAllMocks();
-    AsyncStorage.getItem.mockResolvedValue('true');
-    AsyncStorage.setItem.mockResolvedValue();
-    AsyncStorage.removeItem.mockResolvedValue();
-    getNotificationPermissionStatus.mockResolvedValue('undetermined');
-    requestNotificationPermission.mockResolvedValue('granted');
-    ensurePushRegistration.mockResolvedValue('ExpoPushToken-mock');
-    getContactsPermissionStatus.mockResolvedValue('undetermined');
-    requestContactsPermission.mockResolvedValue('granted');
+    AsyncStorage.__store.clear();
+    await hydrateFeed(null);
   });
 
-  it('does not navigate when an activity card cannot be opened', () => {
-    const activityItem = {
-      id: 'activity-1',
-      actor_uid: 'friend-1',
-      actor_display_name: 'Friend',
-      actor_handle: 'friend',
-      pin_id: 'pin-1',
-      challenge_prompt: 'Unavailable quest',
-      can_open: false,
-      created_at: '2026-04-07T00:00:00.000Z',
-    };
+  it('renders the cached feed immediately while the refresh is still in flight', async () => {
+    AsyncStorage.__store.set(feedCacheKey('me'), JSON.stringify({ ...emptyPage, items: [photoItem('a')] }));
+    fetchFeed.mockReturnValue(new Promise(() => {}));
+    await act(async () => { await hydrateFeed('me'); });
 
-    const { getByText } = renderScreen({
-      friendActivityItems: [activityItem],
+    const { getByTestId, getByText, queryByTestId } = await renderSettled();
+
+    expect(getByTestId('feed-card-a')).toBeTruthy();
+    expect(getByText('Prompt a')).toBeTruthy();
+    expect(queryByTestId('feed-skeleton')).toBeNull();
+    expect(fetchFeed).toHaveBeenCalled();
+  });
+
+  it('never shows a count, "0" or the empty state while the first load is in flight', async () => {
+    let resolveFetch;
+    fetchFeed.mockReturnValue(new Promise((resolve) => { resolveFetch = resolve; }));
+    await act(async () => { await hydrateFeed('me'); });
+
+    const { getByTestId, queryByTestId, queryByText } = await renderSettled();
+
+    expect(getByTestId('feed-skeleton')).toBeTruthy();
+    expect(queryByTestId('feed-empty')).toBeNull();
+    expect(queryByText('0')).toBeNull();
+
+    await act(async () => { resolveFetch(emptyPage); });
+    await waitFor(() => expect(getByTestId('feed-empty')).toBeTruthy());
+    expect(queryByText('0')).toBeNull();
+  });
+
+  it('opens a photo item instantly with its quest beneath', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByText } = await renderSettled();
+
+    fireEvent.press(await findByText('Prompt a'));
+
+    expect(router.push).toHaveBeenNthCalledWith(1, expect.objectContaining({ pathname: '/view_photochallenge' }));
+    expect(router.push).toHaveBeenNthCalledWith(2, {
+      pathname: '/view_photochallenge/[pinId]/view_photo/[photoId]',
+      params: { pinId: 'pin-a', photoId: 'photo-a', instant: '1' },
     });
-
-    fireEvent.press(getByText('Unavailable quest'));
-
-    expect(router.push).not.toHaveBeenCalled();
   });
 
-  it('shows only the handle search input on the activity tab', () => {
-    const { getByPlaceholderText, queryByText } = renderScreen();
+  it('opens just the quest for items without a photo', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('q', { type: 'quest_created', photo: null })] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByText } = await renderSettled();
 
-    expect(getByPlaceholderText('Add friends by handle')).toBeTruthy();
-    expect(queryByText('Pending Requests')).toBeNull();
+    fireEvent.press(await findByText('Prompt q'));
+
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/view_photochallenge' }));
   });
 
-  it('renders pending requests on the activity tab only when incoming requests exist', () => {
-    const { getByText } = renderScreen({
-      friendRequests: {
-        incoming: [{
-          uid: 'incoming-1',
-          display_name: 'Pending Friend',
-          handle: 'pending_friend',
-          requested_at: '2026-04-07T00:00:00.000Z',
-        }],
-        outgoing: [],
-      },
+  it('labels global items with a source badge', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('t', { source: 'trending' }), photoItem('s', { source: 'same_quest' })] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByText } = await renderSettled();
+    expect(await findByText('Trending')).toBeTruthy();
+    expect(await findByText('Same quest')).toBeTruthy();
+  });
+
+  it('shows pending challenges with capture and decline actions', async () => {
+    fetchFeed.mockResolvedValue({
+      ...emptyPage,
+      pendingChallenges: [{
+        id: 'ch1', pin_id: 'pin-9', prompt: 'Find a red door',
+        sender: { uid: 'f1', handle: 'bo' }, created_at: new Date().toISOString(),
+        cover_photo: { file_url: 'https://img/c.jpg', thumb_url: null },
+      }],
     });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByTestId, getByLabelText, queryByTestId } = await renderSettled();
 
-    expect(getByText('Pending Requests')).toBeTruthy();
-    expect(getByText('Pending Friend')).toBeTruthy();
+    fireEvent.press(await findByTestId('pending-challenge-capture-ch1'));
+    expect(router.push).toHaveBeenCalledWith(expect.objectContaining({
+      pathname: '/upload',
+      params: expect.objectContaining({ pinId: 'pin-9', prompt: 'Find a red door' }),
+    }));
+
+    fireEvent.press(getByLabelText('Decline challenge'));
+    expect(declineQuestChallenge).toHaveBeenCalledWith('ch1');
+    expect(queryByTestId('pending-challenge-ch1')).toBeNull();
   });
 
-  it('shows the flatter requests layout with contacts first and handle search below it', () => {
-    const { getAllByText, getByPlaceholderText, getByText } = renderScreen();
+  it('keeps friend suggestions in the feed and sends a request', async () => {
+    fetchFeed.mockResolvedValue({
+      ...emptyPage,
+      items: [photoItem('a')],
+      suggestions: [{ uid: 's1', handle: 'cat', mutual_count: 2 }],
+    });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByTestId } = await renderSettled();
 
-    fireEvent.press(getAllByText('Friends')[1]);
-
-    expect(getByText('Add From Contacts')).toBeTruthy();
-    expect(getByPlaceholderText('Add friends by handle')).toBeTruthy();
-    expect(getByText('Recently Added')).toBeTruthy();
-    expect(getByText('Incoming Requests')).toBeTruthy();
-    expect(getByText('Outgoing Requests')).toBeTruthy();
-    expect(getByText('Current Friends')).toBeTruthy();
+    fireEvent.press(await findByTestId('suggestion-add-s1'));
+    await waitFor(() => expect(requestFriend).toHaveBeenCalledWith({ target_uid: 's1' }));
   });
 
-  it('clears the tab dot when the friends tab is focused', () => {
+  it('badges incoming requests on the hub button and opens the hub', async () => {
+    fetchFeed.mockResolvedValue(emptyPage);
+    await act(async () => { await hydrateFeed('me'); });
+    const { getByTestId } = await renderSettled({ friendRequests: { incoming: [{ uid: 'x' }, { uid: 'y' }], outgoing: [] } });
+
+    expect(getByTestId('friends-hub-badge')).toHaveTextContent('2');
+    fireEvent.press(getByTestId('open-friends-hub'));
+    expect(router.push).toHaveBeenCalledWith('/friends');
+  });
+
+  it('marks activity seen on focus and asks for notifications once', async () => {
+    getNotificationPermissionStatus.mockResolvedValueOnce('undetermined');
+    fetchFeed.mockResolvedValue(emptyPage);
+    await act(async () => { await hydrateFeed('me'); });
     const markFriendActivitySeen = jest.fn();
-
-    renderScreen({
-      markFriendActivitySeen,
-    });
+    const { findByTestId } = await renderSettled({ markFriendActivitySeen });
 
     expect(markFriendActivitySeen).toHaveBeenCalled();
-  });
-
-  it('removes an outgoing request optimistically when cancel is pressed', async () => {
-    let resolveCancel;
-    cancelFriendRequest.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveCancel = resolve;
-    }));
-    const refreshFriendRequests = jest.fn(async () => ({ incoming: [], outgoing: [] }));
-
-    const { getAllByText, getByText, queryByText } = renderScreen({
-      friendRequests: {
-        incoming: [],
-        outgoing: [{
-          uid: 'outgoing-1',
-          display_name: 'Outgoing Friend',
-          handle: 'outgoing_friend',
-          requested_at: '2026-04-07T00:00:00.000Z',
-        }],
-      },
-      refreshFriendRequests,
-    });
-
-    fireEvent.press(getAllByText('Friends')[1]);
-
-    expect(getByText('Outgoing Friend')).toBeTruthy();
-
-    fireEvent.press(getByText('Cancel'));
-
-    expect(queryByText('Outgoing Friend')).toBeNull();
-    expect(getByText('No outgoing requests.')).toBeTruthy();
-
-    await act(async () => {
-      resolveCancel({ success: true });
-    });
-
-    await waitFor(() => {
-      expect(refreshFriendRequests).toHaveBeenCalledWith({ force: true });
-    });
-  });
-
-  it('shows the notifications consent overlay the first time the tab is opened', async () => {
-    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key.includes('notifications') ? null : 'true'
-    ));
-
-    const { findByTestId } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
     expect(await findByTestId('notifications-consent-overlay')).toBeTruthy();
-  });
-
-  it('skips the notifications intro and opens contacts consent when notifications are already granted', async () => {
-    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key.includes('notifications') || key.includes('contacts') ? null : 'true'
-    ));
-    getNotificationPermissionStatus.mockResolvedValue('granted');
-
-    const { findByTestId, queryByTestId } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
-    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
-    expect(queryByTestId('notifications-consent-overlay')).toBeNull();
-  });
-
-  it('opens the contacts overlay directly on first open when contacts permission is already granted', async () => {
-    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key.includes('notifications') || key.includes('contacts') ? null : 'true'
-    ));
-    getNotificationPermissionStatus.mockResolvedValue('granted');
-    getContactsPermissionStatus.mockResolvedValue('granted');
-
-    const { findByTestId, queryByTestId } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
-    expect(await findByTestId('contacts-overlay')).toBeTruthy();
-    expect(queryByTestId('notifications-consent-overlay')).toBeNull();
-    expect(queryByTestId('contacts-consent-overlay')).toBeNull();
-  });
-
-  it('shows the contacts consent overlay again when Add From Contacts is tapped after skipping', async () => {
-    AsyncStorage.getItem.mockResolvedValueOnce('true');
-
-    const { getAllByText, getByText, findByTestId, queryByTestId } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
-    fireEvent.press(getAllByText('Friends')[1]);
-    fireEvent.press(getByText('Add From Contacts'));
-
-    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
-    expect(queryByTestId('contacts-overlay')).toBeNull();
-  });
-
-  it('requests notification permission and then continues to contacts consent after allowing notifications', async () => {
-    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key.includes('notifications') || key.includes('contacts') ? null : 'true'
-    ));
-
-    const { findByTestId, getByText } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
-    expect(await findByTestId('notifications-consent-overlay')).toBeTruthy();
-    expect(requestNotificationPermission).not.toHaveBeenCalled();
-
-    fireEvent.press(getByText('Allow'));
-
-    await waitFor(() => {
-      expect(requestNotificationPermission).toHaveBeenCalled();
-    });
-    await waitFor(() => {
-      expect(ensurePushRegistration).toHaveBeenCalledWith({ uid: 'user-1', phoneNumber: '+15551234567' });
-    });
-    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
-  });
-
-  it('requests contacts permission only after continuing from the contacts consent overlay', async () => {
-    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key.includes('contacts') ? null : 'true'
-    ));
-
-    const { findByTestId, getByText } = renderScreen({
-      user: { uid: 'user-1', phoneNumber: '+15551234567' },
-    });
-
-    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
-    expect(requestContactsPermission).not.toHaveBeenCalled();
-
-    fireEvent.press(getByText('Continue'));
-
-    await waitFor(() => {
-      expect(requestContactsPermission).toHaveBeenCalled();
-    });
   });
 });

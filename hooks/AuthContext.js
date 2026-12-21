@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
@@ -8,11 +8,10 @@ import {
   fetchUsersByUID,
   fetchFriends,
   fetchFriendRequests,
-  fetchFriendActivity,
   fetchUserStats,
   fetchUserTopPhotos,
-  dismissFriendSuggestion,
 } from '@/lib/api';
+import { getFeedState, hydrateFeed, refreshFeed, subscribeFeed } from '@/lib/feedStore';
 import {
   getAchievementDefinition,
   normalizeAchievementCatalog,
@@ -27,12 +26,13 @@ import { clearDailyVoteOptions, prefetchDailyVoteOptions } from '@/lib/dailyVote
 
 // Delay after sign-in before warming daily vote options, so app load stays unaffected.
 const DAILY_VOTE_PREFETCH_DELAY_MS = 4000;
+// Non-critical startup fetches are staggered behind the first-paint ones (profile, friends, feed).
+const TOP_PHOTOS_PREFETCH_DELAY_MS = 1500;
+const ACHIEVEMENT_CATALOG_REFRESH_DELAY_MS = 2500;
 
 export const AuthContext = createContext();
 const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const FRIEND_ACTIVITY_TTL_MS = 10 * 60 * 1000;
 const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const FRIEND_ACTIVITY_PAGE_SIZE = 12;
 const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v3';
 const ACHIEVEMENT_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 export const APP_TUTORIAL_STEPS = Object.freeze({
@@ -125,17 +125,9 @@ function isNewAccountSession(metadata) {
   return Math.abs(lastSignInAtMs - createdAtMs) <= NEW_ACCOUNT_TUTORIAL_WINDOW_MS;
 }
 
-function mergeActivityItems(existingItems, incomingItems) {
-  const seen = new Set();
-  return [...(Array.isArray(existingItems) ? existingItems : []), ...(Array.isArray(incomingItems) ? incomingItems : [])]
-    .filter((item) => {
-      const key = item?.id ? String(item.id) : null;
-      if (!key || seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
+function getNewestFriendFeedCreatedAt(items) {
+  const newest = (Array.isArray(items) ? items : []).find((item) => !item?.source || item.source === 'friend');
+  return newest?.created_at ?? null;
 }
 
 function parseAchievementCatalogCache(rawValue) {
@@ -193,7 +185,10 @@ function isAchievementCatalogMissingDescriptions(catalog) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);           // Firebase user
   const [profile, setProfile] = useState(null);     // Mongo profile
-  const [loadingProfile, setLoadingProfile] = useState(false);
+  // uid whose profile load has settled (cache hit, fetch done, or fetch failed). Deriving
+  // loadingProfile from it avoids a render where the user is set but loading is still false,
+  // which flashed the create-username gate on every sign-in.
+  const [profileReadyUid, setProfileReadyUid] = useState(null);
   const [themePreference, setThemePreference] = useState(DEFAULT_THEME_PREFERENCE);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [friends, setFriends] = useState([]);
@@ -211,26 +206,17 @@ export function AuthProvider({ children }) {
   const [topPhotosLoading, setTopPhotosLoading] = useState(false);
   const [topPhotosDirty, setTopPhotosDirty] = useState(false);
   const [topPhotosFetchedAt, setTopPhotosFetchedAt] = useState(null);
-  const [friendActivityItems, setFriendActivityItems] = useState([]);
-  const [friendActivitySuggestions, setFriendActivitySuggestions] = useState([]);
-  const [friendActivityInteractionSuggestions, setFriendActivityInteractionSuggestions] = useState([]);
-  const [friendActivityPendingChallenges, setFriendActivityPendingChallenges] = useState([]);
-  const [friendActivityLoading, setFriendActivityLoading] = useState(false);
-  const [friendActivityLoadingMore, setFriendActivityLoadingMore] = useState(false);
-  const [friendActivityNextCursor, setFriendActivityNextCursor] = useState(null);
-  const [friendActivityFetchedAt, setFriendActivityFetchedAt] = useState(null);
   const [hasUnseenFriendActivity, setHasUnseenFriendActivity] = useState(false);
   const [appTutorialVisibility, setAppTutorialVisibility] = useState(createAppTutorialVisibilityState());
   const appTutorialVisibilityRef = useRef(appTutorialVisibility);
-  const preloadRef = useRef({ friends: false, stats: false, topPhotos: false, friendActivity: false });
+  const preloadRef = useRef({ friends: false, stats: false, topPhotos: false, feed: false });
   const pendingStatsRefreshRef = useRef(false);
   const latestFriendsRef = useRef([]);
   const latestFriendRequestsRef = useRef({ incoming: [], outgoing: [] });
   const friendRequestsInFlightRef = useRef(false);
   const friendRequestsHasLoadedRef = useRef(false);
-  const friendActivityInFlightRef = useRef(false);
-  const friendActivityHasLoadedRef = useRef(false);
   const achievementCatalogRefreshInFlightRef = useRef(null);
+  const latestActionsRef = useRef({});
 
   const friendsCacheKey = (uid) => `friends_cache_${uid}`;
   const statsCacheKey = (uid) => `stats_cache_${uid}`;
@@ -455,11 +441,10 @@ export function AuthProvider({ children }) {
     async function loadProfile() {
       if (!user?.uid) {
         setProfile(null);
-        setLoadingProfile(false);
+        setProfileReadyUid(null);
         return;
       }
 
-      setLoadingProfile(true);
       setProfile(null);
 
       // Phase 1: serve from cache immediately to unblock the UI shield
@@ -473,7 +458,7 @@ export function AuthProvider({ children }) {
           if (parsed?.profile && isProfileCacheFresh) {
             hadCachedProfile = true;
             setProfile(parsed.profile);
-            setLoadingProfile(false);
+            setProfileReadyUid(user.uid);
             if (parsed.profile?.photo_url) {
               Image.prefetch(parsed.profile.photo_url).catch(() => {});
             }
@@ -494,7 +479,7 @@ export function AuthProvider({ children }) {
             });
           }
           setProfile(p);
-          setLoadingProfile(false);
+          setProfileReadyUid(user.uid);
           AsyncStorage.setItem(
             profileCacheKey(user.uid),
             JSON.stringify({ profile: p, cachedAt: Date.now() })
@@ -506,7 +491,7 @@ export function AuthProvider({ children }) {
         // Network failed. If we had a cached profile it's already showing; otherwise clear the
         // loading state so the app doesn't block behind an unavailable network.
         if (!cancelled && !hadCachedProfile) {
-          setLoadingProfile(false);
+          setProfileReadyUid(user.uid);
         }
       }
     }
@@ -519,18 +504,21 @@ export function AuthProvider({ children }) {
   }, [user?.uid]);
 
   useEffect(() => {
-    if (!achievementCatalogCacheReady || !user?.uid) return;
+    if (!achievementCatalogCacheReady || !user?.uid) return undefined;
     if (
       Array.isArray(achievementCatalog)
       && achievementCatalog.length > 0
       && isAchievementCatalogFresh(achievementCatalogFetchedAt)
       && !isAchievementCatalogMissingDescriptions(achievementCatalog)
     ) {
-      return;
+      return undefined;
     }
-    refreshAchievementCatalog({ force: true }).catch((error) => {
-      console.warn('Failed to refresh achievement catalog from auth bootstrap', error);
-    });
+    const timer = globalThis.setTimeout(() => {
+      refreshAchievementCatalog({ force: true }).catch((error) => {
+        console.warn('Failed to refresh achievement catalog from auth bootstrap', error);
+      });
+    }, ACHIEVEMENT_CATALOG_REFRESH_DELAY_MS);
+    return () => globalThis.clearTimeout(timer);
   }, [
     achievementCatalog,
     achievementCatalogCacheReady,
@@ -600,23 +588,16 @@ export function AuthProvider({ children }) {
   }, [user?.uid]);
 
   useEffect(() => {
-    preloadRef.current = { friends: false, stats: false, topPhotos: false, friendActivity: false };
+    preloadRef.current = { friends: false, stats: false, topPhotos: false, feed: false };
     setTopPhotosDirty(false);
     pendingStatsRefreshRef.current = false;
     latestFriendsRef.current = [];
     latestFriendRequestsRef.current = { incoming: [], outgoing: [] };
     friendRequestsInFlightRef.current = false;
     friendRequestsHasLoadedRef.current = false;
-    friendActivityInFlightRef.current = false;
-    friendActivityHasLoadedRef.current = false;
-    setFriendActivityItems([]);
-    setFriendActivitySuggestions([]);
-    setFriendActivityInteractionSuggestions([]);
-    setFriendActivityLoading(false);
-    setFriendActivityLoadingMore(false);
-    setFriendActivityNextCursor(null);
-    setFriendActivityFetchedAt(null);
     setHasUnseenFriendActivity(false);
+    // Render this user's cached feed page right away (before any network).
+    hydrateFeed(user?.uid || null);
     setAppTutorialVisibility(createAppTutorialVisibilityState());
   }, [user?.uid]);
 
@@ -791,93 +772,6 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function refreshFriendActivity({ force = false, showLoading = false } = {}) {
-    if (!user?.uid) return null;
-    if (friendActivityInFlightRef.current) return null;
-    const isStale =
-      !Number.isFinite(friendActivityFetchedAt) ||
-      Date.now() - friendActivityFetchedAt > FRIEND_ACTIVITY_TTL_MS;
-    if (!force && friendActivityHasLoadedRef.current && !isStale) {
-      return {
-        items: friendActivityItems,
-        suggestions: friendActivitySuggestions,
-        nextCursor: friendActivityNextCursor,
-      };
-    }
-
-    friendActivityInFlightRef.current = true;
-    if (showLoading) {
-      setFriendActivityLoading(true);
-    }
-
-    try {
-      const payload = await fetchFriendActivity({ limit: FRIEND_ACTIVITY_PAGE_SIZE });
-      const nextItems = Array.isArray(payload?.items) ? payload.items : [];
-      const nextSuggestions = Array.isArray(payload?.suggestions) ? payload.suggestions : [];
-      const nextInteractionSuggestions = Array.isArray(payload?.interactionSuggestions) ? payload.interactionSuggestions : [];
-      const nextPendingChallenges = Array.isArray(payload?.pendingChallenges) ? payload.pendingChallenges : [];
-      const nextCursor = payload?.nextCursor || null;
-      const fetchedAt = Date.now();
-
-      setFriendActivityItems(nextItems);
-      setFriendActivitySuggestions(nextSuggestions);
-      setFriendActivityInteractionSuggestions(nextInteractionSuggestions);
-      setFriendActivityPendingChallenges(nextPendingChallenges);
-      setFriendActivityNextCursor(nextCursor);
-      setFriendActivityFetchedAt(fetchedAt);
-      friendActivityHasLoadedRef.current = true;
-
-      const newestCreatedAt = nextItems[0]?.created_at ?? null;
-      if (newestCreatedAt) {
-        const watermark = await AsyncStorage.getItem(getFriendActivityWatermarkKey(user.uid));
-        setHasUnseenFriendActivity(!watermark || newestCreatedAt > watermark);
-      } else {
-        setHasUnseenFriendActivity(false);
-      }
-
-      return { items: nextItems, suggestions: nextSuggestions, interactionSuggestions: nextInteractionSuggestions, pendingChallenges: nextPendingChallenges, nextCursor };
-    } finally {
-      friendActivityInFlightRef.current = false;
-      if (showLoading) setFriendActivityLoading(false);
-    }
-  }
-
-  async function dismissInteractionSuggestion(targetUid) {
-    if (!targetUid) return;
-    setFriendActivityInteractionSuggestions((prev) => prev.filter((s) => s?.uid !== targetUid));
-    await dismissFriendSuggestion(targetUid);
-  }
-
-  async function dismissActivitySuggestion(targetUid) {
-    if (!targetUid) return;
-    setFriendActivitySuggestions((prev) => prev.filter((s) => s?.uid !== targetUid));
-    await dismissFriendSuggestion(targetUid);
-  }
-
-  async function loadMoreFriendActivity() {
-    if (!user?.uid) return null;
-    if (friendActivityInFlightRef.current) return null;
-    if (!friendActivityNextCursor) return null;
-
-    friendActivityInFlightRef.current = true;
-    setFriendActivityLoadingMore(true);
-    try {
-      const payload = await fetchFriendActivity({
-        limit: FRIEND_ACTIVITY_PAGE_SIZE,
-        cursor: friendActivityNextCursor,
-      });
-      const nextItems = Array.isArray(payload?.items) ? payload.items : [];
-      const nextCursor = payload?.nextCursor || null;
-
-      setFriendActivityItems((prev) => mergeActivityItems(prev, nextItems));
-      setFriendActivityNextCursor(nextCursor);
-      return { items: nextItems, nextCursor };
-    } finally {
-      friendActivityInFlightRef.current = false;
-      setFriendActivityLoadingMore(false);
-    }
-  }
-
   async function refreshStats({ force = false } = {}) {
     if (!user?.uid) return null;
     if (statsLoading) {
@@ -953,11 +847,32 @@ export function AuthProvider({ children }) {
   const markFriendActivitySeen = useCallback(() => {
     setHasUnseenFriendActivity(false);
     if (!user?.uid) return;
-    const watermark = friendActivityItems[0]?.created_at ?? new Date().toISOString();
+    const watermark = getNewestFriendFeedCreatedAt(getFeedState().items) ?? new Date().toISOString();
     AsyncStorage.setItem(getFriendActivityWatermarkKey(user.uid), watermark).catch((e) => {
       console.warn('Failed to save friend activity watermark', e);
     });
-  }, [user?.uid, friendActivityItems]);
+  }, [user?.uid]);
+
+  // Friends tab dot: after each network refresh of the feed, compare its newest friend item
+  // with the last-seen watermark.
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const uid = user.uid;
+    let lastFetchedAt = null;
+    return subscribeFeed(() => {
+      const feed = getFeedState();
+      if (feed.uid !== uid || !feed.fetchedAt || feed.fetchedAt === lastFetchedAt) return;
+      lastFetchedAt = feed.fetchedAt;
+      const newestCreatedAt = getNewestFriendFeedCreatedAt(feed.items);
+      if (!newestCreatedAt) {
+        setHasUnseenFriendActivity(false);
+        return;
+      }
+      AsyncStorage.getItem(getFriendActivityWatermarkKey(uid))
+        .then((watermark) => setHasUnseenFriendActivity(!watermark || newestCreatedAt > watermark))
+        .catch(() => {});
+    });
+  }, [user?.uid]);
 
   const isAppTutorialStepVisible = useCallback((step) => {
     return Boolean(appTutorialVisibility?.[step]);
@@ -1008,14 +923,19 @@ export function AuthProvider({ children }) {
       preloadRef.current.stats = true;
       refreshStats({ force: true });
     }
+    if (!preloadRef.current.feed) {
+      preloadRef.current.feed = true;
+      // Cached page is already on screen via hydrateFeed; this revalidates in the background.
+      hydrateFeed(user.uid).then(() => refreshFeed({ force: true }));
+    }
     if (!preloadRef.current.topPhotos) {
       preloadRef.current.topPhotos = true;
-      refreshTopPhotos({ force: false });
+      const timer = globalThis.setTimeout(() => {
+        latestActionsRef.current.refreshTopPhotos({ force: false });
+      }, TOP_PHOTOS_PREFETCH_DELAY_MS);
+      return () => globalThis.clearTimeout(timer);
     }
-    if (!preloadRef.current.friendActivity) {
-      preloadRef.current.friendActivity = true;
-      refreshFriendActivity({ force: true, showLoading: false });
-    }
+    return undefined;
   }, [user?.uid]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -1026,53 +946,82 @@ export function AuthProvider({ children }) {
     refreshStats({ force: true });
   }, [user?.uid, statsLoading]);
 
+  // Stable wrappers around the latest implementations, so consumers' effect deps don't churn.
+  latestActionsRef.current = {
+    refreshFriends,
+    refreshFriendRequests,
+    refreshStats,
+    refreshTopPhotos,
+    invalidateFriends,
+    invalidateStats,
+    invalidateTopPhotos,
+    applyStatsSnapshot,
+    applyUploadResult,
+  };
+  const stableActions = useMemo(() => {
+    const call = (name) => (...args) => latestActionsRef.current[name](...args);
+    return {
+      refreshFriends: call('refreshFriends'),
+      refreshFriendRequests: call('refreshFriendRequests'),
+      refreshStats: call('refreshStats'),
+      refreshTopPhotos: call('refreshTopPhotos'),
+      invalidateFriends: call('invalidateFriends'),
+      invalidateStats: call('invalidateStats'),
+      invalidateTopPhotos: call('invalidateTopPhotos'),
+      applyStatsSnapshot: call('applyStatsSnapshot'),
+      applyUploadResult: call('applyUploadResult'),
+    };
+  }, []);
+
+  const loadingProfile = Boolean(user?.uid) && profileReadyUid !== user.uid;
+  const value = useMemo(() => ({
+    user,
+    setUser,
+    profile,
+    loadingProfile,
+    setProfile,
+    themePreference,
+    loadingAuth,
+    friends,
+    friendRequests,
+    friendsLoading,
+    stats,
+    statsLoading,
+    achievementCatalog,
+    achievementCelebration,
+    topPhotos,
+    topPhotosLoading,
+    hasUnseenFriendActivity,
+    isAppTutorialStepVisible,
+    markFriendActivitySeen,
+    advanceAppTutorial,
+    dismissAchievementCelebration,
+    ...stableActions,
+  }), [
+    user,
+    profile,
+    loadingProfile,
+    themePreference,
+    loadingAuth,
+    friends,
+    friendRequests,
+    friendsLoading,
+    stats,
+    statsLoading,
+    achievementCatalog,
+    achievementCelebration,
+    topPhotos,
+    topPhotosLoading,
+    hasUnseenFriendActivity,
+    isAppTutorialStepVisible,
+    markFriendActivitySeen,
+    advanceAppTutorial,
+    dismissAchievementCelebration,
+    stableActions,
+  ]);
+
   return (
-    <AuthContext.Provider value={{
-      user,
-      setUser,
-      profile,
-      loadingProfile,
-      setProfile,
-      themePreference,
-      loadingAuth,
-      friends,
-      friendRequests,
-      friendsLoading,
-      stats,
-      statsLoading,
-      achievementCatalog,
-      achievementCelebration,
-      topPhotos,
-      topPhotosLoading,
-      friendActivityItems,
-      friendActivitySuggestions,
-      friendActivityInteractionSuggestions,
-      friendActivityPendingChallenges,
-      friendActivityLoading,
-      friendActivityLoadingMore,
-      friendActivityFetchedAt,
-      hasUnseenFriendActivity,
-      removePendingChallenge: (challengeId) => {
-        setFriendActivityPendingChallenges((prev) => prev.filter((ch) => ch.challenge_id !== challengeId));
-      },
-      isAppTutorialStepVisible,
-      refreshFriends,
-      refreshFriendRequests,
-      refreshFriendActivity,
-      loadMoreFriendActivity,
-      dismissInteractionSuggestion,
-      dismissActivitySuggestion,
-      markFriendActivitySeen,
-      advanceAppTutorial,
-      refreshStats,
-      refreshTopPhotos,
-      invalidateFriends,
-      invalidateStats,
-      invalidateTopPhotos,
-      applyStatsSnapshot,
-      applyUploadResult,
-      dismissAchievementCelebration,
-    }}>
+    <AuthContext.Provider value={value}>
       <ThemeContext.Provider value={themePreference}>
         {children}
       </ThemeContext.Provider>

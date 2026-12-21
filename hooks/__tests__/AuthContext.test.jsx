@@ -26,12 +26,12 @@ jest.mock('@/lib/api', () => ({
   fetchUsersByUID: jest.fn(),
   fetchFriends: jest.fn(() => Promise.resolve([])),
   fetchFriendRequests: jest.fn(() => Promise.resolve({ incoming: [], outgoing: [] })),
-  fetchFriendActivity: jest.fn(() => Promise.resolve({ items: [], suggestions: [], nextCursor: null })),
+  fetchFeed: jest.fn(() => Promise.resolve({ items: [], suggestions: [], pendingChallenges: [], nextCursor: null })),
   fetchUserStats: jest.fn(() => Promise.resolve(null)),
   fetchUserTopPhotos: jest.fn(() => Promise.resolve([])),
 }));
 
-const { fetchAchievementCatalog, fetchUsersByUID, fetchFriendActivity } = require('@/lib/api');
+const { fetchAchievementCatalog, fetchUsersByUID, fetchFeed } = require('@/lib/api');
 const AsyncStorage = require('@react-native-async-storage/async-storage');
 describe('AuthProvider', () => {
   beforeEach(() => {
@@ -41,7 +41,7 @@ describe('AuthProvider', () => {
     AsyncStorage.setItem.mockResolvedValue();
     AsyncStorage.removeItem.mockResolvedValue();
     fetchAchievementCatalog.mockResolvedValue([]);
-    fetchFriendActivity.mockResolvedValue({ items: [], suggestions: [], nextCursor: null });
+    fetchFeed.mockResolvedValue({ items: [], suggestions: [], pendingChallenges: [], nextCursor: null });
     delete process.env.EXPO_PUBLIC_FORCE_APP_TUTORIAL;
     delete process.env.EXPO_PUBLIC_FORCE_APP_TUTORIAL_STEP;
     delete global.__DEV_FORCE_APP_TUTORIAL__;
@@ -103,10 +103,9 @@ describe('AuthProvider', () => {
   it('shows the friends tab dot on session start and clears it when marked seen', async () => {
     const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
     fetchUsersByUID.mockResolvedValue({ uid: 'abc', name: 'Jane', theme_preference: 'light' });
-    fetchFriendActivity.mockResolvedValue({
-      items: [{ id: 'activity-1', created_at: '2026-04-07T00:00:00.000Z' }],
+    fetchFeed.mockResolvedValue({
+      items: [{ id: 'activity-1', source: 'friend', created_at: '2026-04-07T00:00:00.000Z' }],
       suggestions: [],
-      interactionSuggestions: [],
       pendingChallenges: [],
       nextCursor: null,
     });
@@ -335,5 +334,41 @@ describe('AuthProvider', () => {
 
     expect(result.current.isAppTutorialStepVisible(APP_TUTORIAL_STEPS.QUESTS_TAB)).toBe(false);
     expect(result.current.isAppTutorialStepVisible(APP_TUTORIAL_STEPS.FRIENDS_ADD)).toBe(false);
+  });
+
+  it('never reports a settled profile load before the profile is ready (no username-gate flash)', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    let resolveProfile;
+    fetchUsersByUID.mockReturnValue(new Promise((resolve) => { resolveProfile = resolve; }));
+    const seen = [];
+    const { result } = renderHook(() => {
+      const value = React.useContext(AuthContext);
+      if (value.user?.uid) seen.push({ loading: value.loadingProfile, hasProfile: !!value.profile });
+      return value;
+    }, { wrapper });
+
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    expect(result.current.loadingProfile).toBe(true);
+
+    await act(async () => {
+      resolveProfile({ uid: 'abc', handle: 'jane' });
+    });
+    expect(result.current.loadingProfile).toBe(false);
+    expect(seen.some((s) => !s.loading && !s.hasProfile)).toBe(false);
+  });
+
+  it('keeps a stable context value and action identities across unrelated renders', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    fetchUsersByUID.mockResolvedValue({ uid: 'abc', handle: 'jane' });
+    const { result, rerender } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    const before = result.current;
+    rerender({});
+    expect(result.current).toBe(before);
+    expect(result.current.refreshFriends).toBe(before.refreshFriends);
   });
 });
