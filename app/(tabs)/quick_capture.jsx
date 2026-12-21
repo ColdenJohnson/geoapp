@@ -1,4 +1,3 @@
-import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -28,20 +27,16 @@ import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { fetchRankedQuests } from '@/lib/api';
+import { listCaptureDrafts, removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
+import { readRankedQuestCache } from '@/lib/questCache';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
 import { radii, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
-function normalizeCoordinate(value) {
-  const latitude = Number(value?.coords?.latitude ?? value?.latitude);
-  const longitude = Number(value?.coords?.longitude ?? value?.longitude);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  return { latitude, longitude };
-}
-
 const MAX_LEN = 50;
+const JOIN_SUGGESTION_COUNT = 4;
 const PHOTO_ASPECT_RATIO = 3 / 4;
 const BACK_BUTTON_HEIGHT = 20 + spacing.xs * 2;
 
@@ -53,49 +48,32 @@ function normalizeRankedQuest(pin, index) {
   const creatorHandleRaw = typeof pin?.created_by_handle === 'string' && pin.created_by_handle.trim()
     ? pin.created_by_handle.trim().replace(/^@/, '')
     : '';
-  const teaserPhoto = typeof pin?.top_global_photo?.file_url === 'string' && pin.top_global_photo.file_url
-    ? pin.top_global_photo.file_url
-    : typeof pin?.most_recent_photo_url === 'string' && pin.most_recent_photo_url
-      ? pin.most_recent_photo_url
-      : null;
+  const topPhoto = pin?.top_global_photo;
+  const teaserPhoto = [topPhoto?.thumb_url, topPhoto?.file_url, pin?.most_recent_photo_url]
+    .find((url) => typeof url === 'string' && url) || null;
 
   return {
     pinId,
     prompt,
     creatorHandleRaw,
     teaserPhoto,
-    rawPin: pin,
   };
 }
 
-async function readCurrentLocation({ requestPermission = false } = {}) {
-  try {
-    let permission = await Location.getForegroundPermissionsAsync();
-    if (permission?.status !== 'granted' && requestPermission) {
-      permission = await Location.requestForegroundPermissionsAsync();
-    }
-    if (permission?.status !== 'granted') {
-      return null;
-    }
-
-    const lastKnownPosition = await Location.getLastKnownPositionAsync();
-    const lastKnownCoords = normalizeCoordinate(lastKnownPosition);
-    if (lastKnownCoords) {
-      return lastKnownCoords;
-    }
-
-    const currentPosition = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    return normalizeCoordinate(currentPosition);
-  } catch (error) {
-    console.warn('Failed to read quick capture location', error);
-    return null;
-  }
+// Quests tab cache entries are already normalized with the same field names.
+function fromCachedQuest(challenge) {
+  return {
+    pinId: String(challenge.pinId),
+    prompt: typeof challenge.prompt === 'string' && challenge.prompt ? challenge.prompt : 'Untitled challenge',
+    creatorHandleRaw: typeof challenge.creatorHandleRaw === 'string' ? challenge.creatorHandleRaw : '',
+    teaserPhoto: typeof challenge.teaserPhoto === 'string' ? challenge.teaserPhoto : null,
+  };
 }
 
 export default function QuickCaptureScreen({ initialUri = null }) {
   const [uri, setUri] = useState(initialUri);
+  const [draftId, setDraftId] = useState(null);
+  const [drafts, setDrafts] = useState([]);
   const [mode, setMode] = useState('existing');
   const [message, setMessage] = useState('');
   const [showEmptyMessageError, setShowEmptyMessageError] = useState(false);
@@ -104,12 +82,13 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const [rankedQuests, setRankedQuests] = useState([]);
   const [questsLoading, setQuestsLoading] = useState(false);
   const [selectedQuestPinId, setSelectedQuestPinId] = useState('');
-  const [userCoords, setUserCoords] = useState(null);
   const [uploading, setUploading] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { hasPermission, requestPermission } = useCameraPermission();
-  const { profile, applyUploadResult } = useContext(AuthContext);
+  const { user, profile, applyUploadResult } = useContext(AuthContext);
+  const uid = user?.uid || null;
+  const hasPhoto = !!uri;
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
@@ -144,57 +123,49 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     const base = isQuestSearchReady(message)
       ? filterChallengesByPrompt(rankedQuests, message)
       : rankedQuests;
-    return base.slice(0, 5);
+    return base.slice(0, JOIN_SUGGESTION_COUNT);
   }, [message, rankedQuests]);
 
   useEffect(() => () => {
     isMounted.current = false;
   }, []);
 
+  // Cache-first: show the Quests tab's cached list instantly (works offline), then refresh in the
+  // background. A failed or empty refresh keeps whatever is already on screen.
   useEffect(() => {
-    let cancelled = false;
-    readCurrentLocation().then((coords) => {
-      if (!cancelled) {
-        setUserCoords(coords);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
+    if (!hasPhoto) return undefined;
     let cancelled = false;
     setQuestsLoading(true);
-    fetchRankedQuests({ includeRankingDebug: true })
-      .then((rows) => {
-        if (cancelled) return;
-        const normalized = Array.isArray(rows)
-          ? rows.map(normalizeRankedQuest).filter((quest) => quest.pinId)
-          : [];
-        setRankedQuests(normalized);
-      })
-      .catch((error) => {
-        console.error('Failed to fetch quick capture quests', error);
-        if (!cancelled) {
-          setRankedQuests([]);
-        }
-      })
+    (async () => {
+      const cached = await readRankedQuestCache(uid);
+      if (!cancelled && cached?.challenges?.length) {
+        setRankedQuests((current) => (current.length ? current : cached.challenges.map(fromCachedQuest)));
+      }
+      const rows = await fetchRankedQuests({ includeRankingDebug: true }).catch(() => []);
+      if (cancelled) return;
+      const fresh = Array.isArray(rows) ? rows.map(normalizeRankedQuest).filter((quest) => quest.pinId) : [];
+      if (fresh.length) {
+        setRankedQuests(fresh);
+      }
+    })()
+      .catch((error) => console.warn('Failed to load quick capture quests', error))
       .finally(() => {
-        if (!cancelled) {
-          setQuestsLoading(false);
-        }
+        if (!cancelled) setQuestsLoading(false);
       });
     return () => {
       cancelled = true;
     };
+  }, [hasPhoto, uid]);
+
+  const refreshDrafts = useCallback(() => {
+    listCaptureDrafts()
+      .then((items) => { if (isMounted.current) setDrafts(items); })
+      .catch((error) => console.warn('Failed to list capture drafts', error));
   }, []);
 
   useEffect(() => {
-    if (selectedQuestPinId && !rankedQuests.some((quest) => quest.pinId === selectedQuestPinId)) {
-      setSelectedQuestPinId('');
-    }
-  }, [selectedQuestPinId, rankedQuests]);
+    if (!hasPhoto) refreshDrafts();
+  }, [hasPhoto, refreshDrafts, uid]);
 
   const scrollToForm = useCallback(() => {
     if (photoStageHeight.current > 0) {
@@ -213,10 +184,47 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     </Pressable>
   );
 
-  const handlePhotoCaptured = useCallback((photoUri) => {
-    setUri(photoUri);
+  // Every capture (or resumed draft) starts from a clean form: the tab stays mounted, so state from
+  // the previous photo (notably the last joined quest) must never carry over as a pre-selection.
+  const openPhoto = useCallback((photoUri, nextDraftId) => {
     setMode('existing');
+    setSelectedQuestPinId('');
+    setQuestSearchInput('');
+    setForceQuestSearch(false);
+    setMessage('');
+    setShowEmptyMessageError(false);
+    setDraftId(nextDraftId);
+    setUri(photoUri);
   }, []);
+
+  const handlePhotoCaptured = useCallback(async (photoUri) => {
+    // Persist right away so the photo survives an app kill before it is submitted.
+    const draft = await saveCaptureDraft(photoUri).catch((error) => {
+      console.warn('Failed to save capture draft', error);
+      return null;
+    });
+    if (!isMounted.current) return;
+    openPhoto(draft?.uri || photoUri, draft?.id || null);
+  }, [openPhoto]);
+
+  const handleDiscardPhoto = useCallback(() => {
+    if (draftId) void removeCaptureDraft(draftId);
+    setDraftId(null);
+    setUri(null);
+  }, [draftId]);
+
+  const handleDiscardDraft = useCallback((id) => {
+    setDrafts((current) => current.filter((draft) => draft.id !== id));
+    void removeCaptureDraft(id);
+  }, []);
+
+  // The queue holds its own copy once enqueued, so the draft can go.
+  const finishSubmittedPhoto = useCallback(() => {
+    if (draftId) void removeCaptureDraft(draftId);
+    setDraftId(null);
+    setSelectedQuestPinId('');
+    setUri(null);
+  }, [draftId]);
 
   const handleMessageChange = useCallback((value) => {
     setMessage(value);
@@ -247,11 +255,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       return;
     }
 
-    const challengeCoords = userCoords || await readCurrentLocation({ requestPermission: true });
-    if (isMounted.current && challengeCoords) {
-      setUserCoords(challengeCoords);
-    }
-
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
@@ -259,10 +262,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       const queuedItem = await enqueueNewChallengeUpload({
         sourceUri: uri,
         message: trimmed,
-        ...(challengeCoords ? {
-          location: { coords: challengeCoords },
-          photoLocation: { coords: challengeCoords },
-        } : {}),
       });
 
       void waitForUploadQueueItem(queuedItem.id)
@@ -271,8 +270,10 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           console.warn('New challenge upload failed in background', queueError);
         });
 
-      setUri(null);
+      finishSubmittedPhoto();
+      // The new quest's pinId only exists once the upload lands, so this goes to the Quests tab.
       router.navigate('/(tabs)/active_challenges');
+      // POST_UPLOAD_VOTE_HOOK
     } catch (error) {
       console.error('Failed to queue new challenge', error);
       Alert.alert('Upload failed', 'Unable to queue this challenge right now. Please try again.');
@@ -281,7 +282,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, message, router, uploading, uri, userCoords]);
+  }, [applyUploadResult, finishSubmittedPhoto, message, router, uploading, uri]);
 
   const handleAddToQuest = useCallback(async () => {
     if (!uri || uploading || !selectedQuest) return;
@@ -289,7 +290,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
     try {
-      const photoLocation = userCoords || await readCurrentLocation({ requestPermission: false });
       const queuedItem = await enqueueAddPhotoUpload({
         sourceUri: uri,
         pinId: selectedQuest.pinId,
@@ -298,7 +298,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
             ? profile.handle
             : 'you',
         queueId: `quick-upload-${selectedQuest.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        photoLocation,
       });
 
       void waitForUploadQueueItem(queuedItem.id)
@@ -309,13 +308,14 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           console.warn('Failed waiting for quick capture upload completion', queueError);
         });
 
-      setUri(null);
+      finishSubmittedPhoto();
       router.navigate('/(tabs)/active_challenges');
       router.push(buildViewPhotoChallengeRoute({
         pinId: selectedQuest.pinId,
         message: selectedQuest.prompt,
         createdByHandle: selectedQuest.creatorHandleRaw || '',
       }));
+      // POST_UPLOAD_VOTE_HOOK
     } catch (error) {
       console.error('Failed to queue quick capture photo', error);
       Alert.alert('Upload failed', 'Unable to queue this photo right now. Please try again.');
@@ -324,7 +324,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, profile?.handle, router, selectedQuest, uploading, uri, userCoords]);
+  }, [applyUploadResult, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
 
   const renderCamera = () => (
     <View
@@ -341,16 +341,40 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         onPhotoCaptured={handlePhotoCaptured}
         disabled={uploading}
       />
+      {drafts.length > 0 ? (
+        <View style={[styles.draftTray, { top: insets.top + spacing.sm }]} testID="capture-draft-tray">
+          {drafts.map((draft) => (
+            <Pressable
+              key={draft.id}
+              onPress={() => openPhoto(draft.uri, draft.id)}
+              style={styles.draftThumb}
+              accessibilityLabel="Resume draft photo"
+              testID={`capture-draft-${draft.id}`}
+            >
+              <Image source={{ uri: draft.uri }} style={styles.draftThumbImage} contentFit="cover" cachePolicy="none" />
+              <Pressable
+                onPress={() => handleDiscardDraft(draft.id)}
+                style={styles.draftDiscard}
+                hitSlop={8}
+                accessibilityLabel="Discard draft photo"
+                testID={`capture-draft-discard-${draft.id}`}
+              >
+                <FontAwesome6 name="xmark" size={9} color="#FFFFFF" />
+              </Pressable>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 
   const renderPreview = () => (
     <View style={styles.stage} onLayout={(e) => { photoStageHeight.current = e.nativeEvent.layout.height; }}>
       <View style={styles.card}>
-        {/* TODO: This renders the uncompressed camera temp file with memory-disk caching, which can write the full-size image into SDImageCache. */}
-        <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" />
+        {/* Full-size local capture: memory-only so it is never written into the disk image cache. */}
+        <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory" />
         <View style={[StyleSheet.absoluteFillObject, styles.cardOverlay]} pointerEvents="none" />
-        <Pressable style={styles.closeButton} onPress={() => setUri(null)} hitSlop={12}>
+        <Pressable style={styles.closeButton} onPress={handleDiscardPhoto} hitSlop={12} testID="quick-capture-discard">
           <FontAwesome6 name="xmark" size={18} color="#FFFFFF" />
         </Pressable>
       </View>
@@ -443,9 +467,9 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         variant="filled"
         testID="quick-capture-create-submit"
       />
-      {!questsLoading && createSuggestionsQuests.length > 0 && (
+      {createSuggestionsQuests.length > 0 && (
         <View style={styles.createSuggestions}>
-          <Text style={styles.createSuggestionsLabel}>Or join an existing quest</Text>
+          <Text style={styles.createSuggestionsLabel}>Or join</Text>
           {createSuggestionsQuests.map((quest) =>
             renderQuestRow(quest, (q) => {
               setSelectedQuestPinId(q.pinId);
@@ -460,6 +484,13 @@ export default function QuickCaptureScreen({ initialUri = null }) {
 
   const renderQuestSearch = () => (
     <View style={styles.formBlock}>
+      <CTAButton
+        title={uploading ? 'Uploading...' : 'Join'}
+        onPress={handleAddToQuest}
+        disabled={!selectedQuest || uploading}
+        loading={uploading}
+        variant="filled"
+      />
       <View style={styles.searchRow}>
         <Pressable
           style={({ pressed }) => [
@@ -490,33 +521,21 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         />
       </View>
       <View style={styles.questResults}>
-        {questsLoading ? (
-          <View style={styles.centeredState}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.stateText}>Loading quests…</Text>
-          </View>
-        ) : visibleQuests.length === 0 ? (
-          <View style={styles.centeredState}>
-            <MaterialIcons name="explore-off" size={28} color={colors.textMuted} />
-            <Text style={styles.stateText}>
-              {rankedQuests.length === 0
-                ? 'No quests available right now.'
-                : 'No uploadable quests found.'}
-            </Text>
-          </View>
-        ) : (
-          visibleQuests.slice(0, 10).map((quest) =>
+        {visibleQuests.length > 0 ? (
+          visibleQuests.slice(0, JOIN_SUGGESTION_COUNT).map((quest) =>
             renderQuestRow(quest, (q) => setSelectedQuestPinId(q.pinId))
           )
+        ) : questsLoading ? (
+          <View style={styles.centeredState}>
+            <ActivityIndicator size="small" color={colors.primary} />
+          </View>
+        ) : (
+          <View style={styles.centeredState}>
+            <MaterialIcons name="explore-off" size={28} color={colors.textMuted} />
+            <Text style={styles.stateText}>No quests found</Text>
+          </View>
         )}
       </View>
-      <CTAButton
-        title={uploading ? 'Uploading...' : 'Join'}
-        onPress={handleAddToQuest}
-        disabled={!selectedQuest || uploading}
-        loading={uploading}
-        variant="filled"
-      />
     </View>
   );
 
@@ -765,6 +784,37 @@ function createStyles(colors) {
       borderTopWidth: 1,
       borderTopColor: colors.border,
       paddingTop: spacing.md,
+    },
+    draftTray: {
+      position: 'absolute',
+      right: spacing.md,
+      zIndex: 10,
+      flexDirection: 'row',
+      gap: spacing.xs,
+    },
+    draftThumb: {
+      width: 40,
+      height: 40,
+      borderRadius: radii.sm,
+      borderWidth: 1,
+      borderColor: colors.barBorder,
+      backgroundColor: colors.bg,
+    },
+    draftThumbImage: {
+      width: '100%',
+      height: '100%',
+      borderRadius: radii.sm,
+    },
+    draftDiscard: {
+      position: 'absolute',
+      top: -6,
+      right: -6,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: 'rgba(12,7,3,0.78)',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     createSuggestionsLabel: {
       ...textStyles.bodySmallStrong,
