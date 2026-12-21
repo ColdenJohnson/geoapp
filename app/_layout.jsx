@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initializeUploadQueue } from '@/lib/uploadQueue';
 import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrationModal';
 import { getAchievementDefinition } from '@/lib/achievements';
+import { instantAnimationOptions } from '@/lib/navigation';
 
 const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
 const FORCE_INTRO_VIDEO = process.env.EXPO_PUBLIC_FORCE_STARTUP_VIDEO === 'true';
@@ -209,6 +210,8 @@ function RootLayoutContent() {
                   title: 'View Quest',
                 }} />
               <Stack.Screen name="quest_map" options={{ headerShown: false }} />
+              {/* FE-SOCIAL: feed/gallery taps open a photo with no slide (see openPhotoInstant). */}
+              <Stack.Screen name="view_photochallenge/[pinId]/view_photo/[photoId]" options={instantAnimationOptions} />
             </Stack>
             {shouldShieldAuthedApp ? <View pointerEvents="auto" style={[styles.authedShield, { backgroundColor: colors.surface }]} /> : null}
             {shouldShowCreateUsernameGate ? <View style={styles.gateWrap}><CreateUsernameScreen /></View> : null}
