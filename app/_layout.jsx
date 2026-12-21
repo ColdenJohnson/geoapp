@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initializeUploadQueue } from '@/lib/uploadQueue';
 import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrationModal';
 import { getAchievementDefinition } from '@/lib/achievements';
+import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
 import { instantAnimationOptions } from '@/lib/navigation';
 
 const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
@@ -212,6 +213,11 @@ function RootLayoutContent() {
               <Stack.Screen name="quest_map" options={{ headerShown: false }} />
               {/* FE-SOCIAL: feed/gallery taps open a photo with no slide (see openPhotoInstant). */}
               <Stack.Screen name="view_photochallenge/[pinId]/view_photo/[photoId]" options={instantAnimationOptions} />
+              {/* FE-VOTE: post-upload vote; no close button, the user must pick. */}
+              <Stack.Screen
+                name="vote_now"
+                options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
+              />
             </Stack>
             {shouldShieldAuthedApp ? <View pointerEvents="auto" style={[styles.authedShield, { backgroundColor: colors.surface }]} /> : null}
             {shouldShowCreateUsernameGate ? <View style={styles.gateWrap}><CreateUsernameScreen /></View> : null}
@@ -222,6 +228,8 @@ function RootLayoutContent() {
               visible={!!getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
               onClose={dismissAchievementCelebration}
             />
+            {/* FE-VOTE: vote pool/wallet warm-up + "+1 vote" reward pop-up. */}
+            {shouldShieldAuthedApp ? null : <VoteRewardPopup uid={user.uid} />}
           </View>
         ) : (
           <LoginScreen />

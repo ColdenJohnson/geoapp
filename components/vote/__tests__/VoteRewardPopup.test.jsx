@@ -1,0 +1,84 @@
+/* eslint-env jest */
+import React from 'react';
+import { act, fireEvent, render } from '@testing-library/react-native';
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(() => Promise.resolve(null)),
+  setItem: jest.fn(() => Promise.resolve()),
+  removeItem: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('@/hooks/usePalette', () => ({
+  usePalette: () => ({ surface: '#111', bg: '#000', border: '#222', text: '#fff', textMuted: '#aaa', primary: '#f00', primaryTextOn: '#fff' }),
+}));
+
+jest.mock('@/lib/globalDuelQueue', () => ({
+  hydrateGlobalDuelPool: jest.fn(() => Promise.resolve()),
+  ensurePreloadedGlobalDuels: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('@/lib/api', () => ({
+  fetchVoteWallet: jest.fn(),
+  markVoteRewardsSeen: jest.fn(() => Promise.resolve(true)),
+}));
+
+const api = require('@/lib/api');
+const pool = require('@/lib/globalDuelQueue');
+const VoteRewardPopup = require('../VoteRewardPopup').default;
+const { showVoteReward } = require('../VoteRewardPopup');
+
+const friend = (handle) => ({ uid: handle, handle, display_name: handle, photo_url: null });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('VoteRewardPopup', () => {
+  it('warms the pool and shows unseen wallet rewards one at a time, marking each seen', async () => {
+    api.fetchVoteWallet.mockResolvedValue({
+      balance: 2,
+      unseenRewards: [
+        { id: 'w1', source: 'challenge_sender', amount: 1, friend: friend('ana') },
+        { id: 'w2', source: 'challenge_sender', amount: 1, friend: friend('bo') },
+      ],
+    });
+    const screen = render(<VoteRewardPopup uid="u1" />);
+    expect(pool.hydrateGlobalDuelPool).toHaveBeenCalledWith('u1');
+    expect(screen.queryByTestId('vote-reward-popup')).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(pool.ensurePreloadedGlobalDuels).toHaveBeenCalled();
+    expect(screen.getByText('@ana completed your challenge')).toBeTruthy();
+    expect(screen.getByText('+1 vote')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('vote-reward-popup'));
+    expect(api.markVoteRewardsSeen).toHaveBeenCalledWith(['w1']);
+    expect(screen.getByText('@bo completed your challenge')).toBeTruthy();
+
+    act(() => {
+      jest.advanceTimersByTime(3000); // auto-dismiss
+    });
+    expect(api.markVoteRewardsSeen).toHaveBeenCalledWith(['w2']);
+    expect(screen.queryByTestId('vote-reward-popup')).toBeNull();
+    screen.unmount();
+  });
+
+  it('showVoteReward from an upload result pops immediately', () => {
+    api.fetchVoteWallet.mockResolvedValue({ balance: 1, unseenRewards: [] });
+    const screen = render(<VoteRewardPopup uid="u1" />);
+    act(() => {
+      showVoteReward([{ id: 'up1', source: 'challenge_completed', amount: 1, friend: friend('cy') }]);
+    });
+    expect(screen.getByText('Challenge from @cy done')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('vote-reward-popup'));
+    expect(api.markVoteRewardsSeen).not.toHaveBeenCalled();
+    screen.unmount();
+  });
+});

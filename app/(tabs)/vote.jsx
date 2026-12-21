@@ -1,40 +1,24 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { voteGlobalDuel, isTokenFresh } from '@/lib/api';
+import { voteGlobalDuel } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
 import DuelDeck from '@/components/vote/DuelDeck';
 import { useBottomTabOverflow } from '@/components/ui/TabBarBackground';
 import { textStyles } from '@/theme/typography';
 import {
   advanceGlobalDuelQueue,
-  DEFAULT_PRELOAD_COUNT,
   ensurePreloadedGlobalDuels,
   getCurrentGlobalDuelPair,
-  getOrLoadFirstGlobalDuelPair,
-  ensureFreshTokensForQueue,
-  getRemainingGlobalVotes,
-  setRemainingGlobalVotes,
-  clearGlobalDuelQueue,
-  reserveGlobalDuelPair,
+  isGlobalDuelPoolRefilling,
+  restoreGlobalDuelPair,
+  subscribeGlobalDuelPool,
 } from '@/lib/globalDuelQueue';
-
-const PRELOADED_PAIR_COUNT = DEFAULT_PRELOAD_COUNT;
-
-const IS_DEV_LOG = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
-
-function tokenPrefix(token) {
-  return typeof token === 'string' ? token.slice(0, 8) : 'none';
-}
-
-function extractPhotoIds(item) {
-  if (!item) return [];
-  if (Array.isArray(item.photoIds)) return item.photoIds.slice(0, 2);
-  if (Array.isArray(item.photos)) return item.photos.map(p => p?._id).filter(Boolean).slice(0, 2);
-  return [];
-}
+import { getVoteBalance, refreshVoteWallet, setVoteBalance, subscribeVoteWallet } from '@/lib/voteWallet';
 
 function pickFirstNonEmpty(...values) {
   for (const value of values) {
@@ -45,50 +29,22 @@ function pickFirstNonEmpty(...values) {
   return '';
 }
 
-function getVoteSessionTitle(duel, photos) {
-  const photoPrompts = Array.from(
+function getVoteSessionTitle(photos) {
+  const prompts = Array.from(
     new Set(
       (Array.isArray(photos) ? photos : [])
-        .map((photo) => pickFirstNonEmpty(photo?.challenge_prompt, photo?.prompt))
+        .map((photo) => pickFirstNonEmpty(photo?.message, photo?.challenge_prompt, photo?.prompt))
         .filter(Boolean)
     )
   );
-  if (photoPrompts.length === 1) {
-    return {
-      top: photoPrompts[0],
-      middle: null,
-      bottom: null,
-    };
-  }
-  if (photoPrompts.length >= 2) {
-    return {
-      top: photoPrompts[0],
-      middle: 'vs',
-      bottom: photoPrompts[1],
-    };
-  }
-
-  return {
-    top: pickFirstNonEmpty(
-      duel?.promptTitle,
-      duel?.questPrompt,
-      duel?.prompt,
-      duel?.title,
-    ) || 'Global Matchup',
-    middle: null,
-    bottom: null,
-  };
+  return { top: prompts[0] || null, bottom: prompts[1] || null };
 }
 
 export default function GlobalVoteScreen() {
-  const [duel, setDuel] = useState(null);
-  const [renderId, setRenderId] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [remainingVotes, setRemainingVotes] = useState(null);
-  const isActiveRef = useRef(false);
-  const renderCounterRef = useRef(0);
-  const isDevEnv = typeof __DEV__ !== 'undefined' ? __DEV__ : false;
+  const router = useRouter();
+  const duel = useSyncExternalStore(subscribeGlobalDuelPool, getCurrentGlobalDuelPair);
+  const refilling = useSyncExternalStore(subscribeGlobalDuelPool, isGlobalDuelPoolRefilling);
+  const balance = useSyncExternalStore(subscribeVoteWallet, getVoteBalance);
   const isScreenFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const bottomTabOverflow = useBottomTabOverflow();
@@ -97,345 +53,142 @@ export default function GlobalVoteScreen() {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const photos = useMemo(() => (Array.isArray(duel?.photos) ? duel.photos : []), [duel]);
-  const voteSessionTitle = useMemo(() => getVoteSessionTitle(duel, photos), [duel, photos]);
-  const duelReady = useCallback(
-    (pkg) =>
-      Array.isArray(pkg?.photos) &&
-      pkg.photos.length >= 2 &&
-      typeof pkg?.voteToken === 'string' &&
-      pkg.voteToken.length > 0 &&
-      isTokenFresh(pkg?.expiresAt),
-    [isTokenFresh]
-  );
-  const syncRemainingVotes = useCallback(() => {
-    const current = getRemainingGlobalVotes();
-    setRemainingVotes(Number.isFinite(current) ? current : null);
-  }, [setRemainingVotes]);
-
-  const stageRender = useCallback(
-    (pkg) => {
-      if (!pkg) return;
-      renderCounterRef.current += 1;
-      const nextRenderId = renderCounterRef.current;
-      setRenderId(nextRenderId);
-      setDuel(pkg);
-      if (IS_DEV_LOG) {
-        console.log('[global-duel] render', {
-          renderId: nextRenderId,
-          photoIds: extractPhotoIds(pkg),
-          token: tokenPrefix(pkg?.voteToken),
-        });
-      }
-    },
-    [setDuel, setRenderId]
-  );
-
-  const syncFromQueue = useCallback(async () => {
-    await ensureFreshTokensForQueue('global');
-    syncRemainingVotes();
-    const head = getCurrentGlobalDuelPair();
-    if (duelReady(head)) {
-      stageRender(head);
-      setLoading(false);
-      ensurePreloadedGlobalDuels(PRELOADED_PAIR_COUNT).catch((error) =>
-        console.error('Failed to keep preloading queue', error)
-      );
-      return;
-    }
-    // TODO: Currently, if the app is still loaded in background, and user's votes repopulate, the app may not check again for more votes. Observed when nav to vote tab off of notification, but votes appeared on app restart
-    if (getRemainingGlobalVotes() === 0) {
-      setDuel(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    const next = await getOrLoadFirstGlobalDuelPair(PRELOADED_PAIR_COUNT);
-    await ensureFreshTokensForQueue('global');
-    syncRemainingVotes();
-    if (getRemainingGlobalVotes() === 0) {
-      setDuel(null);
-      setLoading(false);
-      return;
-    }
-    const refreshed = getCurrentGlobalDuelPair();
-    const candidate = duelReady(refreshed) ? refreshed : next;
-    if (!isActiveRef.current) return;
-    if (duelReady(candidate)) {
-      stageRender(candidate);
-      setLoading(false);
-    } else {
-      setDuel(null);
-      setLoading(true);
-    }
-  }, [
-    duelReady,
-    ensureFreshTokensForQueue,
-    ensurePreloadedGlobalDuels,
-    getCurrentGlobalDuelPair,
-    getOrLoadFirstGlobalDuelPair,
-    syncRemainingVotes,
-  ]);
-
-  const advanceQueue = useCallback(() => {
-    const next = advanceGlobalDuelQueue(PRELOADED_PAIR_COUNT);
-    syncRemainingVotes();
-    if (getRemainingGlobalVotes() === 0) {
-      setDuel(null);
-      setLoading(false);
-      return;
-    }
-    if (duelReady(next)) {
-      stageRender(next);
-      setLoading(false);
-    } else {
-      setDuel(null);
-      setLoading(true);
-      getOrLoadFirstGlobalDuelPair(PRELOADED_PAIR_COUNT).then((pkg) => {
-        if (!isActiveRef.current) return;
-        ensureFreshTokensForQueue('global').then(() => {
-          const current = getCurrentGlobalDuelPair();
-          const candidate = duelReady(current) ? current : pkg;
-          syncRemainingVotes();
-          if (getRemainingGlobalVotes() === 0) {
-            setDuel(null);
-            setLoading(false);
-            return;
-          }
-          if (duelReady(candidate)) {
-            stageRender(candidate);
-            setLoading(false);
-          }
-        });
-      });
-    }
-  }, [
-    advanceGlobalDuelQueue,
-    duelReady,
-    ensureFreshTokensForQueue,
-    getCurrentGlobalDuelPair,
-    getOrLoadFirstGlobalDuelPair,
-    getRemainingGlobalVotes,
-    syncRemainingVotes,
-  ]);
+  const sessionTitle = useMemo(() => getVoteSessionTitle(photos), [photos]);
 
   useFocusEffect(
     useCallback(() => {
-      isActiveRef.current = true;
-      if (IS_DEV_LOG) {
-        console.log('[vote] focus', { ts: Date.now() });
-      }
-      syncFromQueue();
-      return () => {
-        isActiveRef.current = false;
-        if (IS_DEV_LOG) {
-          console.log('[vote] blur', { ts: Date.now() });
-        }
-      };
-    }, [syncFromQueue])
+      ensurePreloadedGlobalDuels();
+      refreshVoteWallet();
+    }, [])
   );
 
-  const choose = useCallback(
-    async (winnerId, loserId, { advanceImmediately = false } = {}) => {
-      if (!winnerId || !loserId || submitting) return;
-      if (remainingVotes === 0) {
-        setLoading(false);
-        return;
-      }
-      let activeDuel = duel;
-      if (!duelReady(activeDuel) || !isTokenFresh(activeDuel?.expiresAt)) {
-        await ensureFreshTokensForQueue('global');
-        const refreshed = getCurrentGlobalDuelPair();
-        if (duelReady(refreshed)) {
-          activeDuel = refreshed;
-          stageRender(refreshed);
-        } else {
-          console.warn('No duel token available; fetching a new global duel');
-          advanceQueue();
-          return;
-        }
-      }
-      if (isActiveRef.current) {
-        setSubmitting(true);
-      }
-      const reservedPairKey = reserveGlobalDuelPair(activeDuel);
-      if (Number.isFinite(remainingVotes)) {
-        // TODO: Ensure these are properly set and pulled before next queue render, get an error with failed to submit on 7th vote
-        const nextRemaining = Math.max(0, remainingVotes - 1);
-        setRemainingVotes(nextRemaining);
-        setRemainingGlobalVotes(nextRemaining);
-      }
-      let advancedQueueAlready = false;
-      if (advanceImmediately) {
-        // TODO: Optimistic dismissal can re-show the same pair (p1, p2, p3, p1) because
-        // the server only marks a slot consumed after vote submission; prefetch can
-        // pull the same unconsumed pair. Needs reservation or client de-dup later.
-        advanceQueue();
-        advancedQueueAlready = true;
-      }
-
-      if (IS_DEV_LOG) {
-        console.log('[global-duel] submit-call', {
-          renderId,
-          winnerPhotoId: winnerId,
-          loserPhotoId: loserId,
-          pairKey: reservedPairKey,
-          token: tokenPrefix(activeDuel?.voteToken),
-          advancedQueueAlready,
-        });
-      }
-      try {
-        const result = await voteGlobalDuel({
-          winnerPhotoId: winnerId,
-          loserPhotoId: loserId,
-          voteToken: activeDuel.voteToken,
-          expiresAt: activeDuel.expiresAt,
-        });
-        if (Number.isFinite(result?.remainingVotes)) {
-          setRemainingVotes(result.remainingVotes);
-          setRemainingGlobalVotes(result.remainingVotes);
-        }
-        const invalid = result?.invalidVoteToken;
-        if ((result?.success || invalid) && !advanceImmediately) {
-          advanceQueue();
-        }
-        if (result?.error === 'rate_limited' || result?.status === 429) {
-          setRemainingVotes(0);
-          setRemainingGlobalVotes(0);
-          clearGlobalDuelQueue();
-          setDuel(null);
-          setLoading(false);
-          return;
-        }
-        if (!result?.success && !invalid) {
-          console.error('Global vote POST failed after optimistic reserve', {
-            pairKey: reservedPairKey,
-            photoIds: extractPhotoIds(activeDuel),
-            status: result?.status,
-            error: result?.error || 'unknown_error',
-          });
-          if (isDevEnv) {
-            console.warn('Global vote failed without advancing queue', result?.error);
-          }
-        }
-      } catch (error) {
-        console.error('Failed to submit global vote after optimistic reserve', error);
-        if (IS_DEV_LOG) {
-          console.log('[global-duel] submit-error', {
-            pairKey: reservedPairKey,
-            status: error?.response?.status,
-            error: error?.message,
-          });
-        }
-      } finally {
-        if (isActiveRef.current) {
-          setSubmitting(false);
-        }
-      }
-    },
-    [
-      advanceQueue,
-      duel,
-      duelReady,
-      ensureFreshTokensForQueue,
-      getCurrentGlobalDuelPair,
-      isDevEnv,
-      isTokenFresh,
-      remainingVotes,
-      submitting,
-    ]
-  );
+  // A pair can be dropped (expired) while the tab is open; keep the pool topped up.
+  useEffect(() => {
+    if (!duel && !refilling) ensurePreloadedGlobalDuels();
+  }, [duel, refilling]);
 
   const chooseByIndex = useCallback(
-    (winnerIndex, pairOverride) => {
+    async (winnerIndex, pairOverride) => {
+      const active = duel;
       const pair = Array.isArray(pairOverride) ? pairOverride : photos;
-      if (!Array.isArray(pair) || pair.length < 2) return;
-      const winner = pair[winnerIndex];
-      const loser = pair[winnerIndex === 0 ? 1 : 0];
-      if (!winner?._id || !loser?._id) return;
-      choose(winner._id, loser._id, { advanceImmediately: true });
+      const winner = pair?.[winnerIndex];
+      const loser = pair?.[winnerIndex === 0 ? 1 : 0];
+      if (!active || !winner?._id || !loser?._id) return;
+
+      advanceGlobalDuelQueue();
+      if (Number.isFinite(balance)) setVoteBalance(balance - 1);
+      // The next pair is already on screen; the vote submits in the background.
+      const result = await voteGlobalDuel({
+        winnerPhotoId: winner._id,
+        loserPhotoId: loser._id,
+        voteToken: active.voteToken,
+        expiresAt: active.expiresAt,
+      });
+      if (Number.isFinite(result?.balance)) setVoteBalance(result.balance);
+      if (result?.error === 'no_votes') {
+        // Not counted: keep the pair for later and show the locked state.
+        restoreGlobalDuelPair(active);
+      } else if (!result?.success && !result?.invalidVoteToken) {
+        console.warn('Global vote failed', result?.status, result?.error);
+      }
     },
-    [choose, photos]
+    [balance, duel, photos]
   );
+
+  const balanceChip = Number.isFinite(balance) ? (
+    <View style={styles.balanceChip} accessibilityLabel={`${balance} votes`}>
+      <MaterialIcons name="how-to-vote" size={16} color={colors.primary} />
+      <Text style={styles.balanceText}>{balance}</Text>
+    </View>
+  ) : null;
+
+  let body;
+  if (balance === 0) {
+    body = (
+      <View style={styles.centered} testID="vote-locked">
+        <View style={styles.lockBadge}>
+          <MaterialIcons name="lock" size={34} color={colors.primary} />
+        </View>
+        <Text style={styles.lockedText}>Unlock votes by completing quests or challenging friends</Text>
+        <View style={styles.lockedActions}>
+          <Pressable
+            accessibilityLabel="Go to quests"
+            style={styles.lockedAction}
+            onPress={() => router.navigate('/(tabs)/active_challenges')}
+          >
+            <MaterialIcons name="local-fire-department" size={26} color={colors.primaryTextOn} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Challenge a friend"
+            style={styles.lockedAction}
+            onPress={() => router.navigate('/(tabs)/friends_tab')}
+          >
+            <MaterialIcons name="group-add" size={26} color={colors.primaryTextOn} />
+          </Pressable>
+        </View>
+      </View>
+    );
+  } else if (photos.length < 2) {
+    body = (
+      <View style={styles.centered}>
+        {refilling ? (
+          <ActivityIndicator size="large" color={colors.primary} />
+        ) : (
+          <Pressable accessibilityLabel="Retry" onPress={() => ensurePreloadedGlobalDuels({ force: true })}>
+            <MaterialIcons name="refresh" size={36} color={colors.textMuted} />
+          </Pressable>
+        )}
+      </View>
+    );
+  } else if (!isScreenFocused) {
+    // Keep this DuelDeck unmount guard in place; removing it causes jitter in other parts of the app.
+    // Do not remove this code.
+    body = null;
+  } else {
+    body = (
+      <View style={styles.voteStage}>
+        <View style={styles.deckStage}>
+          <DuelDeck
+            pair={photos}
+            renderId={duel?.pairKey}
+            voteToken={duel?.voteToken}
+            onVote={chooseByIndex}
+            deckStyle={styles.deckArea}
+            renderMeta={(photo, photoIndex) => (
+              <View style={[styles.meta, photoIndex === 1 && styles.metaRight]}>
+                <MaterialIcons name="emoji-events" size={14} color="#FFFFFF" />
+                <Text style={styles.metaElo}>
+                  {Number.isFinite(photo?.global_elo) ? Math.round(photo.global_elo) : 1000}
+                </Text>
+              </View>
+            )}
+          />
+        </View>
+
+        <View style={[styles.bottomChrome, { paddingBottom: voteBottomPadding + 16 }]}>
+          {sessionTitle.top ? (
+            <Text style={styles.sessionTitle} numberOfLines={1}>
+              {sessionTitle.top}
+            </Text>
+          ) : null}
+          {sessionTitle.bottom ? (
+            <>
+              <Text style={styles.sessionVs}>vs</Text>
+              <Text style={styles.sessionTitle} numberOfLines={1}>
+                {sessionTitle.bottom}
+              </Text>
+            </>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        {remainingVotes === 0 ? (
-          <View style={styles.centered}>
-            <Text style={styles.emptyText}>
-              You've used your votes for now.
-              {'\n'}We don't do doom scrolling here.
-              {'\n'}Post a challenge. Add a photo. Create!
-            </Text>
-          </View>
-        ) : loading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Loading a new duel…</Text>
-          </View>
-        ) : photos.length < 2 ? (
-          <View style={styles.centered}>
-            <Text style={styles.emptyText}>Need at least two photos to start global voting.</Text>
-          </View>
-        // Keep this DuelDeck unmount guard in place; removing it causes jitter in other parts of the app.
-        // Do not remove this code.
-        ) : !isScreenFocused ? null : (
-          <View style={styles.voteStage}>
-            <View style={styles.topChrome} pointerEvents="none">
-              <Text style={styles.kicker}>Voting</Text>
-              {Number.isFinite(remainingVotes) ? (
-                <Text style={styles.remainingVotes}>{remainingVotes} votes left this hour</Text>
-              ) : null}
-            </View>
-
-            <View style={styles.deckStage}>
-              <DuelDeck
-                pair={photos}
-                renderId={renderId}
-                voteToken={duel?.voteToken}
-                disabled={loading || submitting}
-                onVote={chooseByIndex}
-                deckStyle={styles.deckArea}
-                renderMeta={(photo, photoIndex) => {
-                  const isRightPhoto = photoIndex === 1;
-
-                  return (
-                    <View style={[styles.metaStack, isRightPhoto && styles.metaStackRight]}>
-                      <View style={[styles.meta, isRightPhoto && styles.metaRight]}>
-                        <Text style={[styles.metaLabel, isRightPhoto && styles.metaTextRight]}>
-                          Global Elo
-                        </Text>
-                        <Text style={[styles.metaHandle, isRightPhoto && styles.metaTextRight]}>
-                          {Number.isFinite(photo?.global_elo)
-                            ? photo.global_elo
-                            : 1000}
-                        </Text>
-                        <Text style={[styles.metaDetail, isRightPhoto && styles.metaTextRight]}>
-                          W {photo?.global_wins ?? 0} · L {photo?.global_losses ?? 0}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                }}
-              />
-            </View>
-
-            <View style={[styles.bottomChrome, { paddingBottom: voteBottomPadding + 16 }]}>
-              <Text style={styles.sessionTitle} numberOfLines={1}>
-                {voteSessionTitle?.top}
-              </Text>
-              {voteSessionTitle?.middle ? (
-                <Text style={styles.sessionVs}>{voteSessionTitle.middle}</Text>
-              ) : null}
-              {voteSessionTitle?.bottom ? (
-                <Text style={styles.sessionTitle} numberOfLines={1}>
-                  {voteSessionTitle.bottom}
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        )}
+        <View style={styles.topChrome}>{balanceChip}</View>
+        {body}
       </View>
     </SafeAreaView>
   );
@@ -450,11 +203,26 @@ function createStyles(colors) {
     },
     voteStage: { flex: 1, backgroundColor: colors.surface },
     topChrome: {
-      paddingTop: 18,
-      paddingBottom: 16,
-      paddingHorizontal: 14,
+      height: 44,
+      paddingHorizontal: 16,
+      flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.surface,
+      justifyContent: 'flex-end',
+    },
+    balanceChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 14,
+      backgroundColor: colors.bg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    balanceText: {
+      ...textStyles.bodySmallBold,
+      color: colors.text,
     },
     deckStage: {
       flex: 1,
@@ -462,58 +230,50 @@ function createStyles(colors) {
       backgroundColor: colors.surface,
       justifyContent: 'center',
     },
-    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-    emptyText: {
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 32 },
+    lockBadge: {
+      width: 76,
+      height: 76,
+      borderRadius: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.bg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    lockedText: {
       ...textStyles.bodyStrong,
       color: colors.text,
-      lineHeight: 24,
       textAlign: 'center',
-      paddingHorizontal: 24,
+      lineHeight: 22,
+      maxWidth: 260,
     },
-    loadingText: { ...textStyles.buttonSmall, color: colors.textMuted, textAlign: 'center' },
+    lockedActions: { flexDirection: 'row', gap: 20, marginTop: 4 },
+    lockedAction: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
     deckArea: {
       flex: 1,
       width: '100%',
       backgroundColor: colors.surface,
     },
-    metaStack: {
-      maxWidth: 280,
-    },
-    metaStackRight: {
-      alignSelf: 'flex-end',
-      alignItems: 'flex-end',
-    },
     meta: {
-      gap: 2,
-      paddingVertical: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
     },
     metaRight: {
       alignSelf: 'flex-end',
     },
-    metaLabel: {
-      ...textStyles.eyebrow,
-      letterSpacing: 1.1,
-      color: colors.primary,
-    },
-    metaHandle: {
-      ...textStyles.heading,
-      fontSize: 28,
-      lineHeight: 32,
+    metaElo: {
+      ...textStyles.bodySmallBold,
       color: '#FFFFFF',
-      letterSpacing: 0.2,
-    },
-    metaDetail: {
-      ...textStyles.bodyXsStrong,
-      color: '#FFFFFF',
-      letterSpacing: 0.3,
-    },
-    metaTextRight: {
-      textAlign: 'right',
-    },
-    kicker: {
-      ...textStyles.kicker,
-      color: colors.primary,
-      marginBottom: 8,
     },
     sessionTitle: {
       ...textStyles.title,
@@ -530,11 +290,6 @@ function createStyles(colors) {
       textTransform: 'lowercase',
       fontWeight: '400',
       letterSpacing: 0.2,
-    },
-    remainingVotes: {
-      ...textStyles.buttonCapsSmall,
-      color: colors.textMuted,
-      letterSpacing: 1.2,
     },
     bottomChrome: {
       alignItems: 'center',
