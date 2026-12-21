@@ -259,7 +259,15 @@ jest.mock('react-native-volume-manager', () => ({
   VolumeManager: {
     addVolumeListener: jest.fn(() => ({ remove: jest.fn() })),
     showNativeVolumeUI: jest.fn(async () => {}),
+    getVolume: jest.fn(async () => ({ volume: 1 })),
+    setVolume: jest.fn(async () => {}),
   },
+}));
+
+// Screens render outside a navigator in tests; treat them as focused.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: jest.fn(() => true),
 }));
 
 jest.mock('react-native-safe-area-context', () => {

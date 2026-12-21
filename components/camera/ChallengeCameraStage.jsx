@@ -4,7 +4,9 @@ import { Camera, useCameraDevice, useCameraFormat } from 'react-native-vision-ca
 import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Asset } from 'expo-asset';
-import { VolumeManager } from 'react-native-volume-manager';
+import * as FileSystem from 'expo-file-system';
+
+import { useVolumeShutter } from '@/components/camera/useVolumeShutter';
 
 import { usePalette } from '@/hooks/usePalette';
 import { radii, spacing } from '@/theme/tokens';
@@ -48,7 +50,6 @@ export default function ChallengeCameraStage({
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const cameraRef = useRef(null);
-  const lastVolumeTriggerAtRef = useRef(0);
   const preferredBackDevice = useCameraDevice('back', {
     physicalDevices: ['ultra-wide-angle-camera', 'wide-angle-camera'],
   });
@@ -132,7 +133,10 @@ export default function ChallengeCameraStage({
     if (useDevPhoto) {
       const asset = Asset.fromModule(require('@/assets/images/Ex_Header.jpg'));
       await asset.downloadAsync();
-      onPhotoCaptured(asset.localUri);
+      // Hand out a disposable copy, like a real capture's temp file, since consumers may move it.
+      const devUri = `${FileSystem.cacheDirectory}dev-capture-${Date.now()}.jpg`;
+      await FileSystem.copyAsync({ from: asset.localUri, to: devUri });
+      onPhotoCaptured(devUri);
       return;
     }
     if (!cameraRef.current || !activeDevice || disabled || isCapturing) {
@@ -209,24 +213,7 @@ export default function ChallengeCameraStage({
 
   const cameraStatusText = cameraError || (!activeDevice ? 'Preparing camera...' : null);
 
-  useEffect(() => {
-    const subscription = VolumeManager.addVolumeListener(() => {
-      const now = Date.now();
-      if (now - lastVolumeTriggerAtRef.current < 450) {
-        return;
-      }
-
-      lastVolumeTriggerAtRef.current = now;
-      handleShutterPress();
-    });
-
-    void VolumeManager.showNativeVolumeUI({ enabled: false });
-
-    return () => {
-      subscription?.remove?.();
-      void VolumeManager.showNativeVolumeUI({ enabled: true });
-    };
-  }, [handleShutterPress]);
+  const isFocused = useVolumeShutter(handleShutterPress);
 
   return (
     <View style={styles.stage}>
@@ -243,7 +230,7 @@ export default function ChallengeCameraStage({
             style={styles.camera}
             device={activeDevice}
             format={cameraFormat}
-            isActive
+            isActive={isFocused}
             photo
             // 'preview' ties the photo to the (portrait-locked) preview. The default 'device' follows
             // how the phone is physically held, so a sideways phone produced a landscape photo.
