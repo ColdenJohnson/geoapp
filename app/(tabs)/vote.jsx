@@ -85,8 +85,12 @@ export default function GlobalVoteScreen() {
       if (result?.error === 'no_votes') {
         // Not counted: keep the pair for later and show the locked state.
         restoreGlobalDuelPair(active);
-      } else if (!result?.success && !result?.invalidVoteToken) {
-        console.warn('Global vote failed', result?.status, result?.error);
+      } else if (!result?.success) {
+        if (!result?.invalidVoteToken && result?.error !== 'photo_gone') {
+          console.warn('Global vote failed', result?.status, result?.error);
+        }
+        // Not counted: resync the optimistic balance with the server.
+        if (!Number.isFinite(result?.balance)) refreshVoteWallet();
       }
     },
     [balance, duel, photos]

@@ -178,6 +178,19 @@ describe('vote tab', () => {
     expect(poolModule.getCurrentGlobalDuelPair().pairKey).toBe('a:b');
   });
 
+  it('a vote on a deleted photo is dropped quietly and the balance resyncs from the server', async () => {
+    await seed({ pool: [pair('a', 'b'), pair('c', 'd')], balance: 5 });
+    api.voteGlobalDuel.mockResolvedValue({ success: false, error: 'photo_gone', status: 404, balance: null });
+    api.fetchVoteWallet.mockResolvedValue({ balance: 5, unseen_rewards: [] });
+    const screen = render(<GlobalVoteScreen />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('pick-a'));
+    });
+    expect(screen.getByTestId('pick-c')).toBeTruthy();
+    expect(api.fetchVoteWallet).toHaveBeenCalled();
+    expect(screen.getByText('5')).toBeTruthy();
+  });
+
   it('locked state links to Quests and Friends', async () => {
     await seed({ pool: [pair('a', 'b')], balance: 0 });
     const screen = render(<GlobalVoteScreen />);
