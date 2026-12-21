@@ -1,26 +1,25 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   SafeAreaView,
   Share,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
   fetchChallengeByPinId,
   fetchPhotosByPinId,
-  sendQuestChallenge,
-  setPinPrivacy,
 } from '@/lib/api';
 import {
   readPinMetaCache,
@@ -36,9 +35,8 @@ import {
 import BottomBar from '@/components/ui/BottomBar';
 import AppHeader from '@/components/ui/AppHeader';
 import { CTAButton } from '@/components/ui/Buttons';
-import { PreferenceToggleRow } from '@/components/ui/PreferenceToggleRow';
 import { Toast, useToast } from '@/components/ui/Toast';
-import { AuthContext } from '@/hooks/AuthContext';
+import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
 import { usePalette } from '@/hooks/usePalette';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { radii, shadows, spacing } from '@/theme/tokens';
@@ -91,12 +89,24 @@ function mergeServerPhotosWithPending(serverRows, localRows) {
   return [...pendingRows, ...normalizedServerRows];
 }
 
+const GRID_GAP = spacing.md;
+// Roughly one screenful of 2-column 3:4 tiles; the rest load as they scroll in.
+const PREFETCH_TILE_COUNT = 6;
+
+function gridImageUrl(photo) {
+  return photo?.thumb_url || photo?.file_url || null;
+}
+
+function photoKey(photo, index) {
+  return photo?._id ? String(photo._id) : photo?.file_url || String(index);
+}
+
 function prefetchPhotoUrls(rows) {
   if (!Array.isArray(rows)) return;
-  for (const row of rows) {
-    const url = row?.file_url;
-    if (typeof url !== 'string' || !url) continue;
-    // TODO: Skip or downscale optimistic local file:// URLs here; they point at full-size queued images and can be written into SDImageCache.
+  for (const row of rows.slice(0, PREFETCH_TILE_COUNT)) {
+    const url = gridImageUrl(row);
+    // Optimistic local file:// URLs are already on disk; prefetching would copy full-size images into SDImageCache.
+    if (typeof url !== 'string' || !url || url.startsWith('file:')) continue;
     Image.prefetch(url).catch((error) => {
       console.warn('Failed to prefetch pin photo', error);
     });
@@ -134,36 +144,35 @@ export default function ViewPhotoChallengeScreen() {
     pinId,
     message: promptParam,
     created_by_handle: handleParam,
+    justUploaded: justUploadedParam,
   } = useLocalSearchParams();
+  const justUploaded = justUploadedParam === '1' || justUploadedParam === 'true';
   const [serverPhotos, setServerPhotos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [challengeMeta, setChallengeMeta] = useState(null);
   const [sortMode, setSortMode] = useState(SORT_MODE_ELO);
-  const [friendSelectorVisible, setFriendSelectorVisible] = useState(false);
-  const [friendSelectorBusy, setFriendSelectorBusy] = useState(false);
+  const [friendPickerVisible, setFriendPickerVisible] = useState(false);
   const serverPhotosRef = useRef([]);
-  const sentChallengesRef = useRef({});
-  const privacySyncInFlightRef = useRef(false);
-  const desiredPrivacyRef = useRef(null);
-  const acknowledgedPrivacyRef = useRef(null);
+  const loadInFlightRef = useRef(null);
+  const ctaAnim = useRef(new Animated.Value(0)).current;
   const router = useRouter();
+  // This screen can mount beneath a photo (feed -> photo with quest underneath); only act on navigation when focused.
+  const isFocused = useIsFocused();
+  const isFocusedRef = useRef(isFocused);
+  isFocusedRef.current = isFocused;
+  const { width: windowWidth } = useWindowDimensions();
+  const tileWidth = Math.floor((windowWidth - spacing.md * 2 - GRID_GAP) / 2);
+  const tileHeight = Math.round(tileWidth * 4 / 3);
   const { message: toastMessage, show: showToast } = useToast(3500);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { user, friends } = useContext(AuthContext);
 
   const promptParamText = normalizeParamText(promptParam);
   const handleParamText = normalizeParamText(handleParam);
   const promptText = promptParamText || challengeMeta?.message || 'Prompt';
   const handleText = handleParamText || challengeMeta?.created_by_handle || null;
-  const isOwner = Boolean(
-    user?.uid &&
-    typeof challengeMeta?.created_by === 'string' &&
-    challengeMeta.created_by === user.uid
-  );
-  const isPrivateChallenge = challengeMeta?.isPrivate === true;
 
   const uploadBlockedMessage = useMemo(() => {
     if (!pinId) {
@@ -190,29 +199,39 @@ export default function ViewPhotoChallengeScreen() {
     serverPhotosRef.current = serverPhotos;
   }, [serverPhotos]);
 
-  const loadPhotos = useCallback(async ({ showSpinner = true } = {}) => {
-    if (!pinId) return false;
-    if (showSpinner) setLoading(true);
-    try {
-      const [{ photos: cachedPhotos }, data] = await Promise.all([
-        readPinPhotosCache(pinId, { ttlMs: Number.MAX_SAFE_INTEGER }),
-        fetchPhotosByPinId(pinId),
-      ]);
-      const rows = Array.isArray(data) ? data : [];
-      const localRows = Array.isArray(cachedPhotos) && cachedPhotos.length > 0
-        ? cachedPhotos
-        : serverPhotosRef.current;
-      const mergedRows = mergeServerPhotosWithPending(rows, localRows);
-      setServerPhotos(mergedRows);
-      prefetchPhotoUrls(mergedRows);
-      await writePinPhotosCache(pinId, mergedRows);
-      return true;
-    } catch (error) {
-      console.error('Failed to fetch photos for pin', pinId, error);
-      return false;
-    } finally {
-      if (showSpinner) setLoading(false);
+  const loadPhotos = useCallback(({ showSpinner = true } = {}) => {
+    if (!pinId) return Promise.resolve(false);
+
+    async function fetchAndMergePhotos() {
+      try {
+        const [{ photos: cachedPhotos }, data] = await Promise.all([
+          readPinPhotosCache(pinId, { ttlMs: Number.MAX_SAFE_INTEGER }),
+          fetchPhotosByPinId(pinId),
+        ]);
+        const rows = Array.isArray(data) ? data : [];
+        const localRows = Array.isArray(cachedPhotos) && cachedPhotos.length > 0
+          ? cachedPhotos
+          : serverPhotosRef.current;
+        const mergedRows = mergeServerPhotosWithPending(rows, localRows);
+        setServerPhotos(mergedRows);
+        prefetchPhotoUrls(mergedRows);
+        await writePinPhotosCache(pinId, mergedRows);
+        return true;
+      } catch (error) {
+        console.error('Failed to fetch photos for pin', pinId, error);
+        return false;
+      }
     }
+
+    // Mount, focus and pending-upload polling can all ask for a refresh at once; share one request.
+    if (!loadInFlightRef.current) {
+      loadInFlightRef.current = fetchAndMergePhotos().finally(() => {
+        loadInFlightRef.current = null;
+      });
+    }
+    if (!showSpinner) return loadInFlightRef.current;
+    setLoading(true);
+    return loadInFlightRef.current.finally(() => setLoading(false));
   }, [pinId]);
 
   useEffect(() => {
@@ -319,14 +338,14 @@ export default function ViewPhotoChallengeScreen() {
         const challenge = await fetchChallengeByPinId(pinId);
         if (cancelled) return;
         if (!challenge) {
-          showToast('This challenge is private or unavailable.', 2500);
-          router.back();
+          // Never pop a screen stacked above us (e.g. the photo opened on top of this quest).
+          if (isFocusedRef.current) {
+            showToast('This quest is unavailable.', 2500);
+            router.back();
+          }
           return;
         }
         void writePinMetaCache(pinId, challenge);
-        const initialIsPrivate = challenge?.isPrivate === true;
-        acknowledgedPrivacyRef.current = initialIsPrivate;
-        desiredPrivacyRef.current = initialIsPrivate;
         setChallengeMeta(challenge);
       } catch (error) {
         console.error('Failed to fetch challenge metadata for pin', pinId, error);
@@ -342,9 +361,6 @@ export default function ViewPhotoChallengeScreen() {
       const { meta: cachedMeta, hadCache, isFresh } = await readPinMetaCache(pinId);
       if (hadCache && cachedMeta && typeof cachedMeta === 'object' && !cancelled) {
         setChallengeMeta(cachedMeta);
-        const cachedIsPrivate = cachedMeta?.isPrivate === true;
-        acknowledgedPrivacyRef.current = cachedIsPrivate;
-        desiredPrivacyRef.current = cachedIsPrivate;
       }
       if (cancelled) return;
 
@@ -360,69 +376,6 @@ export default function ViewPhotoChallengeScreen() {
       cancelled = true;
     };
   }, [pinId, router, showToast]);
-
-  const flushPrivacyUpdates = useCallback(async () => {
-    if (!pinId || !isOwner || privacySyncInFlightRef.current) return;
-    privacySyncInFlightRef.current = true;
-    try {
-      while (
-        typeof desiredPrivacyRef.current === 'boolean' &&
-        desiredPrivacyRef.current !== acknowledgedPrivacyRef.current
-      ) {
-        const targetPrivacy = desiredPrivacyRef.current;
-        const updatedPin = await setPinPrivacy(pinId, targetPrivacy);
-        if (!updatedPin || typeof updatedPin?.isPrivate !== 'boolean') {
-          const fallback = typeof acknowledgedPrivacyRef.current === 'boolean'
-            ? acknowledgedPrivacyRef.current
-            : false;
-          desiredPrivacyRef.current = fallback;
-          setChallengeMeta((prev) => {
-            const next = {
-              ...(prev || {}),
-              isPrivate: fallback,
-            };
-            void writePinMetaCache(pinId, next);
-            return next;
-          });
-          break;
-        }
-        const persisted = updatedPin.isPrivate === true;
-        acknowledgedPrivacyRef.current = persisted;
-        setChallengeMeta((prev) => {
-          const next = {
-            ...(prev || {}),
-            ...updatedPin,
-            isPrivate: persisted,
-          };
-          void writePinMetaCache(pinId, next);
-          return next;
-        });
-      }
-    } finally {
-      privacySyncInFlightRef.current = false;
-      if (
-        typeof desiredPrivacyRef.current === 'boolean' &&
-        desiredPrivacyRef.current !== acknowledgedPrivacyRef.current
-      ) {
-        flushPrivacyUpdates();
-      }
-    }
-  }, [isOwner, pinId]);
-
-  const onTogglePrivacy = useCallback((nextValue) => {
-    if (!pinId || !isOwner) return;
-    const optimisticValue = !!nextValue;
-    desiredPrivacyRef.current = optimisticValue;
-    setChallengeMeta((prev) => {
-      const next = {
-        ...(prev || {}),
-        isPrivate: optimisticValue,
-      };
-      void writePinMetaCache(pinId, next);
-      return next;
-    });
-    flushPrivacyUpdates();
-  }, [flushPrivacyUpdates, isOwner, pinId]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -480,49 +433,27 @@ export default function ViewPhotoChallengeScreen() {
     }
   }, [pinId, promptText, showToast]);
 
-  const openQuestMap = useCallback(() => {
-    if (!pinId) return;
-    router.push({
-      pathname: '/quest_map',
-      params: {
-        pinId,
-        message: promptText || '',
-        created_by_handle: handleText || '',
-      },
-    });
-  }, [handleText, pinId, promptText, router]);
-
-  const handleOpenChallengeFriendSelector = useCallback(() => {
+  const handleOpenFriendPicker = useCallback(() => {
     if (!pinId) return;
     Haptics.selectionAsync().catch(() => {});
-    setFriendSelectorVisible(true);
+    setFriendPickerVisible(true);
   }, [pinId]);
 
-  const handleSendChallenge = useCallback(async (friend) => {
-    if (!pinId || !friend?.uid) return;
-    const alreadySent = sentChallengesRef.current[pinId]?.has(friend.uid);
-    if (alreadySent) {
-      showToast(`Already challenged ${friend.display_name || friend.handle || 'this friend'}`, 2200);
-      return;
-    }
-    setFriendSelectorBusy(true);
-    const result = await sendQuestChallenge(pinId, friend.uid);
-    setFriendSelectorBusy(false);
-    if (!result?.success) {
-      if (result?.code === 'already_sent') {
-        if (!sentChallengesRef.current[pinId]) sentChallengesRef.current[pinId] = new Set();
-        sentChallengesRef.current[pinId].add(friend.uid);
-        showToast(`Already challenged ${friend.display_name || friend.handle || 'this friend'}`, 2200);
-      } else {
-        showToast('Failed to send challenge', 2500);
-      }
-      return;
-    }
-    if (!sentChallengesRef.current[pinId]) sentChallengesRef.current[pinId] = new Set();
-    sentChallengesRef.current[pinId].add(friend.uid);
-    setFriendSelectorVisible(false);
-    showToast(`Challenge sent to ${friend.display_name || friend.handle || 'friend'}!`, 2200);
-  }, [pinId, showToast]);
+  const handleChallengeSent = useCallback((friend) => {
+    showToast(`Sent to ${friend.display_name || (friend.handle ? `@${friend.handle}` : 'friend')}`, 2000);
+  }, [showToast]);
+
+  // Entrance for the post-upload "Challenge a friend" CTA, played once the screen is visible.
+  useEffect(() => {
+    if (!justUploaded || !isFocused) return;
+    Animated.spring(ctaAnim, {
+      toValue: 1,
+      delay: 250,
+      friction: 6,
+      tension: 80,
+      useNativeDriver: true,
+    }).start();
+  }, [ctaAnim, isFocused, justUploaded]);
 
   const openPhotoDetail = useCallback((photo) => {
     if (!photo?._id || !pinId) return;
@@ -538,14 +469,16 @@ export default function ViewPhotoChallengeScreen() {
   }, [handleText, pinId, promptText, router]);
 
   const renderPhotoTile = useCallback(({ item }) => (
-    <Pressable onPress={() => openPhotoDetail(item)} style={styles.galleryTileShell}>
+    <Pressable onPress={() => openPhotoDetail(item)} style={{ width: tileWidth, height: tileHeight }}>
       <View style={styles.galleryTile}>
         {/* TODO: For optimistic local file:// uploads, this memory-disk cache can persist the full-size queued image in SDImageCache. */}
         <Image
-          source={{ uri: item.file_url }}
+          source={{ uri: gridImageUrl(item) }}
           style={styles.galleryImage}
           contentFit="cover"
           cachePolicy="memory-disk"
+          recyclingKey={item?._id ? String(item._id) : item?.file_url}
+          transition={120}
         />
         <View style={styles.galleryOverlay} />
         <View style={styles.galleryTileMeta}>
@@ -578,7 +511,14 @@ export default function ViewPhotoChallengeScreen() {
         </View>
       </View>
     </Pressable>
-  ), [colors.primary, openPhotoDetail, styles]);
+  ), [colors.primary, openPhotoDetail, styles, tileHeight, tileWidth]);
+
+  // Tiles are fixed-size, so rows can be measured without layout passes.
+  const getRowLayout = useCallback((_data, index) => ({
+    length: tileHeight + GRID_GAP,
+    offset: spacing.md + (tileHeight + GRID_GAP) * index,
+    index,
+  }), [tileHeight]);
 
   return (
     <>
@@ -589,72 +529,84 @@ export default function ViewPhotoChallengeScreen() {
         title={promptText}
         subtitle={handleText ? `@${handleText}` : 'anon'}
       />
+      <View style={styles.headerIconRow}>
+        {justUploaded ? (
+          <Animated.View
+            style={{
+              opacity: ctaAnim,
+              transform: [
+                { translateY: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+                { scale: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+              ],
+            }}
+          >
+            <Pressable
+              onPress={handleOpenFriendPicker}
+              style={({ pressed }) => [styles.challengeCta, pressed && styles.headerIconBtnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Challenge a friend"
+              testID="challenge-friend-cta"
+            >
+              <MaterialIcons name="send" size={18} color={colors.primaryTextOn} />
+              <Text style={styles.challengeCtaText}>Challenge a friend</Text>
+            </Pressable>
+          </Animated.View>
+        ) : (
+          <Pressable
+            onPress={handleOpenFriendPicker}
+            style={({ pressed }) => [styles.sendIconBtn, pressed && styles.headerIconBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Challenge a friend"
+            testID="challenge-friend-icon"
+            hitSlop={8}
+          >
+            <MaterialIcons name="send" size={20} color={colors.primary} />
+          </Pressable>
+        )}
+        <Pressable
+          onPress={handleShareChallenge}
+          style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconBtnPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Share challenge"
+          hitSlop={8}
+        >
+          <MaterialIcons name="share" size={20} color={colors.primary} />
+        </Pressable>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          onPress={onToggleSortMode}
+          style={({ pressed }) => [styles.sortChip, pressed && styles.headerIconBtnPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={sortMode === SORT_MODE_ELO ? 'Sorted by Elo' : 'Sorted by upload date'}
+          hitSlop={8}
+        >
+          <MaterialIcons
+            name={sortMode === SORT_MODE_ELO ? 'emoji-events' : 'schedule'}
+            size={18}
+            color={colors.primary}
+          />
+          <Text style={styles.sortChipText}>{sortChipLabel}</Text>
+        </Pressable>
+      </View>
       <View style={styles.container}>
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 24 }} />
         ) : (
           <FlatList
             data={sortedPhotos}
-            keyExtractor={(item, idx) => item._id ?? `${idx}`}
+            keyExtractor={photoKey}
             numColumns={2}
             columnWrapperStyle={styles.galleryRow}
             contentContainerStyle={styles.listContent}
+            getItemLayout={getRowLayout}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={7}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-            ListHeaderComponent={(
-              <View style={styles.headerIconRow}>
-                <Pressable
-                  onPress={openQuestMap}
-                  style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconBtnPressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="View quest photo map"
-                  hitSlop={8}
-                >
-                  <MaterialIcons name="map" size={20} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={handleShareChallenge}
-                  style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconBtnPressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share challenge"
-                  hitSlop={8}
-                >
-                  <MaterialIcons name="share" size={20} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={handleOpenChallengeFriendSelector}
-                  style={({ pressed }) => [
-                    styles.headerIconBtn,
-                    pressed && friends?.length && styles.headerIconBtnPressed,
-                    !friends?.length && styles.headerIconBtnDisabled,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Challenge a friend"
-                  disabled={!friends?.length}
-                  hitSlop={8}
-                >
-                  <MaterialIcons name="send" size={20} color={!friends?.length ? colors.textMuted : colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={onToggleSortMode}
-                  style={({ pressed }) => [styles.sortChip, pressed && styles.headerIconBtnPressed]}
-                  hitSlop={8}
-                >
-                  <MaterialIcons
-                    name={sortMode === SORT_MODE_ELO ? 'emoji-events' : 'schedule'}
-                    size={20}
-                    color={colors.primary}
-                  />
-                  <Text style={styles.sortChipText}>{sortChipLabel}</Text>
-                </Pressable>
-              </View>
-            )}
             ListEmptyComponent={(
               <View style={styles.emptyState}>
                 <MaterialIcons name="photo-library" size={40} color={colors.textMuted} />
                 <Text style={styles.emptyTitle}>No photos yet</Text>
-                <Text style={styles.emptyText}>
-                  Upload the first photo to start this gallery.
-                </Text>
               </View>
             )}
             renderItem={renderPhotoTile}
@@ -663,15 +615,6 @@ export default function ViewPhotoChallengeScreen() {
       </View>
 
       <BottomBar>
-        {isOwner ? (
-          <PreferenceToggleRow
-            label="Private (friends only)"
-            value={isPrivateChallenge}
-            onValueChange={onTogglePrivacy}
-            disabled={!pinId || !isOwner}
-            style={styles.privacyFooterRow}
-          />
-        ) : null}
         <CTAButton
           title="Upload Photo"
           onPress={uploadPhotoChallenge}
@@ -684,75 +627,13 @@ export default function ViewPhotoChallengeScreen() {
       <Toast message={toastMessage} bottomOffset={140} />
     </SafeAreaView>
 
-      <Modal
-        visible={friendSelectorVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setFriendSelectorVisible(false)}
-      >
-        <Pressable
-          style={styles.friendSelectorOverlay}
-          onPress={() => setFriendSelectorVisible(false)}
-        >
-          <Pressable style={styles.friendSelectorSheet} onPress={() => {}}>
-            <View style={styles.friendSelectorDragHandle} />
-            <Text style={styles.friendSelectorTitle}>Challenge a Friend</Text>
-            <Text style={styles.friendSelectorPrompt} numberOfLines={2}>
-              "{promptText}"
-            </Text>
-            {!friends?.length ? (
-              <Text style={styles.friendSelectorEmpty}>Add friends to send them challenges.</Text>
-            ) : (
-              <FlatList
-                data={friends}
-                keyExtractor={(item) => item?.uid || item?.handle || String(Math.random())}
-                renderItem={({ item: friend }) => {
-                  const alreadySent = !!(
-                    pinId && sentChallengesRef.current[pinId]?.has(friend.uid)
-                  );
-                  return (
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.friendSelectorRow,
-                        alreadySent && styles.friendSelectorRowSent,
-                        pressed && !alreadySent && !friendSelectorBusy ? styles.pressed : null,
-                      ]}
-                      onPress={() => {
-                        if (alreadySent) {
-                          showToast(`Already challenged ${friend.display_name || friend.handle || 'this friend'}`, 2200);
-                          return;
-                        }
-                        if (!friendSelectorBusy) handleSendChallenge(friend);
-                      }}
-                      disabled={friendSelectorBusy}
-                    >
-                      <View style={styles.friendSelectorAvatar}>
-                        <Text style={styles.friendSelectorAvatarText}>
-                          {(friend.display_name || friend.handle || 'A').charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                      <View style={styles.friendSelectorRowInfo}>
-                        <Text style={[styles.friendSelectorName, alreadySent && styles.friendSelectorNameSent]}>
-                          {friend.display_name || friend.handle || 'Friend'}
-                        </Text>
-                        {friend.handle ? (
-                          <Text style={styles.friendSelectorHandleText}>@{friend.handle}</Text>
-                        ) : null}
-                      </View>
-                      {alreadySent ? (
-                        <Text style={styles.friendSelectorSentLabel}>Sent</Text>
-                      ) : (
-                        <MaterialIcons name="send" size={18} color={colors.primary} />
-                      )}
-                    </Pressable>
-                  );
-                }}
-                style={styles.friendSelectorList}
-              />
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <FriendPickerSheet
+        visible={friendPickerVisible}
+        pinId={pinId}
+        prompt={promptText}
+        onClose={() => setFriendPickerVisible(false)}
+        onSent={handleChallengeSent}
+      />
     </>
   );
 }
@@ -760,9 +641,6 @@ export default function ViewPhotoChallengeScreen() {
 function createStyles(colors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.bg },
-    privacyFooterRow: {
-      marginBottom: 10,
-    },
     uploadButtonLocked: {
       backgroundColor: colors.border,
       borderColor: colors.border,
@@ -777,13 +655,40 @@ function createStyles(colors) {
       paddingHorizontal: spacing.md,
       paddingTop: spacing.md,
       paddingBottom: 120,
-      gap: spacing.md,
     },
     headerIconRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      marginBottom: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.surface,
+    },
+    headerSpacer: {
+      flex: 1,
+    },
+    challengeCta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: spacing.md,
+      height: 38,
+      borderRadius: radii.round,
+      backgroundColor: colors.primary,
+      ...shadows.chip,
+    },
+    challengeCtaText: {
+      ...textStyles.buttonSmall,
+      color: colors.primaryTextOn,
+    },
+    sendIconBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.primary,
     },
     sortChip: {
       flexDirection: 'row',
@@ -806,101 +711,12 @@ function createStyles(colors) {
     pressed: {
       opacity: 0.7,
     },
-    friendSelectorOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      justifyContent: 'flex-end',
-    },
-    friendSelectorSheet: {
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.md,
-      paddingTop: 12,
-      paddingBottom: 32,
-      maxHeight: '75%',
-    },
-    friendSelectorDragHandle: {
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border || '#ccc',
-      alignSelf: 'center',
-      marginBottom: 16,
-    },
-    friendSelectorTitle: {
-      ...textStyles.titleStrong,
-      color: colors.text,
-      marginBottom: 6,
-    },
-    friendSelectorPrompt: {
-      ...textStyles.body,
-      color: colors.textSecondary || colors.text,
-      marginBottom: 14,
-      fontStyle: 'italic',
-    },
-    friendSelectorEmpty: {
-      ...textStyles.body,
-      color: colors.textSecondary || colors.text,
-      textAlign: 'center',
-      marginTop: 24,
-      marginBottom: 24,
-    },
-    friendSelectorList: {
-      flexGrow: 0,
-    },
-    friendSelectorRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border || '#eee',
-    },
-    friendSelectorRowSent: {
-      opacity: 0.45,
-    },
-    friendSelectorAvatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.primary || '#4A90D9',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: 12,
-    },
-    friendSelectorAvatarText: {
-      ...textStyles.titleStrong,
-      color: '#FFFFFF',
-    },
-    friendSelectorRowInfo: {
-      flex: 1,
-    },
-    friendSelectorName: {
-      ...textStyles.body,
-      color: colors.text,
-      fontWeight: '600',
-    },
-    friendSelectorNameSent: {
-      color: colors.textSecondary || colors.text,
-    },
-    friendSelectorHandleText: {
-      ...textStyles.bodyXs,
-      color: colors.textSecondary || colors.text,
-    },
-    friendSelectorSentLabel: {
-      ...textStyles.bodyXs,
-      color: colors.textSecondary || colors.text,
-    },
     galleryRow: {
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    galleryTileShell: {
-      flexBasis: '48.2%',
-      maxWidth: '48.2%',
-      marginBottom: spacing.md,
+      gap: GRID_GAP,
+      marginBottom: GRID_GAP,
     },
     galleryTile: {
+      flex: 1,
       position: 'relative',
       borderRadius: 28,
       overflow: 'hidden',
@@ -911,7 +727,7 @@ function createStyles(colors) {
     },
     galleryImage: {
       width: '100%',
-      aspectRatio: 3 / 4,
+      height: '100%',
       backgroundColor: colors.border,
     },
     galleryOverlay: {
@@ -983,12 +799,6 @@ function createStyles(colors) {
     emptyTitle: {
       ...textStyles.title,
       color: colors.text,
-    },
-    emptyText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-      lineHeight: 20,
     },
 
   });
