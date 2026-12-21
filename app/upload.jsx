@@ -14,7 +14,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBackOrHome, buildViewPhotoChallengeRoute } from '@/lib/navigation';
 import { AuthContext } from '@/hooks/AuthContext';
 import { enqueueAddPhotoUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
-import { removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
+import {
+  captureFileExists,
+  markDraftClosed,
+  markDraftOpen,
+  removeCaptureDraft,
+  saveCaptureDraft,
+} from '@/lib/captureDrafts';
 import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 import { textStyles } from '@/theme/typography';
 
@@ -144,6 +150,13 @@ export default function Upload({ initialUri = null }) {
     setUri(null);
   }, [draftId]);
 
+  // The open draft must not be evicted by a capture elsewhere while it's on screen.
+  useEffect(() => {
+    if (!draftId) return undefined;
+    markDraftOpen(draftId);
+    return () => markDraftClosed(draftId);
+  }, [draftId]);
+
   if (!hasPermission) {
     return (
       <View style={[styles.container, styles.permissionGate]}>
@@ -156,6 +169,11 @@ export default function Upload({ initialUri = null }) {
 
   const handleUpload = async () => {
     if (!uri || uploading) return;
+    if (!(await captureFileExists(uri))) {
+      Alert.alert('Photo missing', 'This photo is no longer available. Please take it again.');
+      handleDiscardPhoto();
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);

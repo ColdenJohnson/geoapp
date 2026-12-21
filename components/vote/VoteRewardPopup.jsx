@@ -15,6 +15,7 @@ import Animated, {
 
 import { usePalette } from '@/hooks/usePalette';
 import { ensurePreloadedGlobalDuels, hydrateGlobalDuelPool } from '@/lib/globalDuelQueue';
+import { ensurePostUploadStash, hydratePostUploadStash } from '@/lib/postUploadDuels';
 import {
   dismissActiveVoteReward,
   getActiveVoteReward,
@@ -47,7 +48,7 @@ function fetchUnseenRewards() {
 }
 
 /**
- * Mounted once in the signed-in tree. Hydrates the vote pool + wallet caches, warms them shortly
+ * Mounted once in the signed-in tree. Hydrates the vote pool, post-upload stash + wallet caches, warms them shortly
  * after startup, pulls unseen rewards on start/foreground, and shows the "+1 vote" celebration.
  */
 export default function VoteRewardPopup({ uid }) {
@@ -55,10 +56,13 @@ export default function VoteRewardPopup({ uid }) {
 
   useEffect(() => {
     if (!uid) return undefined;
+    // Each hydrate also drops the previous account's in-memory state when the uid changes.
     hydrateGlobalDuelPool(uid);
     hydrateVoteWallet(uid);
+    hydratePostUploadStash(uid);
     const warmTimer = globalThis.setTimeout(() => {
       ensurePreloadedGlobalDuels();
+      ensurePostUploadStash().catch(() => {});
       fetchUnseenRewards();
     }, WARM_DELAY_MS);
     const sub = AppState.addEventListener('change', (state) => {

@@ -29,7 +29,13 @@ import { textStyles } from '@/theme/typography';
 
 import { resolveMessage, resolveUpload } from '../lib/promiseStore';
 import { enqueueNewChallengeUpload } from '@/lib/uploadQueue';
-import { removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
+import {
+  captureFileExists,
+  markDraftClosed,
+  markDraftOpen,
+  removeCaptureDraft,
+  saveCaptureDraft,
+} from '@/lib/captureDrafts';
 
 const MAX_LEN = 50;
 const PHOTO_ASPECT_RATIO = 3 / 4;
@@ -135,6 +141,11 @@ export default function EnterMessageScreen({ initialUri = null }) {
       inputRef.current?.focus();
       return;
     }
+    if (!(await captureFileExists(uri))) {
+      Alert.alert('Photo missing', 'This photo is no longer available. Please take it again.');
+      handleDiscardPhoto();
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
@@ -178,6 +189,13 @@ export default function EnterMessageScreen({ initialUri = null }) {
     if (draftId) void removeCaptureDraft(draftId);
     setDraftId(null);
     setUri(null);
+  }, [draftId]);
+
+  // The open draft must not be evicted by a capture elsewhere while it's on screen.
+  useEffect(() => {
+    if (!draftId) return undefined;
+    markDraftOpen(draftId);
+    return () => markDraftClosed(draftId);
   }, [draftId]);
 
   const renderCamera = () => (

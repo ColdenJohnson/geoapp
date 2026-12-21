@@ -138,6 +138,21 @@ describe('vote tab', () => {
     expect(screen.getByText('3')).toBeTruthy();
   });
 
+  it('does not loop refills when a refill comes back empty (offline / 500)', async () => {
+    api.fetchGlobalDuelPool.mockResolvedValue({ items: [], balance: null });
+    await seed({ pool: [] });
+    const screen = render(<GlobalVoteScreen />);
+    await act(async () => {
+      for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
+    });
+    expect(api.fetchGlobalDuelPool).toHaveBeenCalledTimes(1);
+    // Manual retry still works.
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Retry'));
+    });
+    expect(api.fetchGlobalDuelPool).toHaveBeenCalledTimes(2);
+  });
+
   it('voting advances to the next pair and syncs the balance from the response', async () => {
     await seed({ pool: [pair('a', 'b'), pair('c', 'd')], balance: 5 });
     api.voteGlobalDuel.mockResolvedValue({ success: true, balance: 4 });

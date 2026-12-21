@@ -24,6 +24,10 @@ jest.mock('@/hooks/AuthContext', () => {
 jest.mock('@/lib/captureDrafts', () => ({
   saveCaptureDraft: jest.fn(async () => ({ id: 'draft-1', uri: 'file:///docs/draft-1.jpg' })),
   removeCaptureDraft: jest.fn(async () => {}),
+  markDraftOpen: jest.fn(),
+  markDraftClosed: jest.fn(),
+  captureFileExists: jest.fn(async () => true),
+  MAX_CAPTURE_DRAFTS: 3,
 }));
 
 const { enqueueAddPhotoUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');
@@ -126,6 +130,22 @@ describe('Upload screen', () => {
     });
     // The post-upload vote opens on top of the quest.
     expect(router.push).toHaveBeenCalledWith({ pathname: '/vote_now', params: { pinId: 'pin-123' } });
+  });
+
+  it('marks the draft open while previewing and alerts instead of enqueueing a missing file', async () => {
+    const drafts = require('@/lib/captureDrafts');
+    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+    drafts.captureFileExists.mockResolvedValueOnce(false);
+    const { getByTestId, getByText } = render(<Upload />);
+    await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
+    await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
+    expect(drafts.markDraftOpen).toHaveBeenCalledWith('draft-1');
+
+    await act(async () => { fireEvent.press(getByText('UPLOAD>')); });
+    expect(alertSpy).toHaveBeenCalledWith('Photo missing', expect.any(String));
+    expect(enqueueAddPhotoUpload).not.toHaveBeenCalled();
+    expect(drafts.markDraftClosed).toHaveBeenCalledWith('draft-1');
+    alertSpy.mockRestore();
   });
 
   it('saves the capture as a draft and removes it once queued', async () => {

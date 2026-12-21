@@ -15,6 +15,10 @@ jest.mock('@/lib/uploadQueue', () => ({
 jest.mock('@/lib/captureDrafts', () => ({
   saveCaptureDraft: jest.fn(async () => ({ id: 'draft-1', uri: 'file:///docs/draft-1.jpg' })),
   removeCaptureDraft: jest.fn(async () => {}),
+  markDraftOpen: jest.fn(),
+  markDraftClosed: jest.fn(),
+  captureFileExists: jest.fn(async () => true),
+  MAX_CAPTURE_DRAFTS: 3,
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -50,6 +54,24 @@ describe('EnterMessageScreen', () => {
       message: 'hi',
     }));
     expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
+  });
+
+  it('marks the draft open while previewing and alerts instead of enqueueing a missing file', async () => {
+    const drafts = require('@/lib/captureDrafts');
+    const { act } = require('@testing-library/react-native');
+    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+    drafts.captureFileExists.mockResolvedValueOnce(false);
+    const { getByTestId, getByPlaceholderText, getByText } = render(<EnterMessageScreen />);
+    await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
+    await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
+    expect(drafts.markDraftOpen).toHaveBeenCalledWith('draft-1');
+
+    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), 'hi');
+    await act(async () => { fireEvent.press(getByText('CREATE>')); });
+    expect(alertSpy).toHaveBeenCalledWith('Photo missing', expect.any(String));
+    expect(enqueueNewChallengeUpload).not.toHaveBeenCalled();
+    expect(drafts.markDraftClosed).toHaveBeenCalledWith('draft-1');
+    alertSpy.mockRestore();
   });
 
   it('queues the captured photo and resolves promises in the background', async () => {

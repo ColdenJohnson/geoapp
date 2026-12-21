@@ -27,7 +27,15 @@ import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { fetchRankedQuests } from '@/lib/api';
-import { listCaptureDrafts, removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
+import {
+  MAX_CAPTURE_DRAFTS,
+  captureFileExists,
+  listCaptureDrafts,
+  markDraftClosed,
+  markDraftOpen,
+  removeCaptureDraft,
+  saveCaptureDraft,
+} from '@/lib/captureDrafts';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
 import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 import { readRankedQuestCache } from '@/lib/questCache';
@@ -136,6 +144,13 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     isMounted.current = false;
   }, []);
 
+  // The open draft must not be evicted by a capture elsewhere while it's on screen.
+  useEffect(() => {
+    if (!draftId) return undefined;
+    markDraftOpen(draftId);
+    return () => markDraftClosed(draftId);
+  }, [draftId]);
+
   // Cache-first: show the Quests tab's cached list instantly (works offline), then refresh in the
   // background. A failed or empty refresh keeps whatever is already on screen.
   useEffect(() => {
@@ -224,6 +239,14 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     void removeCaptureDraft(id);
   }, []);
 
+  // The photo file can disappear before submit (OS cleanup); say so instead of a vague queue error.
+  const ensurePhotoFile = useCallback(async () => {
+    if (await captureFileExists(uri)) return true;
+    Alert.alert('Photo missing', 'This photo is no longer available. Please take it again.');
+    handleDiscardPhoto();
+    return false;
+  }, [handleDiscardPhoto, uri]);
+
   // The queue holds its own copy once enqueued, so the draft can go.
   const finishSubmittedPhoto = useCallback(() => {
     if (draftId) void removeCaptureDraft(draftId);
@@ -260,6 +283,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       inputRef.current?.focus();
       return;
     }
+    if (!(await ensurePhotoFile())) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
@@ -289,10 +313,11 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, finishSubmittedPhoto, message, router, uploading, uri]);
+  }, [applyUploadResult, ensurePhotoFile, finishSubmittedPhoto, message, router, uploading, uri]);
 
   const handleAddToQuest = useCallback(async () => {
     if (!uri || uploading || !selectedQuest) return;
+    if (!(await ensurePhotoFile())) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
@@ -332,7 +357,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
+  }, [applyUploadResult, ensurePhotoFile, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
 
   const renderCamera = () => (
     <View
@@ -351,7 +376,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       />
       {drafts.length > 0 ? (
         <View style={[styles.draftTray, { top: insets.top + spacing.sm }]} testID="capture-draft-tray">
-          {drafts.map((draft) => (
+          {drafts.slice(0, MAX_CAPTURE_DRAFTS).map((draft) => (
             <Pressable
               key={draft.id}
               onPress={() => openPhoto(draft.uri, draft.id)}

@@ -22,6 +22,10 @@ jest.mock('@/lib/captureDrafts', () => ({
   saveCaptureDraft: jest.fn(),
   removeCaptureDraft: jest.fn(async () => {}),
   listCaptureDrafts: jest.fn(async () => []),
+  markDraftOpen: jest.fn(),
+  markDraftClosed: jest.fn(),
+  captureFileExists: jest.fn(async () => true),
+  MAX_CAPTURE_DRAFTS: 3,
 }));
 
 jest.mock('@/hooks/AuthContext', () => {
@@ -43,7 +47,8 @@ jest.mock('react-native-safe-area-context', () => ({
 const { fetchRankedQuests } = require('@/lib/api');
 const { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');
 const { readRankedQuestCache } = require('@/lib/questCache');
-const { saveCaptureDraft, removeCaptureDraft, listCaptureDrafts } = require('@/lib/captureDrafts');
+const { saveCaptureDraft, removeCaptureDraft, listCaptureDrafts, captureFileExists, markDraftOpen, markDraftClosed } = require('@/lib/captureDrafts');
+const { Alert } = require('react-native');
 const { router } = require('expo-router');
 const cameraModule = require('react-native-vision-camera');
 
@@ -172,6 +177,40 @@ describe('QuickCaptureScreen', () => {
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/vote_now', params: { pinId: 'cached-1' } });
     // Selecting the quest warmed its post-upload vote pair.
     expect(require('@/lib/postUploadDuels').prefetchPostUploadDuels).toHaveBeenCalledWith('cached-1');
+  });
+
+  it('marks the open draft so it is never evicted, and releases it after submit', async () => {
+    readRankedQuestCache.mockResolvedValue({ challenges: [cachedQuest(1)] });
+    enqueueAddPhotoUpload.mockResolvedValue({ id: 'queue-1' });
+    const utils = render(<QuickCaptureScreen />);
+    await flushInitialEffects();
+    await takePhoto(utils);
+    expect(markDraftOpen).toHaveBeenCalledWith('draft-1');
+    expect(markDraftClosed).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(utils.getByText('Cached quest 1')).toBeTruthy());
+    fireEvent.press(utils.getByTestId('quick-capture-quest-cached-1'));
+    await act(async () => { fireEvent.press(joinButton(utils)); });
+    await waitFor(() => expect(markDraftClosed).toHaveBeenCalledWith('draft-1'));
+  });
+
+  it('alerts instead of enqueueing when the photo file is gone', async () => {
+    readRankedQuestCache.mockResolvedValue({ challenges: [cachedQuest(1)] });
+    captureFileExists.mockResolvedValueOnce(false);
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const utils = render(<QuickCaptureScreen />);
+    await flushInitialEffects();
+    await takePhoto(utils);
+    await waitFor(() => expect(utils.getByText('Cached quest 1')).toBeTruthy());
+    fireEvent.press(utils.getByTestId('quick-capture-quest-cached-1'));
+    await act(async () => { fireEvent.press(joinButton(utils)); });
+
+    expect(captureFileExists).toHaveBeenCalledWith('file:///docs/capture-drafts/u1/draft-1.jpg');
+    expect(alertSpy).toHaveBeenCalledWith('Photo missing', expect.any(String));
+    expect(enqueueAddPhotoUpload).not.toHaveBeenCalled();
+    expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
+    await waitFor(() => expect(utils.getByTestId('camera-shutter')).toBeTruthy());
+    alertSpy.mockRestore();
   });
 
   it('keeps the draft when queueing fails', async () => {

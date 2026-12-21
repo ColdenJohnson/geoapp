@@ -32,6 +32,10 @@ jest.mock('@/lib/uploadQueue', () => ({
 jest.mock('@/lib/captureDrafts', () => ({
   saveCaptureDraft: jest.fn(async () => null),
   removeCaptureDraft: jest.fn(async () => {}),
+  markDraftOpen: jest.fn(),
+  markDraftClosed: jest.fn(),
+  captureFileExists: jest.fn(async () => true),
+  MAX_CAPTURE_DRAFTS: 3,
 }));
 
 const { enqueueAddPhotoUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');

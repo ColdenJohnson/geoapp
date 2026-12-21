@@ -126,6 +126,21 @@ describe('FriendsTabScreen (feed)', () => {
     expect(queryByText('0')).toBeNull();
   });
 
+  it('shows a retry instead of an endless skeleton when the first load fails with no cache', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    fetchFeed.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { await hydrateFeed('me'); });
+
+    const { getByTestId, queryByTestId } = await renderSettled();
+    await waitFor(() => expect(getByTestId('feed-error')).toBeTruthy());
+    expect(queryByTestId('feed-skeleton')).toBeNull();
+
+    fetchFeed.mockResolvedValueOnce({ ...emptyPage, items: [photoItem('a')] });
+    await act(async () => { fireEvent.press(getByTestId('feed-error')); });
+    await waitFor(() => expect(getByTestId('feed-card-a')).toBeTruthy());
+    console.warn.mockRestore();
+  });
+
   it('opens a photo item instantly with its quest beneath', async () => {
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
     await act(async () => { await hydrateFeed('me'); });

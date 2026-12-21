@@ -17,6 +17,11 @@ jest.mock('@/lib/globalDuelQueue', () => ({
   ensurePreloadedGlobalDuels: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock('@/lib/postUploadDuels', () => ({
+  hydratePostUploadStash: jest.fn(() => Promise.resolve()),
+  ensurePostUploadStash: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock('@/lib/api', () => ({
   fetchVoteWallet: jest.fn(),
   markVoteRewardsSeen: jest.fn(() => Promise.resolve(true)),
@@ -24,6 +29,7 @@ jest.mock('@/lib/api', () => ({
 
 const api = require('@/lib/api');
 const pool = require('@/lib/globalDuelQueue');
+const postUpload = require('@/lib/postUploadDuels');
 const VoteRewardPopup = require('../VoteRewardPopup').default;
 const { showVoteReward } = require('../VoteRewardPopup');
 
@@ -49,12 +55,14 @@ describe('VoteRewardPopup', () => {
     });
     const screen = render(<VoteRewardPopup uid="u1" />);
     expect(pool.hydrateGlobalDuelPool).toHaveBeenCalledWith('u1');
+    expect(postUpload.hydratePostUploadStash).toHaveBeenCalledWith('u1');
     expect(screen.queryByTestId('vote-reward-popup')).toBeNull();
 
     await act(async () => {
       jest.advanceTimersByTime(3000);
     });
     expect(pool.ensurePreloadedGlobalDuels).toHaveBeenCalled();
+    expect(postUpload.ensurePostUploadStash).toHaveBeenCalled();
     expect(screen.getByText('@ana completed your challenge')).toBeTruthy();
     expect(screen.getByText('+1 vote')).toBeTruthy();
 

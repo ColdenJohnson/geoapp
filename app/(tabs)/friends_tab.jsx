@@ -24,6 +24,7 @@ import {
 } from '@/hooks/usePushNotifications';
 import { declineQuestChallenge, dismissFriendSuggestion, requestFriend } from '@/lib/api';
 import {
+  isFeedFailedEmpty,
   isFeedSettledEmpty,
   loadMoreFeed,
   prefetchFeedImages,
@@ -277,6 +278,16 @@ export default function FriendsTabScreen() {
     <Pressable onPress={() => router.push('/friends')} style={styles.empty} testID="feed-empty">
       <MaterialIcons name="group-add" size={44} color={colors.primary} />
       <Text style={styles.emptyText}>Add friends to fill your feed</Text>
+    </Pressable>
+  ) : isFeedFailedEmpty(feed) ? (
+    <Pressable
+      onPress={() => refreshFeed({ force: true })}
+      style={styles.empty}
+      accessibilityRole="button"
+      accessibilityLabel="Retry"
+      testID="feed-error"
+    >
+      <MaterialIcons name="refresh" size={40} color={colors.textMuted} />
     </Pressable>
   ) : (
     <FeedSkeleton width={cardWidth} styles={styles} />

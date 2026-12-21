@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -55,17 +55,14 @@ export default function GlobalVoteScreen() {
   const photos = useMemo(() => (Array.isArray(duel?.photos) ? duel.photos : []), [duel]);
   const sessionTitle = useMemo(() => getVoteSessionTitle(photos), [photos]);
 
+  // Top up on focus only (the queue backs off after empty/failed refills); an empty pool shows a
+  // manual retry. Advancing past a pair also triggers a refill when the pool runs low.
   useFocusEffect(
     useCallback(() => {
       ensurePreloadedGlobalDuels();
       refreshVoteWallet();
     }, [])
   );
-
-  // A pair can be dropped (expired) while the tab is open; keep the pool topped up.
-  useEffect(() => {
-    if (!duel && !refilling) ensurePreloadedGlobalDuels();
-  }, [duel, refilling]);
 
   const chooseByIndex = useCallback(
     async (winnerIndex, pairOverride) => {
