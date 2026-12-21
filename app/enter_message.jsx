@@ -17,7 +17,6 @@ import * as Haptics from 'expo-haptics';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CTAButton } from '@/components/ui/Buttons';
@@ -30,6 +29,7 @@ import { textStyles } from '@/theme/typography';
 
 import { resolveMessage, resolveUpload } from '../lib/promiseStore';
 import { enqueueNewChallengeUpload } from '@/lib/uploadQueue';
+import { removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
 
 const MAX_LEN = 50;
 const PHOTO_ASPECT_RATIO = 3 / 4;
@@ -39,11 +39,11 @@ const BACK_BUTTON_HEIGHT = 20 + spacing.xs * 2;
 export default function EnterMessageScreen({ initialUri = null }) {
   const [message, setMessage] = useState('');
   const [uri, setUri] = useState(initialUri);
+  const [draftId, setDraftId] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [showEmptyMessageError, setShowEmptyMessageError] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const router = useRouter();
-  const { latitude: latitudeParam, longitude: longitudeParam } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
   const { hasPermission, requestPermission } = useCameraPermission();
   const colors = usePalette();
@@ -57,26 +57,6 @@ export default function EnterMessageScreen({ initialUri = null }) {
   const cardScale = useRef(new Animated.Value(1)).current;
   const contentBottomPadding = (keyboardVisible ? spacing.lg : spacing.sm) + insets.bottom + EXTRA_BOTTOM_BUFFER;
   const backButtonClearance = insets.top + spacing.sm + BACK_BUTTON_HEIGHT + spacing.sm;
-  const challengeLocation = useMemo(() => {
-    const latitude = Number(
-      typeof latitudeParam === 'string'
-        ? latitudeParam
-        : Array.isArray(latitudeParam)
-          ? latitudeParam[0]
-          : NaN
-    );
-    const longitude = Number(
-      typeof longitudeParam === 'string'
-        ? longitudeParam
-        : Array.isArray(longitudeParam)
-          ? longitudeParam[0]
-          : NaN
-    );
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return null;
-    }
-    return { coords: { latitude, longitude } };
-  }, [latitudeParam, longitudeParam]);
   const handlePhotoPress = useCallback(() => {
     if (keyboardVisible) {
       Keyboard.dismiss();
@@ -162,13 +142,15 @@ export default function EnterMessageScreen({ initialUri = null }) {
       const queuedItem = await enqueueNewChallengeUpload({
         sourceUri: uri,
         message: trimmed,
-        location: challengeLocation,
-        photoLocation: challengeLocation,
       });
+      // The queue holds its own copy now.
+      if (draftId) void removeCaptureDraft(draftId);
       didSubmitUpload.current = true;
       resolveMessage(trimmed);
       resolveUpload({ queued: true, queueId: queuedItem.id });
+      // No pinId until the upload lands, so this returns to the previous screen instead of the quest.
       goBackOrHome(router);
+      // POST_UPLOAD_VOTE_HOOK
     } catch (error) {
       console.error('Error queueing challenge photo', error);
       resolveUpload(null);
@@ -180,10 +162,27 @@ export default function EnterMessageScreen({ initialUri = null }) {
     }
   };
 
+  const handlePhotoCaptured = useCallback(async (photoUri) => {
+    // Persist right away so the photo survives an app kill before it is submitted.
+    const draft = await saveCaptureDraft(photoUri).catch((error) => {
+      console.warn('Failed to save capture draft', error);
+      return null;
+    });
+    if (!isMounted.current) return;
+    setDraftId(draft?.id || null);
+    setUri(draft?.uri || photoUri);
+  }, []);
+
+  const handleDiscardPhoto = useCallback(() => {
+    if (draftId) void removeCaptureDraft(draftId);
+    setDraftId(null);
+    setUri(null);
+  }, [draftId]);
+
   const renderCamera = () => (
     <ChallengeCameraStage
       helperText="Snap a photo to start your challenge."
-      onPhotoCaptured={setUri}
+      onPhotoCaptured={handlePhotoCaptured}
       disabled={uploading}
     />
   );
@@ -192,10 +191,10 @@ export default function EnterMessageScreen({ initialUri = null }) {
     <View style={styles.stage}>
       <Pressable onPress={handlePhotoPress} style={{ width: '100%' }}>
         <Animated.View style={[styles.card, { transform: [{ scale: cardScale }] }]}>
-          {/* TODO: This renders the uncompressed camera temp file with memory-disk caching, which can write the full-size image into SDImageCache. */}
-          <Image source={{ uri }} style={styles.photo} resizeMode="cover" cachePolicy="memory-disk" />
+          {/* Full-size local capture: memory-only so it is never written into the disk image cache. */}
+          <Image source={{ uri }} style={styles.photo} resizeMode="cover" cachePolicy="memory" />
           <View style={[StyleSheet.absoluteFill, styles.cardOverlay]} pointerEvents="none" />
-          <Pressable style={styles.closeButton} onPress={() => setUri(null)} hitSlop={12}>
+          <Pressable style={styles.closeButton} onPress={handleDiscardPhoto} hitSlop={12} testID="enter-message-discard">
             <FontAwesome6 name="xmark" size={18} color="#FFFFFF" />
           </Pressable>
         </Animated.View>

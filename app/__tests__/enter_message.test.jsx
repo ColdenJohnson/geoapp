@@ -11,6 +11,11 @@ jest.mock('@/lib/uploadQueue', () => ({
   enqueueNewChallengeUpload: jest.fn(),
 }));
 
+jest.mock('@/lib/captureDrafts', () => ({
+  saveCaptureDraft: jest.fn(async () => ({ id: 'draft-1', uri: 'file:///docs/draft-1.jpg' })),
+  removeCaptureDraft: jest.fn(async () => {}),
+}));
+
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }) => <>{children}</>,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -20,17 +25,30 @@ const { resolveMessage, resolveUpload } = require('@/lib/promiseStore');
 const { enqueueNewChallengeUpload } = require('@/lib/uploadQueue');
 const { router } = require('expo-router');
 const cameraModule = require('react-native-vision-camera');
-const expoRouter = require('expo-router');
 
 describe('EnterMessageScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     router.back.mockClear();
     cameraModule.useCameraPermission.mockReturnValue({ hasPermission: true, requestPermission: jest.fn() });
-    expoRouter.useLocalSearchParams.mockReturnValue({
-      latitude: '11',
-      longitude: '22',
-    });
+  });
+
+  it('saves captures as drafts and removes the draft once queued', async () => {
+    const { saveCaptureDraft, removeCaptureDraft } = require('@/lib/captureDrafts');
+    const { act } = require('@testing-library/react-native');
+    enqueueNewChallengeUpload.mockResolvedValue({ id: 'queue-1' });
+    const { getByTestId, getByPlaceholderText, getByText } = render(<EnterMessageScreen />);
+    await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
+    await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
+    expect(saveCaptureDraft).toHaveBeenCalledWith('file://mock://photo.jpg');
+
+    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), 'hi');
+    fireEvent.press(getByText('CREATE>'));
+    await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
+      sourceUri: 'file:///docs/draft-1.jpg',
+      message: 'hi',
+    }));
+    expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
   });
 
   it('queues the captured photo and resolves promises in the background', async () => {
@@ -44,8 +62,6 @@ describe('EnterMessageScreen', () => {
     await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
       sourceUri: 'file://mock.jpg',
       message: 'hello world',
-      location: { coords: { latitude: 11, longitude: 22 } },
-      photoLocation: { coords: { latitude: 11, longitude: 22 } },
     }));
     await waitFor(() => expect(resolveMessage).toHaveBeenCalledWith('hello world'));
     await waitFor(() => expect(resolveUpload).toHaveBeenCalledWith({ queued: true, queueId: 'queue-1' }));

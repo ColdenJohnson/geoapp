@@ -19,10 +19,9 @@ jest.mock('@/hooks/AuthContext', () => {
   };
 });
 
-jest.mock('expo-location', () => ({
-  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
-  getLastKnownPositionAsync: jest.fn(async () => null),
-  getCurrentPositionAsync: jest.fn(async () => null),
+jest.mock('@/lib/captureDrafts', () => ({
+  saveCaptureDraft: jest.fn(async () => ({ id: 'draft-1', uri: 'file:///docs/draft-1.jpg' })),
+  removeCaptureDraft: jest.fn(async () => {}),
 }));
 
 const { enqueueAddPhotoUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');
@@ -30,6 +29,8 @@ const { resolveUpload, resolveUploadSubmit } = require('@/lib/promiseStore');
 const { router } = require('expo-router');
 const cameraModule = require('react-native-vision-camera');
 const expoRouter = require('expo-router');
+const { saveCaptureDraft, removeCaptureDraft } = require('@/lib/captureDrafts');
+const { act } = require('@testing-library/react-native');
 
 describe('Upload screen', () => {
   beforeEach(() => {
@@ -80,11 +81,10 @@ describe('Upload screen', () => {
       pinId: '',
       createdByHandle: 'tester',
       queueId: null,
-      photoLocation: null,
     }));
     expect(router.back).toHaveBeenCalled();
     expect(resolveUploadSubmit).toHaveBeenCalledWith({ submitted: true });
-    expect(resolveUpload).toHaveBeenCalledWith({ queued: true, photoLocation: null });
+    expect(resolveUpload).toHaveBeenCalledWith({ queued: true });
   });
 
   it('routes to the quest immediately after submit while the queued upload continues in the background', async () => {
@@ -107,11 +107,10 @@ describe('Upload screen', () => {
       pinId: 'pin-123',
       createdByHandle: 'tester',
       queueId: 'req-123',
-      photoLocation: null,
     }));
     expect(resolveUploadSubmit).toHaveBeenCalledWith({ submitted: true }, 'req-123');
     expect(resolveUpload).toHaveBeenCalledWith(
-      { queued: true, queueId: 'req-123', photoLocation: null },
+      { queued: true, queueId: 'req-123' },
       'req-123'
     );
     expect(router.replace).toHaveBeenCalledWith({
@@ -124,4 +123,26 @@ describe('Upload screen', () => {
     });
   });
 
+  it('saves the capture as a draft and removes it once queued', async () => {
+    enqueueAddPhotoUpload.mockResolvedValue({ id: 'queue-1' });
+    const { getByTestId, getByText } = render(<Upload />);
+    await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
+    await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
+
+    expect(saveCaptureDraft).toHaveBeenCalledWith('file://mock://photo.jpg');
+    fireEvent.press(getByText('UPLOAD>'));
+    await waitFor(() => expect(enqueueAddPhotoUpload).toHaveBeenCalledWith(expect.objectContaining({
+      sourceUri: 'file:///docs/draft-1.jpg',
+    })));
+    expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
+  });
+
+  it('discarding the preview discards the draft', async () => {
+    const { getByTestId } = render(<Upload />);
+    await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
+    await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
+    fireEvent.press(getByTestId('upload-discard'));
+    expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
+    expect(getByTestId('camera-shutter')).toBeTruthy();
+  });
 });

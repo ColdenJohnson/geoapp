@@ -1,6 +1,5 @@
-import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
-import { useState, useRef, useMemo, useEffect, useContext } from 'react'
+import { useState, useRef, useMemo, useEffect, useContext, useCallback } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useCameraPermission } from 'react-native-vision-camera';
 import { FontAwesome6, MaterialIcons } from "@expo/vector-icons";
@@ -15,46 +14,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBackOrHome, buildViewPhotoChallengeRoute } from '@/lib/navigation';
 import { AuthContext } from '@/hooks/AuthContext';
 import { enqueueAddPhotoUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
+import { removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
 import { textStyles } from '@/theme/typography';
 
 const PHOTO_ASPECT_RATIO = 3 / 4;
 const EXTRA_BOTTOM_BUFFER = spacing.md;
 const BACK_BUTTON_HEIGHT = 20 + spacing.xs * 2;
 
-function normalizeCoordinate(value) {
-  const latitude = Number(value?.coords?.latitude ?? value?.latitude);
-  const longitude = Number(value?.coords?.longitude ?? value?.longitude);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return null;
-  }
-  return { latitude, longitude };
-}
-
-async function getApproximatePhotoLocation() {
-  try {
-    const permission = await Location.getForegroundPermissionsAsync();
-    if (permission?.status !== 'granted') {
-      return null;
-    }
-
-    const lastKnownPosition = await Location.getLastKnownPositionAsync();
-    const lastKnownCoords = normalizeCoordinate(lastKnownPosition);
-    if (lastKnownCoords) {
-      return lastKnownCoords;
-    }
-
-    const currentPosition = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    return normalizeCoordinate(currentPosition);
-  } catch (error) {
-    console.warn('Failed to read photo location', error);
-    return null;
-  }
-}
-
 export default function Upload({ initialUri = null }) {
   const [uri, setUri] = useState(initialUri);
+  const [draftId, setDraftId] = useState(null);
   const [uploading, setUploading] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -98,7 +67,7 @@ export default function Upload({ initialUri = null }) {
   useEffect(() => () => {
     isMounted.current = false;
     if (!didSubmitUpload.current) {
-      // TODO: Delete the captured temp camera file here when uri is set and the user abandons upload.
+      // An abandoned capture is kept as a draft (see lib/captureDrafts) rather than deleted.
       if (typeof uploadRequestId === 'string' && uploadRequestId) {
         resolveUpload(null, uploadRequestId);
         resolveUploadSubmit(null, uploadRequestId);
@@ -151,6 +120,24 @@ export default function Upload({ initialUri = null }) {
   // }
   // For Dev
 
+  // Hooks must run before the permission early-return below.
+  const handlePhotoCaptured = useCallback(async (photoUri) => {
+    // Persist right away so the photo survives an app kill before it is submitted.
+    const draft = await saveCaptureDraft(photoUri).catch((error) => {
+      console.warn('Failed to save capture draft', error);
+      return null;
+    });
+    if (!isMounted.current) return;
+    setDraftId(draft?.id || null);
+    setUri(draft?.uri || photoUri);
+  }, []);
+
+  const handleDiscardPhoto = useCallback(() => {
+    if (draftId) void removeCaptureDraft(draftId);
+    setDraftId(null);
+    setUri(null);
+  }, [draftId]);
+
   if (!hasPermission) {
     return (
       <View style={[styles.container, styles.permissionGate]}>
@@ -167,7 +154,6 @@ export default function Upload({ initialUri = null }) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
     try {
-      const photoLocation = await getApproximatePhotoLocation();
       const queuedItem = await enqueueAddPhotoUpload({
         sourceUri: uri,
         pinId,
@@ -176,8 +162,9 @@ export default function Upload({ initialUri = null }) {
             ? profile.handle
             : 'you',
         queueId: typeof uploadRequestId === 'string' && uploadRequestId ? uploadRequestId : null,
-        photoLocation,
       });
+      // The queue holds its own copy now.
+      if (draftId) void removeCaptureDraft(draftId);
       const queueId = typeof queuedItem?.id === 'string' && queuedItem.id
         ? queuedItem.id
         : typeof uploadRequestId === 'string' && uploadRequestId
@@ -197,10 +184,10 @@ export default function Upload({ initialUri = null }) {
       didSubmitUpload.current = true;
       if (typeof uploadRequestId === 'string' && uploadRequestId) {
         resolveUploadSubmit({ submitted: true }, uploadRequestId);
-        resolveUpload({ queued: true, queueId: uploadRequestId, photoLocation }, uploadRequestId);
+        resolveUpload({ queued: true, queueId: uploadRequestId }, uploadRequestId);
       } else {
         resolveUploadSubmit({ submitted: true });
-        resolveUpload({ queued: true, photoLocation });
+        resolveUpload({ queued: true });
       }
 
       if (nextPath === '/view_photochallenge' && pinId) {
@@ -209,6 +196,7 @@ export default function Upload({ initialUri = null }) {
           message: promptText,
           createdByHandle,
         }));
+        // POST_UPLOAD_VOTE_HOOK
       } else if (nextPath) {
         router.replace(String(nextPath));
       } else {
@@ -234,7 +222,7 @@ export default function Upload({ initialUri = null }) {
       <ChallengeCameraStage
         promptText={promptText}
         helperText="Snap a photo to upload your challenge entry."
-        onPhotoCaptured={setUri}
+        onPhotoCaptured={handlePhotoCaptured}
       />
     );
   };
@@ -242,10 +230,10 @@ export default function Upload({ initialUri = null }) {
   const renderPreview = () => (
     <View style={styles.stage}>
       <View style={styles.card}>
-        {/* TODO: This renders the uncompressed camera temp file with memory-disk caching, which can write the full-size image into SDImageCache. */}
-        <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" />
+        {/* Full-size local capture: memory-only so it is never written into the disk image cache. */}
+        <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory" />
         <View style={[StyleSheet.absoluteFillObject, styles.cardOverlay]} pointerEvents="none" />
-        <Pressable style={styles.closeButton} onPress={() => setUri(null)} hitSlop={12}>
+        <Pressable style={styles.closeButton} onPress={handleDiscardPhoto} hitSlop={12} testID="upload-discard">
           <FontAwesome6 name="xmark" size={18} color="#FFFFFF" />
         </Pressable>
       </View>

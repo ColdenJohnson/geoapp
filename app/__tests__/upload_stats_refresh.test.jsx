@@ -28,10 +28,9 @@ jest.mock('@/lib/uploadQueue', () => ({
   waitForUploadQueueItem: jest.fn(),
 }));
 
-jest.mock('expo-location', () => ({
-  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
-  getLastKnownPositionAsync: jest.fn(async () => null),
-  getCurrentPositionAsync: jest.fn(async () => null),
+jest.mock('@/lib/captureDrafts', () => ({
+  saveCaptureDraft: jest.fn(async () => null),
+  removeCaptureDraft: jest.fn(async () => {}),
 }));
 
 const { enqueueAddPhotoUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');
