@@ -250,6 +250,10 @@ export default function DuelDeck({
                 <View style={styles.photoCropFrame}>
                   <Image
                     source={{ uri: photos[0]?.file_url }}
+                    placeholder={photos[0]?.thumb_url ? { uri: photos[0].thumb_url } : undefined}
+                    placeholderContentFit="contain"
+                    recyclingKey={photos[0]?._id ? String(photos[0]._id) : undefined}
+                    transition={120}
                     style={[styles.photo, imageStyle]}
                     contentFit="contain"
                     contentPosition="center"
@@ -276,6 +280,10 @@ export default function DuelDeck({
                 <View style={styles.photoCropFrame}>
                   <Image
                     source={{ uri: photos[1]?.file_url }}
+                    placeholder={photos[1]?.thumb_url ? { uri: photos[1].thumb_url } : undefined}
+                    placeholderContentFit="contain"
+                    recyclingKey={photos[1]?._id ? String(photos[1]._id) : undefined}
+                    transition={120}
                     style={[styles.photo, imageStyle]}
                     contentFit="contain"
                     contentPosition="center"
