@@ -7,11 +7,6 @@ export const light = {
   primary_darkened: '#C4083A',
   primaryTextOn: '#FFFFFF',
 
-  // map pins
-  pinOutline: '#FFFFFF',
-  pinLocation: '#EB0A46',
-  pinOpen: '#FFE1D6',
-
   // text
   text: '#1A1A1A',
   textMuted: '#6E6963',
@@ -40,11 +35,6 @@ export const dark = {
   primary: '#EB0A46',
   primary_darkened: '#C4083A',
   primaryTextOn: '#FFFFFF',
-
-  // map pins
-  pinOutline: '#F6EFE8',
-  pinLocation: '#EB0A46',
-  pinOpen: '#FFE1D6',
 
   text: '#F6EFE8',
   textMuted: '#F6EFE8',

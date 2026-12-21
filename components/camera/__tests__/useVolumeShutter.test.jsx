@@ -1,3 +1,4 @@
+/* eslint-env jest */
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { VolumeManager } from 'react-native-volume-manager';

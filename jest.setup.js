@@ -183,23 +183,6 @@ jest.mock('react-native-vision-camera', () => {
   };
 });
 
-// Location mocks: permissions granted and watchers that can be manually triggered
-jest.mock('expo-location', () => {
-  const removeWatcherMock = jest.fn();
-
-  return {
-    Accuracy: { High: 'high', Highest: 'highest' },
-    requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-    getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-    getLastKnownPositionAsync: jest.fn(async () => null),
-    getCurrentPositionAsync: jest.fn(async () => null),
-    watchPositionAsync: jest.fn(async (_options, _callback) => ({
-      remove: removeWatcherMock,
-    })),
-    __mocks__: { removeWatcherMock },
-  };
-});
-
 jest.mock('expo-contacts', () => ({
   Fields: { PhoneNumbers: 'phoneNumbers' },
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
@@ -292,4 +275,3 @@ jest.mock('react-native-reanimated', () => {
 // Expose mocks for easier access in tests
 export const testingRouter = require('expo-router').__mocks__.routerMock;
 export const testingCamera = require('expo-camera').__mocks__.takePictureAsyncMock;
-export const testingLocation = require('expo-location').__mocks__.removeWatcherMock;

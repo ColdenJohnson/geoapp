@@ -210,7 +210,6 @@ function RootLayoutContent() {
                 options={{
                   title: 'View Quest',
                 }} />
-              <Stack.Screen name="quest_map" options={{ headerShown: false }} />
               {/* FE-SOCIAL: feed/gallery taps open a photo with no slide (see openPhotoInstant). */}
               <Stack.Screen name="view_photochallenge/[pinId]/view_photo/[photoId]" options={instantAnimationOptions} />
               {/* FE-VOTE: post-upload vote; no close button, the user must pick. */}

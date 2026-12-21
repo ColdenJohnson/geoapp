@@ -70,15 +70,6 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="map"
-        options={{
-          href: null,
-          title: 'Map',
-          tabBarIcon: ({ color, focused }) => <IconSymbol size={28} name={focused ? "globe.americas" : "globe.americas.fill"} color={color} />,
-          headerShown: false,
-        }}
-      />
-      <Tabs.Screen
         name="active_challenges"
         options={{
           title: 'Quests',

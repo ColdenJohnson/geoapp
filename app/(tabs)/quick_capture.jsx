@@ -92,7 +92,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
-  const { message: toastMessage, show: showToast } = useToast(3000);
+  const { message: toastMessage } = useToast(3000);
   const isMounted = useRef(true);
   const inputRef = useRef(null);
   const scrollRef = useRef(null);

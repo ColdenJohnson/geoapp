@@ -21,7 +21,6 @@
         "NSCameraUsageDescription": "SideQuest needs camera access to take and upload challenge photos.",
         "NSPhotoLibraryUsageDescription": "SideQuest needs access to your photos so you can select and upload challenge submissions and update your profile photo.",
         "NSPhotoLibraryAddUsageDescription": "SideQuest can save photos you capture back to your library if you choose.",
-        "NSLocationWhenInUseUsageDescription": "SideQuest uses your location to show nearby photo challenges and enable on‑site submissions.",
         "NSContactsUsageDescription": "SideQuest uses your contacts to find friends already on the app. Your phone number is never shown to other users.",
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -39,7 +38,6 @@
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.ACCESS_MEDIA_LOCATION",
         "android.permission.READ_CONTACTS"
       ]
     },
@@ -82,8 +80,7 @@
         "expo-media-library",
         {
           "photosPermission": "SideQuest needs access to your photos so you can select and upload submissions.",
-          "savePhotosPermission": "SideQuest can save photos you capture back to your library if you choose.",
-          "isAccessMediaLocationEnabled": true
+          "savePhotosPermission": "SideQuest can save photos you capture back to your library if you choose."
         }
       ],
       [

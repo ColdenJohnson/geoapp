@@ -1,3 +1,4 @@
+/* eslint-env jest */
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import EnterMessageScreen from '@/app/enter_message';
