@@ -1,5 +1,13 @@
+/* eslint-env jest */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { declineQuestChallenge, fetchFeed, requestFriend } from '@/lib/api';
+import { getNotificationPermissionStatus } from '@/hooks/usePushNotifications';
+import { feedCacheKey, hydrateFeed } from '@/lib/feedStore';
+import FriendsTabScreen from '@/app/(tabs)/friends_tab';
+import { AuthContext } from '@/hooks/AuthContext';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map();
@@ -42,13 +50,6 @@ jest.mock('@/lib/api', () => ({
   dismissFriendSuggestion: jest.fn(async () => ({ success: true })),
   requestFriend: jest.fn(async () => ({ success: true })),
 }));
-
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { declineQuestChallenge, fetchFeed, requestFriend } from '@/lib/api';
-import { getNotificationPermissionStatus } from '@/hooks/usePushNotifications';
-import { feedCacheKey, hydrateFeed } from '@/lib/feedStore';
-import FriendsTabScreen from '@/app/(tabs)/friends_tab';
-import { AuthContext } from '@/hooks/AuthContext';
 const { router } = require('expo-router');
 
 const photoItem = (id, overrides = {}) => ({

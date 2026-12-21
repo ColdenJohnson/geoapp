@@ -1,0 +1,144 @@
+/* eslint-env jest */
+import React from 'react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  acceptFriendRequest,
+  cancelFriendRequest,
+  fetchContactMatches,
+  rejectFriendRequest,
+  requestFriend,
+  searchUserByHandle,
+} from '@/lib/api';
+import { getContactsPermissionStatus } from '@/lib/contactDiscovery';
+import FriendsHubScreen from '@/app/friends';
+import { AuthContext } from '@/hooks/AuthContext';
+
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const store = new Map();
+  return {
+    getItem: jest.fn(async (key) => (store.has(key) ? store.get(key) : null)),
+    setItem: jest.fn(async (key, value) => { store.set(key, value); }),
+    __store: store,
+  };
+});
+
+jest.mock('@/hooks/AuthContext', () => {
+  const React = require('react');
+  return { AuthContext: React.createContext({}) };
+});
+
+jest.mock('@/lib/apiClient', () => ({ PUBLIC_WEB_URL: 'https://example.com' }));
+
+jest.mock('@/lib/api', () => ({
+  fetchFeed: jest.fn(),
+  acceptFriendRequest: jest.fn(async () => ({ success: true })),
+  cancelFriendRequest: jest.fn(async () => ({ success: true })),
+  rejectFriendRequest: jest.fn(async () => ({ success: true })),
+  requestFriend: jest.fn(async () => ({ success: true, status: 'pending' })),
+  searchUserByHandle: jest.fn(async () => []),
+  dismissFriendSuggestion: jest.fn(async () => ({ success: true })),
+  fetchContactMatches: jest.fn(async () => []),
+}));
+
+jest.mock('@/lib/contactDiscovery', () => ({
+  getContactsPermissionStatus: jest.fn(async () => 'granted'),
+  inferDefaultCountryFromPhone: jest.fn(() => 'US'),
+  loadNormalizedContactPhoneNumbers: jest.fn(async () => ['+15550001111']),
+  requestContactsPermission: jest.fn(async () => 'granted'),
+}));
+
+const friend = (uid, handle, display_name) => ({ uid, handle, display_name });
+
+async function renderHub(overrides = {}) {
+  const value = {
+    user: { uid: 'me', phoneNumber: '+15551234567' },
+    friends: [friend('f1', 'zed', 'Zed'), friend('f2', 'amy', 'Amy')],
+    friendRequests: { incoming: [friend('in1', 'ian', 'Ian')], outgoing: [friend('out1', 'olga', 'Olga')] },
+    refreshFriends: jest.fn(async () => null),
+    refreshFriendRequests: jest.fn(async () => null),
+    applyUploadResult: jest.fn(),
+    ...overrides,
+  };
+  const utils = render(
+    <AuthContext.Provider value={value}>
+      <FriendsHubScreen />
+    </AuthContext.Provider>
+  );
+  await act(async () => {});
+  return { ...utils, value };
+}
+
+describe('Friends hub', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    AsyncStorage.__store.clear();
+    // Skip the first-visit contacts prompt unless a test wants it.
+    AsyncStorage.__store.set('friends_contacts_intro_seen_me', 'true');
+  });
+
+  it('lists friends alphabetically and filters them by search', async () => {
+    const { getByTestId, queryByTestId, getAllByTestId } = await renderHub();
+    expect(getAllByTestId(/hub-friend-/).map((n) => n.props.testID)).toEqual(['hub-friend-f2', 'hub-friend-f1']);
+
+    fireEvent.changeText(getByTestId('friends-search-input'), 'ze');
+    expect(queryByTestId('hub-friend-f2')).toBeNull();
+    expect(getByTestId('hub-friend-f1')).toBeTruthy();
+  });
+
+  it('accepts and declines incoming requests', async () => {
+    const { getByTestId, value } = await renderHub();
+    await act(async () => { fireEvent.press(getByTestId('hub-accept-in1')); });
+    expect(acceptFriendRequest).toHaveBeenCalledWith('in1');
+    expect(value.applyUploadResult).toHaveBeenCalled();
+    expect(value.refreshFriends).toHaveBeenCalledWith({ force: true });
+
+    await act(async () => { fireEvent.press(getByTestId('hub-reject-in1')); });
+    expect(rejectFriendRequest).toHaveBeenCalledWith('in1');
+  });
+
+  it('cancels an outgoing request', async () => {
+    const { getByTestId, value } = await renderHub();
+    await act(async () => { fireEvent.press(getByTestId('hub-cancel-out1')); });
+    expect(cancelFriendRequest).toHaveBeenCalledWith('out1');
+    expect(value.refreshFriendRequests).toHaveBeenCalledWith({ force: true });
+  });
+
+  it('searches handles and sends a friend request', async () => {
+    searchUserByHandle.mockResolvedValue([friend('n1', 'newbie', 'New'), friend('f1', 'zed', 'Zed')]);
+    const { getByTestId, queryByTestId } = await renderHub();
+
+    fireEvent.changeText(getByTestId('friends-search-input'), '@newb');
+    await waitFor(() => expect(getByTestId('hub-add-n1')).toBeTruthy());
+    expect(searchUserByHandle).toHaveBeenCalledWith('newb');
+    expect(queryByTestId('hub-add-f1')).toBeNull(); // already a friend
+
+    await act(async () => { fireEvent.press(getByTestId('hub-add-button-n1')); });
+    expect(requestFriend).toHaveBeenCalledWith({ target_uid: 'n1' });
+  });
+
+  it('prefills the search from a shared handle link', async () => {
+    const { useLocalSearchParams } = require('expo-router');
+    useLocalSearchParams.mockReturnValueOnce({ handle: '@sam' }).mockReturnValue({ handle: '@sam' });
+    const { getByTestId } = await renderHub();
+    expect(getByTestId('friends-search-input').props.value).toBe('sam');
+    useLocalSearchParams.mockReturnValue({});
+  });
+
+  it('adds selected contacts after consent on first visit', async () => {
+    AsyncStorage.__store.clear();
+    getContactsPermissionStatus.mockResolvedValueOnce('undetermined');
+    fetchContactMatches.mockResolvedValue([friend('c1', 'cara', 'Cara'), friend('c2', 'cal', 'Cal')]);
+    const { findByTestId, getByTestId, getByText } = await renderHub();
+
+    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
+    await act(async () => { fireEvent.press(getByText('Continue')); });
+    expect(await findByTestId('contacts-overlay')).toBeTruthy();
+
+    fireEvent.press(getByTestId('contact-match-c2')); // deselect
+    await act(async () => { fireEvent.press(getByText('Add 1')); });
+    expect(requestFriend).toHaveBeenCalledTimes(1);
+    expect(requestFriend).toHaveBeenCalledWith({ target_uid: 'c1' });
+  });
+});

@@ -9,7 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import { usePalette } from '@/hooks/usePalette';
 import { TutorialCallout } from '@/components/ui/TutorialCallout';
-import { buildViewPhotoChallengeRoute } from '@/lib/navigation';
+import { openPhotoInstant } from '@/lib/navigation';
 import { AchievementsCatalogModal } from '@/components/ui/AchievementsCatalogModal';
 import {
   createProfileStyles,
@@ -26,6 +26,7 @@ export default function UserProfileScreen() {
     user,
     profile,
     friends,
+    friendRequests,
     stats,
     statsLoading,
     achievementCatalog,
@@ -44,6 +45,8 @@ export default function UserProfileScreen() {
   const tutorialStyles = useMemo(() => createTutorialStyles(), []);
   const showProfileEditTutorial = isAppTutorialStepVisible(APP_TUTORIAL_STEPS.PROFILE_EDIT);
   const profileTutorialVisitedRef = useRef(false);
+  const friendCount = Array.isArray(friends) ? friends.length : 0;
+  const incomingCount = friendRequests?.incoming?.length || 0;
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -137,7 +140,7 @@ export default function UserProfileScreen() {
         />
         <ProfileStatsCard
           fallbackProfile={profile}
-          friendCount={friends?.length}
+          showFriends={false}
           stats={stats}
           styles={styles}
         />
@@ -154,10 +157,29 @@ export default function UserProfileScreen() {
           ) : null}
           <View style={styles.shareRow}>
             <Pressable
-              onPress={onShareProfile}
-              style={({ pressed }) => [styles.sharePressable, pressed && styles.sharePressablePressed]}
+              onPress={() => router.push('/friends')}
+              style={({ pressed }) => [styles.sharePressable, styles.friendsPressable, pressed && styles.sharePressablePressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`${friendCount} friends${incomingCount ? `, ${incomingCount} requests` : ''}`}
+              testID="profile-friends-button"
             >
-              <Text style={styles.sharePressableText}>Share Profile</Text>
+              <MaterialIcons name="people" size={18} color={colors.primary} />
+              <Text style={styles.sharePressableText}>{friendCount}</Text>
+              {incomingCount > 0 ? (
+                <View style={[tutorialStyles.requestBadge, { backgroundColor: colors.primary }]} testID="profile-friends-badge">
+                  <Text style={[tutorialStyles.requestBadgeText, { color: colors.primaryTextOn }]}>
+                    {incomingCount > 9 ? '9+' : incomingCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={onShareProfile}
+              style={({ pressed }) => [styles.editIconPressable, pressed && styles.sharePressablePressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Share Profile"
+            >
+              <MaterialIcons name="ios-share" size={20} color={colors.primary} />
             </Pressable>
             <Pressable
               onPress={onEditProfile}
@@ -183,10 +205,7 @@ export default function UserProfileScreen() {
         />
         <ProfileTopPhotosCard
           colors={colors}
-          onPressPhoto={(photo) => {
-            if (!photo?.pin_id) return;
-            router.push(buildViewPhotoChallengeRoute({ pinId: String(photo.pin_id) }));
-          }}
+          onPressPhoto={(photo) => openPhotoInstant(router, { pinId: photo?.pin_id, photoId: photo?._id, photo })}
           styles={styles}
           topPhotos={topPhotos}
           topPhotosLoading={topPhotosLoading}
@@ -216,6 +235,18 @@ export default function UserProfileScreen() {
 
 function createTutorialStyles() {
   return StyleSheet.create({
+    requestBadge: {
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 5,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    requestBadgeText: {
+      fontSize: 11,
+      fontWeight: '800',
+    },
     shareRowTutorialWrap: {
       width: '100%',
       position: 'relative',

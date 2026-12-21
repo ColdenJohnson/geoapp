@@ -157,6 +157,9 @@ export default function FriendsTabScreen() {
     openPhotoInstant(router, {
       pinId: item.pin_id,
       photoId: item.photo?._id,
+      photo: item.photo
+        ? { ...item.photo, created_by: item.actor?.uid, created_by_handle: item.actor?.handle }
+        : null,
       message: item.prompt || '',
     });
   }, [router]);

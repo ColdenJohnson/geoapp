@@ -198,6 +198,7 @@ export function ProfileTopPhotosCard({
 export function ProfileStatsCard({
   fallbackProfile = null,
   friendCount = null,
+  showFriends = true,
   styles,
   stats,
 }) {
@@ -222,10 +223,10 @@ export function ProfileStatsCard({
       ? fallbackProfile.daily_challenge_count
       : 0;
   const statItems = [
-    { key: 'friends', singular: 'Friend', plural: 'Friends', icon: 'people', value: resolvedFriendCount },
+    showFriends ? { key: 'friends', singular: 'Friend', plural: 'Friends', icon: 'people', value: resolvedFriendCount } : null,
     { key: 'photos', singular: 'Photo', plural: 'Photos', icon: 'photo-camera', value: resolvedPhotoCount },
     { key: 'dailies', singular: 'Daily', plural: 'Daily', icon: 'today', value: resolvedDailyCount },
-  ];
+  ].filter(Boolean);
 
   return (
     <View style={styles.statsCard}>
@@ -396,6 +397,10 @@ export function createProfileStyles(colors) {
       backgroundColor: colors.bg,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    friendsPressable: {
+      flexDirection: 'row',
+      gap: 6,
     },
     sharePressablePressed: {
       opacity: 0.9,

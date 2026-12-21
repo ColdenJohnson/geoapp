@@ -1,6 +1,9 @@
-import { ActivityIndicator, Alert, RefreshControl, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, SafeAreaView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Image } from 'expo-image';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { AuthContext } from '@/hooks/AuthContext';
 import {
@@ -11,20 +14,26 @@ import {
   removeFriend,
   requestFriend,
 } from '@/lib/api';
-import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
+import { goBackOrHome, openPhotoInstant } from '@/lib/navigation';
 import { usePalette } from '@/hooks/usePalette';
-import { CTAButton } from '@/components/ui/Buttons';
 import { AchievementsCatalogModal } from '@/components/ui/AchievementsCatalogModal';
-import { createFormStyles } from '@/components/ui/FormStyles';
-import AppHeader from '@/components/ui/AppHeader';
 import {
   createProfileStyles,
   ProfileAchievementsCard,
   ProfileHeaderCard,
   ProfileStatsCard,
-  ProfileTopPhotosCard,
 } from '@/components/profile/ProfileShared';
+import PhotoGrid, { GRID_COLUMNS, GRID_GAP, gridTileSize } from '@/components/profile/PhotoGrid';
+import { useGalleryPages } from '@/components/profile/useGalleryPages';
+import QuestPickerSheet from '@/components/challenge/QuestPickerSheet';
 import { spacing } from '@/theme/tokens';
+import { textStyles } from '@/theme/typography';
+
+const TOP_PHOTOS_LIMIT = 6;
+
+function publicProfileCacheKey(uid) {
+  return `public_profile_cache_v1_${uid}`;
+}
 
 function getFriendshipStatus(targetUid, viewerUid, friends, friendRequests) {
   if (!targetUid) return 'none';
@@ -60,10 +69,13 @@ export default function PublicUserProfileScreen() {
   const [friendActionBusy, setFriendActionBusy] = useState(false);
   const [optimisticFriendshipStatus, setOptimisticFriendshipStatus] = useState(null);
   const [achievementsModalVisible, setAchievementsModalVisible] = useState(false);
+  const [questPickerVisible, setQuestPickerVisible] = useState(false);
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createProfileStyles(colors), [colors]);
-  const formStyles = useMemo(() => createFormStyles(colors), [colors]);
+  const localStyles = useMemo(() => createLocalStyles(colors), [colors]);
+  const { width: windowWidth } = useWindowDimensions();
+  const tile = useMemo(() => gridTileSize(Math.min(windowWidth, 520)), [windowWidth]);
   const targetUid = useMemo(
     () => (Array.isArray(uidParam) ? uidParam[0] : uidParam) || null,
     [uidParam]
@@ -95,11 +107,18 @@ export default function PublicUserProfileScreen() {
       const [nextProfile, nextStats, nextTopPhotos] = await Promise.all([
         fetchUsersByUID(targetUid),
         fetchUserStats(targetUid),
-        fetchUserTopPhotos(targetUid, { limit: 2 }),
+        fetchUserTopPhotos(targetUid, { limit: TOP_PHOTOS_LIMIT }),
       ]);
-      setProfileData(nextProfile);
-      setStatsData(nextStats);
-      setTopPhotosData(Array.isArray(nextTopPhotos) ? nextTopPhotos : []);
+      if (nextProfile) {
+        const topPhotos = Array.isArray(nextTopPhotos) ? nextTopPhotos : [];
+        setProfileData(nextProfile);
+        setStatsData(nextStats);
+        setTopPhotosData(topPhotos);
+        AsyncStorage.setItem(
+          publicProfileCacheKey(targetUid),
+          JSON.stringify({ profile: nextProfile, stats: nextStats, topPhotos })
+        ).catch(() => {});
+      }
     } finally {
       if (!silent) {
         setLoading(false);
@@ -107,21 +126,32 @@ export default function PublicUserProfileScreen() {
     }
   }, [targetUid]);
 
+  // Cache-first: show the last copy of this profile immediately, then refresh.
   useEffect(() => {
-    loadProfileData();
-  }, [loadProfileData]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([
-        loadProfileData({ silent: true }),
-        refreshFriends({ force: true }),
-      ]);
-    } finally {
-      setRefreshing(false);
+    let cancelled = false;
+    setProfileData(null);
+    setStatsData(null);
+    setTopPhotosData([]);
+    if (!targetUid) {
+      setLoading(false);
+      return undefined;
     }
-  }, [loadProfileData, refreshFriends]);
+    AsyncStorage.getItem(publicProfileCacheKey(targetUid))
+      .then((raw) => {
+        const cached = raw ? JSON.parse(raw) : null;
+        if (cancelled || !cached?.profile) return;
+        setProfileData(cached.profile);
+        setStatsData(cached.stats || null);
+        setTopPhotosData(Array.isArray(cached.topPhotos) ? cached.topPhotos : []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) loadProfileData();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadProfileData, targetUid]);
 
   const friendshipStatus = useMemo(
     () => getFriendshipStatus(targetUid, user?.uid, friends, friendRequests),
@@ -135,12 +165,22 @@ export default function PublicUserProfileScreen() {
   }, [friendshipStatus, optimisticFriendshipStatus]);
 
   const effectiveFriendshipStatus = optimisticFriendshipStatus || friendshipStatus;
-  const onOpenAchievementsModal = useCallback(() => {
-    setAchievementsModalVisible(true);
-  }, []);
-  const onCloseAchievementsModal = useCallback(() => {
-    setAchievementsModalVisible(false);
-  }, []);
+  const isFriend = effectiveFriendshipStatus === 'accepted' || profileData?.is_friend === true;
+  const galleryEnabled = isFriend && profileData?.hide_gallery !== true;
+  const gallery = useGalleryPages(targetUid, { enabled: galleryEnabled });
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadProfileData({ silent: true }),
+        refreshFriends({ force: true }),
+        galleryEnabled ? gallery.refresh() : null,
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [gallery, galleryEnabled, loadProfileData, refreshFriends]);
 
   const onPressAddFriend = useCallback(async () => {
     if (!targetUid) return;
@@ -178,7 +218,7 @@ export default function PublicUserProfileScreen() {
     }
   }, [applyUploadResult, refreshFriends, targetUid]);
 
-  const onPressRemoveFriend = useCallback(async () => {
+  const removeFriendNow = useCallback(async () => {
     if (!targetUid) return;
     setFriendActionBusy(true);
     setOptimisticFriendshipStatus('none');
@@ -202,122 +242,142 @@ export default function PublicUserProfileScreen() {
     }
   }, [loadProfileData, refreshFriends, targetUid]);
 
-  const profileAction = useMemo(() => {
-    if (friendsLoading && !optimisticFriendshipStatus) {
-      return null;
+  const onPressRemoveFriend = useCallback(() => {
+    Alert.alert('Remove friend?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: removeFriendNow },
+    ]);
+  }, [removeFriendNow]);
+
+  const friendAction = useMemo(() => {
+    if (friendsLoading && !optimisticFriendshipStatus) return null;
+    switch (effectiveFriendshipStatus) {
+      case 'none':
+        return { icon: 'person-add', label: 'Add', primary: true, onPress: onPressAddFriend };
+      case 'incoming':
+        return { icon: 'check', label: 'Accept', primary: true, onPress: onPressAcceptFriend };
+      case 'outgoing':
+        return { icon: 'schedule', label: 'Requested', disabled: true };
+      case 'accepted':
+        return { icon: 'how-to-reg', label: 'Friends', onPress: onPressRemoveFriend };
+      default:
+        return null;
     }
-    if (effectiveFriendshipStatus === 'none') {
-      return {
-        title: 'Add Friend',
-        variant: 'filled',
-        disabled: friendActionBusy,
-        onPress: onPressAddFriend,
-      };
-    }
-    if (effectiveFriendshipStatus === 'incoming') {
-      return {
-        title: 'Accept Friend',
-        variant: 'filled',
-        disabled: friendActionBusy,
-        onPress: onPressAcceptFriend,
-      };
-    }
-    if (effectiveFriendshipStatus === 'outgoing') {
-      return {
-        title: 'Request Pending',
-        variant: 'secondary',
-        disabled: true,
-        onPress: undefined,
-      };
-    }
-    if (effectiveFriendshipStatus === 'accepted') {
-      return {
-        title: 'Remove Friend',
-        variant: 'secondary',
-        disabled: friendActionBusy,
-        onPress: onPressRemoveFriend,
-      };
-    }
-    return null;
-  }, [
-    effectiveFriendshipStatus,
-    friendActionBusy,
-    friendsLoading,
-    onPressAcceptFriend,
-    onPressAddFriend,
-    onPressRemoveFriend,
-    optimisticFriendshipStatus,
-  ]);
+  }, [effectiveFriendshipStatus, friendsLoading, onPressAcceptFriend, onPressAddFriend, onPressRemoveFriend, optimisticFriendshipStatus]);
+
+  const onPressPhoto = useCallback((photo) => {
+    openPhotoInstant(router, { pinId: photo?.pin_id, photoId: photo?._id, photo });
+  }, [router]);
+
+  const header = profileData ? (
+    <View style={localStyles.headerWrap}>
+      <ProfileHeaderCard profile={profileData} streak={statsData?.current_streak} styles={styles} />
+      <ProfileStatsCard fallbackProfile={profileData} stats={statsData} styles={styles} />
+      {friendAction ? (
+        <View style={localStyles.actionRow}>
+          <Pressable
+            onPress={friendAction.onPress}
+            disabled={friendAction.disabled || friendActionBusy}
+            style={({ pressed }) => [
+              localStyles.actionButton,
+              friendAction.primary && localStyles.actionButtonPrimary,
+              pressed && localStyles.pressed,
+            ]}
+            accessibilityRole="button"
+            testID="profile-friend-action"
+          >
+            <MaterialIcons
+              name={friendAction.icon}
+              size={18}
+              color={friendAction.primary ? colors.primaryTextOn : colors.text}
+            />
+            <Text style={[localStyles.actionText, friendAction.primary && { color: colors.primaryTextOn }]}>
+              {friendAction.label}
+            </Text>
+          </Pressable>
+          {effectiveFriendshipStatus === 'accepted' ? (
+            <Pressable
+              onPress={() => setQuestPickerVisible(true)}
+              style={({ pressed }) => [localStyles.challengeButton, pressed && localStyles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Challenge"
+              testID="profile-challenge-button"
+            >
+              <MaterialIcons name="send" size={18} color={colors.primaryTextOn} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      <ProfileAchievementsCard
+        achievementCatalog={achievementCatalog}
+        earnedAchievements={statsData?.earned_achievements}
+        earnedBadgeIds={statsData?.earned_badges}
+        maxVisible={4}
+        onPress={() => setAchievementsModalVisible(true)}
+        colors={colors}
+        styles={styles}
+      />
+      {topPhotosData.length ? (
+        <>
+          <View style={localStyles.sectionLabel}>
+            <MaterialIcons name="emoji-events" size={15} color={colors.primary} />
+            <Text style={localStyles.sectionLabelText}>Top</Text>
+          </View>
+          <View style={localStyles.topGrid} testID="profile-top-photos">
+            {topPhotosData.slice(0, TOP_PHOTOS_LIMIT).map((photo, index) => (
+              <Pressable
+                key={String(photo._id)}
+                onPress={() => onPressPhoto(photo)}
+                style={[tile, localStyles.topTile, index % GRID_COLUMNS !== 0 && { marginLeft: GRID_GAP }]}
+                testID={`top-photo-${photo._id}`}
+              >
+                <Image
+                  source={{ uri: photo.thumb_url || photo.file_url }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  recyclingKey={String(photo._id)}
+                  transition={100}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+      {gallery.hidden || (isFriend && profileData?.hide_gallery === true) ? (
+        <View style={localStyles.hiddenGallery} testID="gallery-hidden">
+          <MaterialIcons name="lock-outline" size={16} color={colors.textMuted} />
+        </View>
+      ) : gallery.photos.length ? (
+        <View style={localStyles.sectionLabel}>
+          <MaterialIcons name="grid-on" size={15} color={colors.primary} />
+          <Text style={localStyles.sectionLabelText}>All</Text>
+        </View>
+      ) : null}
+    </View>
+  ) : loading ? (
+    <ActivityIndicator style={localStyles.center} color={colors.textMuted} />
+  ) : (
+    <View style={localStyles.center}>
+      <MaterialIcons name="person-off" size={32} color={colors.textMuted} />
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.container}>
-      <AppHeader
-        onBack={() => goBackOrHome(router)}
-        backText={router.canGoBack?.() ? 'Back' : 'Home'}
-        transparent={true}
-      />
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: spacing['4xl'] }]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <View style={localStyles.topBar}>
+        <Pressable onPress={() => goBackOrHome(router)} hitSlop={10} accessibilityLabel="Back">
+          <MaterialIcons name="arrow-back-ios-new" size={22} color={colors.text} />
+        </Pressable>
+      </View>
+      <PhotoGrid
+        photos={galleryEnabled && !gallery.hidden ? gallery.photos : []}
+        header={header}
+        onPressPhoto={onPressPhoto}
+        onEndReached={galleryEnabled ? gallery.loadMore : undefined}
+        footer={gallery.loadingMore ? <ActivityIndicator style={localStyles.footer} color={colors.textMuted} /> : null}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {loading && !profileData ? (
-          <View style={styles.centerRow}>
-            <ActivityIndicator size="small" color={colors.text} />
-          </View>
-        ) : null}
-
-        {!loading && !profileData ? (
-          <View style={[formStyles.card, styles.statsCard]}>
-            <Text style={styles.emptyText}>Unable to load this profile.</Text>
-          </View>
-        ) : null}
-
-        {profileData ? (
-          <>
-            <ProfileHeaderCard
-              profile={profileData}
-              streak={statsData?.current_streak}
-              styles={styles}
-            />
-            <ProfileStatsCard
-              fallbackProfile={profileData}
-              stats={statsData}
-              styles={styles}
-            />
-            {profileAction ? (
-              <View style={styles.profileActionRow}>
-                <CTAButton
-                  title={profileAction.title}
-                  variant={profileAction.variant}
-                  disabled={profileAction.disabled}
-                  onPress={profileAction.onPress}
-                />
-              </View>
-            ) : null}
-            <ProfileAchievementsCard
-              achievementCatalog={achievementCatalog}
-              earnedAchievements={statsData?.earned_achievements}
-              earnedBadgeIds={statsData?.earned_badges}
-              maxVisible={4}
-              onPress={onOpenAchievementsModal}
-              colors={colors}
-              styles={styles}
-            />
-            <ProfileTopPhotosCard
-              colors={colors}
-              onPressPhoto={(photo) => {
-                if (!photo?.pin_id) return;
-                router.push(buildViewPhotoChallengeRoute({ pinId: String(photo.pin_id) }));
-              }}
-              styles={styles}
-              topPhotos={topPhotosData}
-              topPhotosLoading={loading && topPhotosData.length === 0}
-            />
-          </>
-        ) : null}
-      </ScrollView>
+      />
       <AchievementsCatalogModal
         achievementCatalog={achievementCatalog}
         earnedAchievements={statsData?.earned_achievements}
@@ -325,8 +385,87 @@ export default function PublicUserProfileScreen() {
         profileStyles={styles}
         colors={colors}
         visible={achievementsModalVisible}
-        onClose={onCloseAchievementsModal}
+        onClose={() => setAchievementsModalVisible(false)}
+      />
+      <QuestPickerSheet
+        visible={questPickerVisible}
+        friend={profileData ? { ...profileData, uid: targetUid } : null}
+        onClose={() => setQuestPickerVisible(false)}
       />
     </SafeAreaView>
   );
+}
+
+function createLocalStyles(colors) {
+  return StyleSheet.create({
+    topBar: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    headerWrap: {
+      paddingHorizontal: spacing.md,
+    },
+    center: {
+      alignItems: 'center',
+      paddingTop: spacing['4xl'],
+    },
+    actionRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginBottom: spacing.xl,
+    },
+    actionButton: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.bg,
+    },
+    actionButtonPrimary: {
+      backgroundColor: colors.primary,
+    },
+    actionText: {
+      ...textStyles.bodySmallBold,
+      color: colors.text,
+    },
+    challengeButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    pressed: { opacity: 0.7 },
+    sectionLabel: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: spacing.sm,
+    },
+    sectionLabelText: {
+      ...textStyles.bodySmallBold,
+      color: colors.text,
+    },
+    topGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      rowGap: GRID_GAP,
+      marginHorizontal: -spacing.md,
+      marginBottom: spacing.lg,
+    },
+    topTile: {
+      backgroundColor: colors.bg,
+    },
+    hiddenGallery: {
+      alignItems: 'center',
+      paddingVertical: spacing.lg,
+    },
+    footer: {
+      paddingVertical: spacing.lg,
+    },
+  });
 }

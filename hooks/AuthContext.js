@@ -943,7 +943,7 @@ export function AuthProvider({ children }) {
     if (statsLoading) return;
     if (!pendingStatsRefreshRef.current) return;
     pendingStatsRefreshRef.current = false;
-    refreshStats({ force: true });
+    latestActionsRef.current.refreshStats({ force: true });
   }, [user?.uid, statsLoading]);
 
   // Stable wrappers around the latest implementations, so consumers' effect deps don't churn.
