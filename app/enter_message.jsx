@@ -150,7 +150,8 @@ export default function EnterMessageScreen({ initialUri = null }) {
       resolveUpload({ queued: true, queueId: queuedItem.id });
       // No pinId until the upload lands, so this returns to the previous screen instead of the quest.
       goBackOrHome(router);
-      // POST_UPLOAD_VOTE_HOOK
+      // New quest: no photos to compare yet, so the vote uses a generic pair.
+      router.push('/vote_now');
     } catch (error) {
       console.error('Error queueing challenge photo', error);
       resolveUpload(null);

@@ -29,6 +29,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { fetchRankedQuests } from '@/lib/api';
 import { listCaptureDrafts, removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
+import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 import { readRankedQuestCache } from '@/lib/questCache';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
@@ -119,6 +120,11 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     () => rankedQuests.find((quest) => quest.pinId === selectedQuestPinId) || null,
     [selectedQuestPinId, rankedQuests]
   );
+
+  // Warm the post-upload vote pair for this quest so /vote_now opens instantly.
+  useEffect(() => {
+    if (selectedQuestPinId) prefetchPostUploadDuels(selectedQuestPinId).catch(() => {});
+  }, [selectedQuestPinId]);
   const createSuggestionsQuests = useMemo(() => {
     const base = isQuestSearchReady(message)
       ? filterChallengesByPrompt(rankedQuests, message)
@@ -273,7 +279,8 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       finishSubmittedPhoto();
       // The new quest's pinId only exists once the upload lands, so this goes to the Quests tab.
       router.navigate('/(tabs)/active_challenges');
-      // POST_UPLOAD_VOTE_HOOK
+      // New quest: no photos to compare yet, so the vote uses a generic pair.
+      router.push('/vote_now');
     } catch (error) {
       console.error('Failed to queue new challenge', error);
       Alert.alert('Upload failed', 'Unable to queue this challenge right now. Please try again.');
@@ -314,8 +321,9 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         pinId: selectedQuest.pinId,
         message: selectedQuest.prompt,
         createdByHandle: selectedQuest.creatorHandleRaw || '',
+        justUploaded: true,
       }));
-      // POST_UPLOAD_VOTE_HOOK
+      router.push({ pathname: '/vote_now', params: { pinId: selectedQuest.pinId } });
     } catch (error) {
       console.error('Failed to queue quick capture photo', error);
       Alert.alert('Upload failed', 'Unable to queue this photo right now. Please try again.');

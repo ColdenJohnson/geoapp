@@ -21,7 +21,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import * as MediaLibrary from 'expo-media-library';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -571,9 +571,18 @@ function ZoomableDetailImage({ uri, placeholderUri, styles, onInteractionChange 
 }
 
 export default function ViewPhotoScreen() {
-  const { pinId: pinIdParam, photoId: photoIdParam } = useLocalSearchParams();
+  const { pinId: pinIdParam, photoId: photoIdParam, instant: instantParam } = useLocalSearchParams();
   const pinId = firstParamValue(pinIdParam);
   const selectedPhotoId = firstParamValue(photoIdParam);
+  const navigation = useNavigation();
+
+  // Opened instantly (no slide) from the feed/gallery: once on screen, restore the default
+  // animation so back and the swipe-back gesture slide to the quest like normal.
+  useEffect(() => {
+    if (firstParamValue(instantParam) !== '1') return undefined;
+    const id = globalThis.setTimeout(() => navigation.setOptions({ animation: 'default' }), 50);
+    return () => globalThis.clearTimeout(id);
+  }, [instantParam, navigation]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [photos, setPhotos] = useState([]);

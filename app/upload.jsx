@@ -15,6 +15,7 @@ import { goBackOrHome, buildViewPhotoChallengeRoute } from '@/lib/navigation';
 import { AuthContext } from '@/hooks/AuthContext';
 import { enqueueAddPhotoUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
 import { removeCaptureDraft, saveCaptureDraft } from '@/lib/captureDrafts';
+import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 import { textStyles } from '@/theme/typography';
 
 const PHOTO_ASPECT_RATIO = 3 / 4;
@@ -50,6 +51,11 @@ export default function Upload({ initialUri = null }) {
     if (Array.isArray(pinIdParam) && typeof pinIdParam[0] === 'string') return pinIdParam[0].trim();
     return '';
   }, [pinIdParam]);
+
+  // Warm the post-upload vote pair for this quest so /vote_now opens instantly.
+  useEffect(() => {
+    if (pinId) prefetchPostUploadDuels(pinId).catch(() => {});
+  }, [pinId]);
   const createdByHandle = useMemo(() => {
     if (typeof createdByHandleParam === 'string') return createdByHandleParam.trim();
     if (Array.isArray(createdByHandleParam) && typeof createdByHandleParam[0] === 'string') {
@@ -195,8 +201,9 @@ export default function Upload({ initialUri = null }) {
           pinId,
           message: promptText,
           createdByHandle,
+          justUploaded: true,
         }));
-        // POST_UPLOAD_VOTE_HOOK
+        router.push({ pathname: '/vote_now', params: { pinId } });
       } else if (nextPath) {
         router.replace(String(nextPath));
       } else {

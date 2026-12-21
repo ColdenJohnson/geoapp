@@ -3,6 +3,7 @@ import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import QuickCaptureScreen from '@/app/(tabs)/quick_capture';
 
+jest.mock('@/lib/postUploadDuels', () => ({ prefetchPostUploadDuels: jest.fn(() => Promise.resolve()) }));
 jest.mock('@/lib/api', () => ({
   fetchRankedQuests: jest.fn(),
 }));
@@ -165,8 +166,12 @@ describe('QuickCaptureScreen', () => {
     expect(enqueueAddPhotoUpload.mock.calls[0][0]).not.toHaveProperty('photoLocation');
     expect(removeCaptureDraft).toHaveBeenCalledWith('draft-1');
     expect(router.push).toHaveBeenCalledWith(expect.objectContaining({
-      params: expect.objectContaining({ pinId: 'cached-1' }),
+      pathname: '/view_photochallenge',
+      params: expect.objectContaining({ pinId: 'cached-1', justUploaded: '1' }),
     }));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/vote_now', params: { pinId: 'cached-1' } });
+    // Selecting the quest warmed its post-upload vote pair.
+    expect(require('@/lib/postUploadDuels').prefetchPostUploadDuels).toHaveBeenCalledWith('cached-1');
   });
 
   it('keeps the draft when queueing fails', async () => {
@@ -246,7 +251,8 @@ describe('QuickCaptureScreen', () => {
       message: 'hello world',
     }));
     await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/(tabs)/active_challenges'));
-    expect(router.push).not.toHaveBeenCalled();
+    // A brand-new quest has nothing to compare yet, so the vote opens with a generic pair.
+    expect(router.push).toHaveBeenCalledWith('/vote_now');
   });
 
   describe('drafts', () => {

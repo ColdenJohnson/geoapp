@@ -49,7 +49,7 @@ export function useToast(defaultDuration = 2000) {
 
   const hide = useCallback(() => {
     if (timerRef.current) {
-      clearTimeout(timerRef.current);
+      globalThis.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     setMessage(null);
@@ -58,11 +58,11 @@ export function useToast(defaultDuration = 2000) {
   const show = useCallback(
     (msg, duration = defaultDuration) => {
       if (timerRef.current) {
-        clearTimeout(timerRef.current);
+        globalThis.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
       setMessage(msg);
-      timerRef.current = setTimeout(() => {
+      timerRef.current = globalThis.setTimeout(() => {
         setMessage(null);
         timerRef.current = null;
       }, duration);

@@ -3,6 +3,7 @@ import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import Upload from '@/app/upload';
 
+jest.mock('@/lib/postUploadDuels', () => ({ prefetchPostUploadDuels: jest.fn(() => Promise.resolve()) }));
 jest.mock('@/lib/promiseStore', () => ({
   resolveUpload: jest.fn(),
   resolveUploadSubmit: jest.fn(),
@@ -120,8 +121,11 @@ describe('Upload screen', () => {
         pinId: 'pin-123',
         message: 'Quest prompt',
         created_by_handle: 'maker',
+        justUploaded: '1',
       },
     });
+    // The post-upload vote opens on top of the quest.
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/vote_now', params: { pinId: 'pin-123' } });
   });
 
   it('saves the capture as a draft and removes it once queued', async () => {
