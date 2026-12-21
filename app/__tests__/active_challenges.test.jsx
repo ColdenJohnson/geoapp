@@ -79,6 +79,9 @@ jest.mock('@/hooks/AuthContext', () => {
 
 jest.mock('@/lib/pinChallengeCache', () => ({
   readPinCommentsCache: jest.fn(async () => ({ comments: [], hadCache: false, isFresh: false })),
+  readSentChallengeUids: jest.fn(async () => []),
+  readRecentChallengeRecipients: jest.fn(async () => []),
+  markChallengeSent: jest.fn(async () => {}),
 }));
 
 jest.mock('@/lib/photoCommentRanking', () => ({
@@ -276,6 +279,39 @@ describe('ActiveChallengesScreen search', () => {
 
     fireEvent.press(getByTestId('quest-card-save-button-quest-1'));
     await waitFor(() => expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2));
+  });
+
+  it('opens the friend picker sheet from the card send button', async () => {
+    const { getByTestId, findByTestId, queryByText } = renderScreen({
+      friends: [{ uid: 'f1', handle: 'amy', display_name: 'Amy' }],
+    });
+
+    await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
+    expect(queryByText('+1 vote for you both when they complete it')).toBeNull();
+
+    fireEvent.press(getByTestId('quest-card-send-button-quest-1'));
+
+    expect(await findByTestId('friend-picker-row-f1')).toBeTruthy();
+    expect(queryByText('+1 vote for you both when they complete it')).toBeTruthy();
+  });
+
+  it('uses the teaser thumbnail as a placeholder for the card image', async () => {
+    fetchRankedQuests.mockResolvedValue([
+      {
+        _id: 'quest-t',
+        message: 'Thumb quest',
+        photo_count: 1,
+        top_global_photo: { photo_id: 'p1', file_url: 'https://x/full.jpg', thumb_url: 'https://x/thumb.jpg' },
+      },
+    ]);
+    const { Image } = require('react-native');
+    Image.prefetch = jest.fn(() => Promise.resolve(true));
+    // Fresh uid so the module-level session quest cache from earlier tests isn't reused.
+    const { UNSAFE_getAllByType, queryByText } = renderScreen({ user: { uid: 'user-thumb' } });
+    await waitFor(() => expect(queryByText(/Thumb quest/)).toBeTruthy());
+
+    const cardImage = UNSAFE_getAllByType(Image).find((img) => img.props.source?.uri === 'https://x/full.jpg');
+    expect(cardImage.props.placeholder).toEqual({ uri: 'https://x/thumb.jpg' });
   });
 
   it('opens quest photos from the card photo count chip', async () => {
