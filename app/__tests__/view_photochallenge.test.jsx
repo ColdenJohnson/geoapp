@@ -95,7 +95,7 @@ describe('view_photochallenge', () => {
     useLocalSearchParams.mockReturnValue({ pinId: 'pin-gone' });
     render(<ViewPhotoChallengeScreen />);
     await waitFor(() => expect(fetchChallengeByPinId).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
     expect(routerMock.back).not.toHaveBeenCalled();
     useIsFocused.mockReturnValue(true);
   });
