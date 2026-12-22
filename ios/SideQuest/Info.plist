@@ -69,6 +69,8 @@
     <string>Allow $(PRODUCT_NAME) to access your Face ID biometric data.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2025 Colden Johnson. All rights reserved.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>SideQuest saves where your photos were taken so you can see where your quests happened.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to access your microphone</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

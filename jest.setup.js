@@ -25,6 +25,7 @@ jest.mock('expo-router', () => {
     useRootNavigationState: jest.fn(() => ({ key: 'mock-root' })),
     router: routerMock,
     useLocalSearchParams: jest.fn(() => ({})),
+    usePathname: jest.fn(() => '/'),
     useNavigation: () => navigationMock,
     Redirect: () => null,
     Stack: ({ children }) => <>{children}</>,
@@ -184,6 +185,15 @@ jest.mock('react-native-vision-camera', () => {
     },
   };
 });
+
+// Location: undetermined by default, so uploads attach nothing and nothing prompts.
+jest.mock('expo-location', () => ({
+  Accuracy: { Balanced: 'balanced' },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'undetermined', canAskAgain: true })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'denied', canAskAgain: false })),
+  getLastKnownPositionAsync: jest.fn(async () => null),
+  getCurrentPositionAsync: jest.fn(async () => null),
+}));
 
 jest.mock('expo-contacts', () => ({
   Fields: { PhoneNumbers: 'phoneNumbers' },

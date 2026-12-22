@@ -31,6 +31,7 @@ import {
   unsaveQuest
 } from '@/lib/api';
 import { buildViewPhotoChallengeRoute } from '@/lib/navigation';
+import { useLocationPrompt } from '@/lib/locationConsent';
 import { setUploadSubmitResolver } from '@/lib/promiseStore';
 import { subscribeUploadQueue } from '@/lib/uploadQueue';
 import { readPinCommentsCache } from '@/lib/pinChallengeCache';
@@ -494,7 +495,7 @@ export default function ActiveChallengesScreen() {
   const insets = useSafeAreaInsets();
   const bottomTabOverflow = useBottomTabOverflow();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { user, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
+  const { user, profile, stats, achievementCelebration, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
@@ -647,6 +648,13 @@ export default function ActiveChallengesScreen() {
   const stack = filteredChallenges.slice(0, STACK_DEPTH);
   const activeChallenge = stack[0] ?? null;
   const showQuestTutorial = isAppTutorialStepVisible(APP_TUTORIAL_STEPS.QUESTS_TAB);
+  // Quiet one-time location prompt (no map UI; see lib/locationConsent.js). Held while anything is open.
+  useLocationPrompt({
+    uid: user?.uid,
+    createdAt: profile?.createdAt,
+    photoCount: stats?.photo_count ?? profile?.photo_count,
+    blocked: showQuestTutorial || !!achievementCelebration || challengeOptions !== null || !!friendSelectorQuest,
+  });
   const showAdminQuestTools = isAdminUid(user?.uid);
   const panTargetPinId = swipeAnimatingPinId.current ?? activeChallenge?.pinId ?? null;
   const questTutorialWidth = Math.min(360, Math.max(300, windowWidth - 40));

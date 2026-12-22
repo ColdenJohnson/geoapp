@@ -21,6 +21,7 @@
         "NSCameraUsageDescription": "SideQuest needs camera access to take and upload challenge photos.",
         "NSPhotoLibraryUsageDescription": "SideQuest needs access to your photos so you can select and upload challenge submissions and update your profile photo.",
         "NSPhotoLibraryAddUsageDescription": "SideQuest can save photos you capture back to your library if you choose.",
+        "NSLocationWhenInUseUsageDescription": "SideQuest saves where your photos were taken so you can see where your quests happened.",
         "NSContactsUsageDescription": "SideQuest uses your contacts to find friends already on the app. Your phone number is never shown to other users.",
         "UIBackgroundModes": ["remote-notification"],
         "CFBundleAllowMixedLocalizations": true,

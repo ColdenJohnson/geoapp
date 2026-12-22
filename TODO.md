@@ -8,6 +8,7 @@ Things deferred during the redesign. Add new items as they come up.
 - **Watermark on downloaded photos.** The old logo overlay was removed because it rendered badly. A proper version could come back later.
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
+- **Photo locations for a future map.** Locations are collected quietly, with no UI: one iOS prompt after ~7 days and ~10 photos (`lib/locationConsent.js`), then each upload stores `photo_location` privately on the photo. A map can be built on this data later.
 - **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
 
 ## Deploy checklist (backend → prod)
