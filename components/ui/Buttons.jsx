@@ -18,7 +18,7 @@ export function CTAButton({
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isFilled = variant === 'filled';
-  const spinnerColor = isFilled ? colors.primaryTextOn : colors.primary;
+  const spinnerColor = isFilled ? colors.primaryTextOn : colors.text;
 
   return (
     <Pressable
@@ -115,7 +115,7 @@ function createStyles(colors) {
     spinner: {
       marginRight: spacing.sm,
     },
-    textPrimary: { color: colors.primary },
+    textPrimary: { color: colors.text },
     textSecondary: { color: colors.text },
     textFilled: { color: colors.primaryTextOn },
     textDisabled: { color: colors.textMuted },

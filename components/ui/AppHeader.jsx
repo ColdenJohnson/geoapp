@@ -85,7 +85,7 @@ function createStyles(colors) {
     title: {
       marginTop: spacing.xs,
       ...textStyles.pageTitleCompact,
-      color: colors.primary,
+      color: colors.text,
     },
     subtitle: {
       marginTop: spacing.xs,
