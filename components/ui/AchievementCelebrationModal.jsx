@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Haptics from 'expo-haptics';
 
 import { getAchievementDefinition } from '@/lib/achievements';
-import { holdVoteRewards } from '@/lib/voteWallet';
+import { areRewardPopupsHeld, holdVoteRewards, subscribeVoteRewards } from '@/lib/voteWallet';
 import { radii, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -15,10 +16,18 @@ export function AchievementCelebrationModal({
   onClose,
 }) {
   const definition = getAchievementDefinition(achievementCatalog, achievement?.id);
-  const showing = Boolean(visible && definition);
+  // Waits while /vote_now is open, like the "+1 vote" pop-up.
+  const held = useSyncExternalStore(subscribeVoteRewards, areRewardPopupsHeld);
+  const pending = Boolean(visible && definition);
+  const showing = pending && !held;
 
   // A "+1 vote" pop-up would auto-dismiss unseen behind this modal: hold it until we close.
-  useEffect(() => (showing ? holdVoteRewards() : undefined), [showing]);
+  // Held while merely pending too, so the achievement always comes first.
+  useEffect(() => (pending ? holdVoteRewards() : undefined), [pending]);
+
+  useEffect(() => {
+    if (showing) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  }, [showing, achievement]);
 
   if (!definition) {
     return null;
@@ -31,7 +40,7 @@ export function AchievementCelebrationModal({
     <Modal
       animationType="fade"
       transparent={true}
-      visible={visible}
+      visible={showing}
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>

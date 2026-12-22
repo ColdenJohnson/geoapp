@@ -12,7 +12,7 @@ const CARD_WIDTH = 124;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 4) / 3);
 
 // Friend challenges waiting on you: cover photo cards with the sender, the prompt and a shutter.
-function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline }) {
+function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOpenSender }) {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   if (!challenges?.length) return null;
@@ -49,7 +49,16 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline }) {
               </View>
             )}
             <View style={styles.scrim} />
-            <Avatar user={ch.sender} size={26} style={styles.sender} />
+            <Pressable
+              onPress={() => onOpenSender?.(ch.sender?.uid)}
+              hitSlop={8}
+              style={styles.sender}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${ch.sender?.handle ? `@${ch.sender.handle}` : 'sender'}'s profile`}
+              testID={`pending-challenge-sender-${ch.id}`}
+            >
+              <Avatar user={ch.sender} size={26} style={styles.senderAvatar} />
+            </Pressable>
             <Pressable
               onPress={() => onDecline?.(ch)}
               hitSlop={10}
@@ -105,6 +114,8 @@ function createStyles(colors) {
       position: 'absolute',
       top: 8,
       left: 8,
+    },
+    senderAvatar: {
       borderWidth: 1.5,
       borderColor: '#fff',
     },

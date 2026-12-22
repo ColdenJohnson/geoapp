@@ -186,6 +186,10 @@ describe('FriendsTabScreen (feed)', () => {
     await act(async () => { await hydrateFeed('me'); });
     const { findByTestId, getByLabelText, queryByTestId } = await renderSettled();
 
+    fireEvent.press(await findByTestId('pending-challenge-sender-ch1'));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/user_profile/[uid]', params: { uid: 'f1' } });
+
     fireEvent.press(await findByTestId('pending-challenge-capture-ch1'));
     expect(router.push).toHaveBeenCalledWith(expect.objectContaining({
       pathname: '/upload',

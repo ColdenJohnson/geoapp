@@ -270,6 +270,7 @@ export default function FriendsTabScreen() {
         onOpen={openChallengeQuest}
         onCapture={captureForChallenge}
         onDecline={declineChallenge}
+        onOpenSender={openProfile}
       />
     </View>
   );

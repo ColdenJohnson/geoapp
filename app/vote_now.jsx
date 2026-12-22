@@ -8,7 +8,7 @@ import DuelDeck from '@/components/vote/DuelDeck';
 import { usePalette } from '@/hooks/usePalette';
 import { consumePostUploadPair, peekPostUploadPair } from '@/lib/postUploadDuels';
 import { enqueuePostUploadVote } from '@/lib/uploadQueue';
-import { holdVoteRewards } from '@/lib/voteWallet';
+import { holdRewardPopups } from '@/lib/voteWallet';
 import { textStyles } from '@/theme/typography';
 
 // Matches DuelDeck's winner overlay so the pick registers before the modal fades out.
@@ -29,8 +29,8 @@ export default function VoteNowScreen() {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  // Reward pop-ups wait until this modal is gone.
-  useEffect(() => holdVoteRewards(), []);
+  // Reward pop-ups (achievements too) wait until this modal is gone.
+  useEffect(() => holdRewardPopups(), []);
 
   useEffect(() => {
     if (!pair) router.back();

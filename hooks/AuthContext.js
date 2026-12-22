@@ -14,6 +14,7 @@ import {
 import { getFeedState, hydrateFeed, refreshFeed, subscribeFeed } from '@/lib/feedStore';
 import {
   getAchievementDefinition,
+  predictQuestChallengeAchievements,
   normalizeAchievementCatalog,
 } from '@/lib/achievements';
 import {
@@ -217,6 +218,8 @@ export function AuthProvider({ children }) {
   const friendRequestsHasLoadedRef = useRef(false);
   const achievementCatalogRefreshInFlightRef = useRef(null);
   const latestActionsRef = useRef({});
+  // `${uid}:${achievementId}` already celebrated from a local prediction; the server's copy is skipped.
+  const predictedAchievementKeysRef = useRef(new Set());
 
   const friendsCacheKey = (uid) => `friends_cache_${uid}`;
   const statsCacheKey = (uid) => `stats_cache_${uid}`;
@@ -324,11 +327,27 @@ export function AuthProvider({ children }) {
       await applyStatsSnapshot(result.stats);
     }
     const queueableAchievements = Array.isArray(result?.newly_earned_achievements)
-      ? result.newly_earned_achievements.filter((item) => getAchievementDefinition(resolvedCatalog, item?.id))
+      ? result.newly_earned_achievements.filter((item) => (
+        getAchievementDefinition(resolvedCatalog, item?.id)
+        && !predictedAchievementKeysRef.current.has(`${user?.uid}:${item.id}`)
+      ))
       : [];
     queueAchievementCelebrations(queueableAchievements);
     return result?.stats || null;
-  }, [achievementCatalog, applyStatsSnapshot, queueAchievementCelebrations, refreshAchievementCatalog]);
+  }, [achievementCatalog, applyStatsSnapshot, queueAchievementCelebrations, refreshAchievementCatalog, user?.uid]);
+
+  // A photo was just queued that completes `count` friend challenges: celebrate the achievements
+  // that will unlock now rather than when the upload's response arrives.
+  const celebrateChallengeCompletions = useCallback((count) => {
+    if (!user?.uid) return;
+    const predicted = predictQuestChallengeAchievements(achievementCatalog, stats, count).filter((item) => {
+      const key = `${user.uid}:${item.id}`;
+      if (predictedAchievementKeysRef.current.has(key)) return false;
+      predictedAchievementKeysRef.current.add(key);
+      return true;
+    });
+    queueAchievementCelebrations(predicted);
+  }, [achievementCatalog, queueAchievementCelebrations, stats, user?.uid]);
 
   const prefetchTopPhotoUrls = (photos) => {
     if (!Array.isArray(photos)) return;
@@ -957,6 +976,7 @@ export function AuthProvider({ children }) {
     invalidateTopPhotos,
     applyStatsSnapshot,
     applyUploadResult,
+    celebrateChallengeCompletions,
   };
   const stableActions = useMemo(() => {
     const call = (name) => (...args) => latestActionsRef.current[name](...args);
@@ -970,6 +990,7 @@ export function AuthProvider({ children }) {
       invalidateTopPhotos: call('invalidateTopPhotos'),
       applyStatsSnapshot: call('applyStatsSnapshot'),
       applyUploadResult: call('applyUploadResult'),
+      celebrateChallengeCompletions: call('celebrateChallengeCompletions'),
     };
   }, []);
 

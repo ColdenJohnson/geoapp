@@ -371,4 +371,37 @@ describe('AuthProvider', () => {
     expect(result.current).toBe(before);
     expect(result.current.refreshFriends).toBe(before.refreshFriends);
   });
+
+  it('celebrates a predicted challenge achievement at once and skips the server copy', async () => {
+    const catalog = [
+      { id: 'quest_friend_1', label: 'Challenge Accepted', icon: 'flag', metric: 'quest_challenge_count', threshold: 1 },
+      { id: 'quest_friend_10', label: 'Quest Champion', icon: 'flag', metric: 'quest_challenge_count', threshold: 10 },
+    ];
+    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
+      key === 'achievement_catalog_cache_v3' ? JSON.stringify({ catalog, fetchedAt: Date.now() }) : null
+    ));
+    fetchUsersByUID.mockResolvedValue({ uid: 'abc', handle: 'jane' });
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await waitFor(() => expect(result.current.achievementCatalog).toEqual(catalog));
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    await act(async () => {
+      await result.current.applyStatsSnapshot({ quest_challenge_count: 0, earned_achievements: [] });
+    });
+
+    act(() => result.current.celebrateChallengeCompletions(1));
+    expect(result.current.achievementCelebration).toEqual({ id: 'quest_friend_1' });
+    act(() => result.current.dismissAchievementCelebration());
+
+    // The upload lands: the server lists the same achievement, which was already celebrated.
+    await act(async () => {
+      await result.current.applyUploadResult({
+        stats: { quest_challenge_count: 1, earned_achievements: [{ id: 'quest_friend_1', earned_at: '2026-12-22T00:00:00.000Z' }] },
+        newly_earned_achievements: [{ id: 'quest_friend_1', earned_at: '2026-12-22T00:00:00.000Z' }],
+      });
+    });
+    expect(result.current.achievementCelebration).toBeNull();
+  });
 });

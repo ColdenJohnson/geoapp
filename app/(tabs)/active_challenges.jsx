@@ -190,6 +190,12 @@ async function writeRankedQuestCache(uid, challenges) {
   }
 }
 
+// A photo queued to a challenged quest completes its challenge (see lib/challengeCompletion.js).
+function clearChallengeBanners(items, pinIds) {
+  if (!Array.isArray(items) || !items.some((c) => c?.challengeBanner && pinIds.has(c.pinId))) return items;
+  return items.map((c) => (c?.challengeBanner && pinIds.has(c.pinId) ? { ...c, challengeBanner: null } : c));
+}
+
 function moveDeferredChallengeToBack(pinId) {
   if (!pinId) return;
   const existingIndex = SESSION_DEFERRED_CHALLENGE_PIN_IDS.indexOf(pinId);
@@ -910,6 +916,14 @@ export default function ActiveChallengesScreen() {
     const prevStateById = new Map();
 
     const unsubscribe = subscribeUploadQueue((items) => {
+      const uploadPinIds = new Set(items.filter((item) => item?.type === 'add_photo').map((item) => item.pinId));
+      if (uploadPinIds.size) {
+        setChallenges((prev) => clearChallengeBanners(prev, uploadPinIds));
+        SESSION_CHALLENGE_CACHE.all = clearChallengeBanners(SESSION_CHALLENGE_CACHE.all, uploadPinIds);
+        SESSION_CHALLENGE_CACHE.saved = clearChallengeBanners(SESSION_CHALLENGE_CACHE.saved, uploadPinIds);
+        SESSION_CHALLENGE_CANONICAL_CACHE.all = clearChallengeBanners(SESSION_CHALLENGE_CANONICAL_CACHE.all, uploadPinIds);
+      }
+
       const newChallengeItems = items.filter((item) => item?.type === 'new_challenge');
       const currentIds = new Set(newChallengeItems.map((item) => item.id));
 

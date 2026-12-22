@@ -95,7 +95,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { hasPermission, requestPermission } = useCameraPermission();
-  const { user, profile, applyUploadResult } = useContext(AuthContext);
+  const { user, profile, applyUploadResult, celebrateChallengeCompletions } = useContext(AuthContext);
   const uid = user?.uid || null;
   const hasPhoto = !!uri;
   const colors = usePalette();
@@ -331,6 +331,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
             : 'you',
         queueId: `quick-upload-${selectedQuest.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       });
+      celebrateChallengeCompletions?.(queuedItem.completedChallengeIds?.length);
 
       void waitForUploadQueueItem(queuedItem.id)
         .then((result) => {
@@ -357,7 +358,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, ensurePhotoFile, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
+  }, [applyUploadResult, celebrateChallengeCompletions, ensurePhotoFile, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
 
   const renderCamera = () => (
     <View

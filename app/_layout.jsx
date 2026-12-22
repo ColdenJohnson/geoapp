@@ -4,7 +4,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthContext, AuthProvider } from '../hooks/AuthContext';
@@ -144,11 +143,6 @@ function RootLayoutContent() {
     }
     return initializeUploadQueue();
   }, [user?.uid]);
-
-  useEffect(() => {
-    if (!getAchievementDefinition(achievementCatalog, achievementCelebration?.id)) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-  }, [achievementCatalog, achievementCelebration]);
 
   useEffect(() => {
     if (!user?.uid || FORCE_INTRO_VIDEO) {

@@ -74,7 +74,7 @@ export default function Upload({ initialUri = null }) {
   const isMounted = useRef(true);
   const didSubmitUpload = useRef(false);
   const backButtonClearance = insets.top + spacing.sm + BACK_BUTTON_HEIGHT;
-  const { profile, applyUploadResult } = useContext(AuthContext);
+  const { profile, applyUploadResult, celebrateChallengeCompletions } = useContext(AuthContext);
 
   useEffect(() => () => {
     isMounted.current = false;
@@ -187,6 +187,7 @@ export default function Upload({ initialUri = null }) {
             : 'you',
         queueId: typeof uploadRequestId === 'string' && uploadRequestId ? uploadRequestId : null,
       });
+      celebrateChallengeCompletions?.(queuedItem?.completedChallengeIds?.length);
       // The queue holds its own copy now.
       if (draftId) void removeCaptureDraft(draftId);
       const queueId = typeof queuedItem?.id === 'string' && queuedItem.id
