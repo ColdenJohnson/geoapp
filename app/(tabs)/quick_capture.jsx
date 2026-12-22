@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,6 +19,7 @@ import { useCameraPermission } from 'react-native-vision-camera';
 import CameraPermissionGate from '@/components/camera/CameraPermissionGate';
 import CapturePreview from '@/components/camera/CapturePreview';
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
+import { useKeyboardInset } from '@/components/camera/useKeyboardInset';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
 import PressableScale from '@/components/ui/PressableScale';
@@ -107,6 +106,8 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
   const photoStageHeight = useRef(0);
+  const keyboardInset = useKeyboardInset();
+  const [inputFocused, setInputFocused] = useState(false);
   // The photo shrinks to a compact card so the quest list stays within reach on small phones.
   const previewHeight = Math.min(300, Math.max(200, Math.round(windowHeight * 0.3)));
   const hasMessage = message.trim().length > 0;
@@ -196,6 +197,18 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     }
   }, []);
 
+  const handleInputFocus = useCallback(() => {
+    setInputFocused(true);
+    scrollToForm();
+  }, [scrollToForm]);
+  const handleInputBlur = useCallback(() => setInputFocused(false), []);
+
+  // Scroll once the keyboard has actually arrived (its inset is then part of the content), so the
+  // field is lifted above it every time, not only when the keyboard happened to be up already.
+  useEffect(() => {
+    if (inputFocused && keyboardInset > 0) scrollToForm();
+  }, [inputFocused, keyboardInset, scrollToForm]);
+
   // Every capture (or resumed draft) starts from a clean form: the tab stays mounted, so state from
   // the previous photo (notably the last joined quest) must never carry over as a pre-selection.
   const openPhoto = useCallback((photoUri, nextDraftId) => {
@@ -203,6 +216,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     setSelectedQuestPinId('');
     setQuestSearchInput('');
     setForceQuestSearch(false);
+    setInputFocused(false);
     setMessage('');
     setShowEmptyMessageError(false);
     setDraftId(nextDraftId);
@@ -278,9 +292,11 @@ export default function QuickCaptureScreen({ initialUri = null }) {
 
     setUploading(true);
     try {
+      const createdByHandle = typeof profile?.handle === 'string' && profile.handle ? profile.handle : '';
       const queuedItem = await enqueueNewChallengeUpload({
         sourceUri: uri,
         message: trimmed,
+        createdByHandle: createdByHandle || null,
       });
       hapticSuccess();
 
@@ -291,8 +307,15 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         });
 
       finishSubmittedPhoto();
-      // The new quest's pinId only exists once the upload lands, so this goes to the Quests tab.
+      // Land on the new quest right away: its real pinId only exists once the upload lands, so the
+      // page opens on the queue item's placeholder id and switches over by itself (lib/optimisticPins).
       router.navigate('/(tabs)/active_challenges');
+      router.push(buildViewPhotoChallengeRoute({
+        pinId: queuedItem.pendingPinId,
+        message: trimmed,
+        createdByHandle,
+        justUploaded: true,
+      }));
       // New quest: no photos to compare yet, so the vote uses a generic pair.
       router.push('/vote_now');
     } catch (error) {
@@ -303,7 +326,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         setUploading(false);
       }
     }
-  }, [applyUploadResult, ensurePhotoFile, finishSubmittedPhoto, message, router, uploading, uri]);
+  }, [applyUploadResult, ensurePhotoFile, finishSubmittedPhoto, message, profile?.handle, router, uploading, uri]);
 
   const handleAddToQuest = useCallback(async () => {
     if (!uri || uploading || !selectedQuest) return;
@@ -450,7 +473,8 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         ref={inputRef}
         value={message}
         onChangeText={handleMessageChange}
-        onFocus={scrollToForm}
+        onFocus={handleInputFocus}
+        onBlur={handleInputBlur}
         placeholder="Name your quest"
         placeholderTextColor={showEmptyMessageError ? colors.danger : colors.textMuted}
         selectionColor={colors.accent}
@@ -501,7 +525,8 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           placeholder="Search quests"
           value={questSearchInput}
           onChangeText={handleQuestSearchInputChange}
-          onFocus={scrollToForm}
+          onFocus={handleInputFocus}
+          onBlur={handleInputBlur}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -533,17 +558,14 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   if (!uri) return renderCamera();
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardAvoid}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
+    <View style={styles.root}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={styles.container}>
           <ScrollView
             ref={scrollRef}
             contentContainerStyle={[
               styles.scrollContent,
-              { paddingTop: insets.top + space.s2, paddingBottom: space.s4 + insets.bottom },
+              { paddingTop: insets.top + space.s2, paddingBottom: space.s4 + (keyboardInset > 0 ? keyboardInset : insets.bottom) },
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -562,13 +584,13 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           <Toast message={toastMessage} bottomOffset={space.s4 + insets.bottom} />
         </View>
       </TouchableWithoutFeedback>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 function createStyles(colors) {
   return StyleSheet.create({
-    keyboardAvoid: { flex: 1, backgroundColor: colors.canvas },
+    root: { flex: 1, backgroundColor: colors.canvas },
     container: { flex: 1, backgroundColor: colors.canvas },
     scrollContent: { flexGrow: 1, gap: space.s4, paddingHorizontal: space.s5 },
     modeToggle: {

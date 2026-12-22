@@ -48,7 +48,8 @@ const { fetchRankedQuests } = require('@/lib/api');
 const { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } = require('@/lib/uploadQueue');
 const { readRankedQuestCache } = require('@/lib/questCache');
 const { saveCaptureDraft, removeCaptureDraft, listCaptureDrafts, captureFileExists, markDraftOpen, markDraftClosed } = require('@/lib/captureDrafts');
-const { Alert } = require('react-native');
+const { Alert, Dimensions, Keyboard, StyleSheet } = require('react-native');
+const { space } = require('@/theme/tokens');
 const { router } = require('expo-router');
 const cameraModule = require('react-native-vision-camera');
 
@@ -272,8 +273,8 @@ describe('QuickCaptureScreen', () => {
     await waitFor(() => expect(getByText('Open quest')).toBeTruthy());
   });
 
-  it('queues a new quest without location and navigates away optimistically', async () => {
-    enqueueNewChallengeUpload.mockResolvedValue({ id: 'queue-1' });
+  it('queues a new quest, then lands on the new quest page (placeholder id) under the vote', async () => {
+    enqueueNewChallengeUpload.mockResolvedValue({ id: 'queue-1', pendingPinId: 'pending-queue-1' });
     waitForUploadQueueItem.mockResolvedValue({ pinId: 'pin-1' });
 
     const { getByPlaceholderText, getByTestId, getAllByText } = render(<QuickCaptureScreen initialUri="file://mock.jpg" />);
@@ -287,10 +288,55 @@ describe('QuickCaptureScreen', () => {
     await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
       sourceUri: 'file://mock.jpg',
       message: 'hello world',
+      createdByHandle: 'tester',
     }));
     await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/(tabs)/active_challenges'));
-    // A brand-new quest has nothing to compare yet, so the vote opens with a generic pair.
-    expect(router.push).toHaveBeenCalledWith('/vote_now');
+    // Quest page first (so back from the vote lands on it), then the vote with a generic pair.
+    const pushes = router.push.mock.calls.map(([target]) => target);
+    expect(pushes).toEqual([
+      {
+        pathname: '/view_photochallenge',
+        params: {
+          pinId: 'pending-queue-1',
+          message: 'hello world',
+          created_by_handle: 'tester',
+          justUploaded: '1',
+        },
+      },
+      '/vote_now',
+    ]);
+  });
+
+  describe('keyboard', () => {
+    // The photo form must lift above the keyboard from the keyboard event alone (no layout pass needed).
+    function bottomPadding(utils) {
+      const { ScrollView } = require('react-native');
+      return StyleSheet.flatten(utils.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom;
+    }
+
+    it('adds the keyboard height to the form every time the keyboard shows', async () => {
+      const listeners = {};
+      const addListener = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, handler) => {
+        listeners[name] = handler;
+        return { remove: jest.fn() };
+      });
+      const { height } = Dimensions.get('window');
+      const utils = render(<QuickCaptureScreen initialUri="file://mock.jpg" />);
+      await flushInitialEffects();
+      const resting = bottomPadding(utils);
+
+      fireEvent(utils.getByTestId('quick-capture-search-input'), 'focus');
+      act(() => { listeners.keyboardWillChangeFrame({ endCoordinates: { screenY: height - 300, height: 300 } }); });
+      expect(bottomPadding(utils)).toBe(300 + space.s4);
+
+      act(() => { listeners.keyboardWillHide({}); });
+      expect(bottomPadding(utils)).toBe(resting);
+
+      // Showing again (second time round) behaves the same.
+      act(() => { listeners.keyboardWillShow({ endCoordinates: { screenY: height - 336, height: 336 } }); });
+      expect(bottomPadding(utils)).toBe(336 + space.s4);
+      addListener.mockRestore();
+    });
   });
 
   describe('drafts', () => {
@@ -330,7 +376,7 @@ describe('QuickCaptureScreen', () => {
     it('falls back to the raw capture if saving the draft fails', async () => {
       saveCaptureDraft.mockRejectedValue(new Error('no space'));
       jest.spyOn(console, 'warn').mockImplementation(() => {});
-      enqueueNewChallengeUpload.mockResolvedValue({ id: 'q' });
+      enqueueNewChallengeUpload.mockResolvedValue({ id: 'q', pendingPinId: 'pending-q' });
       const utils = render(<QuickCaptureScreen />);
       await flushInitialEffects();
       await takePhoto(utils);
@@ -342,6 +388,7 @@ describe('QuickCaptureScreen', () => {
       await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
         sourceUri: 'file://mock://photo.jpg',
         message: 'x',
+        createdByHandle: 'tester',
       }));
       console.warn.mockRestore();
     });

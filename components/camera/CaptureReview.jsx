@@ -2,11 +2,12 @@
 // The step after the shutter for the single-purpose capture flows (upload to a quest, new quest, daily
 // prompt): the photo in a big rounded card, an optional caption/input, and ONE accent action.
 // The action's haptic is left to the screen: it fires `success()` once the upload is actually queued.
-import React from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableWithoutFeedback, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Keyboard, ScrollView, Text, TouchableWithoutFeedback, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CapturePreview from '@/components/camera/CapturePreview';
+import { useKeyboardInset } from '@/components/camera/useKeyboardInset';
 import PillButton from '@/components/ui/PillButton';
 import { usePalette } from '@/hooks/usePalette';
 import { space } from '@/theme/tokens';
@@ -28,20 +29,27 @@ export default function CaptureReview({
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const keyboardInset = useKeyboardInset();
+  const scrollRef = useRef(null);
+  // Once the keyboard is up (its inset is part of the content now), bring the input and the action into view.
+  useEffect(() => {
+    if (keyboardInset > 0) scrollRef.current?.scrollToEnd({ animated: true });
+  }, [keyboardInset]);
   // `compact` leaves room for an input above the keyboard.
   const previewHeight = Math.round(Math.min(compact ? 300 : 560, windowHeight * (compact ? 0.3 : 0.58)));
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.canvas }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={{ flex: 1 }}>
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={{
               flexGrow: 1,
               gap: space.s4,
               paddingHorizontal: space.s5,
               paddingTop: insets.top + space.s2,
-              paddingBottom: insets.bottom + space.s4,
+              paddingBottom: (keyboardInset > 0 ? keyboardInset : insets.bottom) + space.s4,
             }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -62,6 +70,6 @@ export default function CaptureReview({
           </ScrollView>
         </View>
       </TouchableWithoutFeedback>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
