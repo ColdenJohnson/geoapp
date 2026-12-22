@@ -2,7 +2,7 @@
 // Top of the Quests tab: quiet scope switch + round icon buttons (search, saved, admin),
 // an optional search field and (Explore only) the filter chips. Presentational; the screen owns state.
 import React from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 
 import Chip from '@/components/ui/Chip';
 import IconButton from '@/components/ui/IconButton';
@@ -31,6 +31,8 @@ export default function QuestHeader({
   filter,
   onFilterChange,
   controlsDisabled,
+  onRefresh,
+  refreshing,
 }) {
   const colors = usePalette();
   const isDaily = scope === 'daily';
@@ -42,6 +44,15 @@ export default function QuestHeader({
         <ScopeSwitch options={QUEST_SCOPES} value={scope} onChange={onScopeChange} style={{ flex: 1 }} />
         {isDaily ? null : (
           <>
+            <IconButton
+              name={refreshing ? undefined : 'arrow.clockwise'}
+              onPress={onRefresh}
+              disabled={refreshing}
+              accessibilityLabel="Reload quests"
+              testID="quest-refresh-button"
+            >
+              {refreshing ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+            </IconButton>
             <IconButton
               name={searchOpen ? 'xmark' : 'magnifyingglass'}
               onPress={onToggleSearch}

@@ -1,6 +1,6 @@
 // components/quests/QuestCardFace.jsx
 // The inside of a deck card: teaser photo (or a plain surface), tags + small round blurred actions on top,
-// the prompt in the display font, and the obvious primary action ("Join": shoot this quest) at the bottom.
+// the prompt in the display font, and the obvious primary action (a round camera button: shoot this quest).
 // Pure presentation. The screen owns the animated shell, gestures and all handlers; every control here
 // stops touch propagation so it isn't swallowed by the deck's pan responder.
 import React from 'react';
@@ -9,10 +9,10 @@ import { Image } from 'expo-image';
 
 import { MediaIconButton, MediaPill, useMediaForeground } from '@/components/quests/MediaChrome';
 import { formatFriendParticipationLabel, getQuestDisplayTagIds, QUEST_TAG_LABEL_BY_ID } from '@/components/quests/questModel';
-import PillButton from '@/components/ui/PillButton';
+import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { space } from '@/theme/tokens';
+import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const stop = (event) => event?.stopPropagation?.();
@@ -35,12 +35,11 @@ export default function QuestCardFace({
   const comment = challenge.teaserTopComment;
   const banner = challenge.challengeBanner;
   const pinId = challenge.pinId;
-  // Controls on non-top cards are inert (the deck only acts on the top card).
-  const inert = !active;
-
+  // Controls on non-top cards do nothing (the deck only acts on the top card). They are never drawn
+  // disabled: the next card must already look ready while it slides into place.
   const action = (handler) => (event) => {
     stop(event);
-    handler(challenge);
+    if (active) handler(challenge);
   };
 
   return (
@@ -88,7 +87,6 @@ export default function QuestCardFace({
             onMedia={hasPhoto}
             onPress={action(onShare)}
             onPressIn={stop}
-            disabled={inert}
             accessibilityLabel="Share quest"
             testID={`quest-card-share-button-${pinId}`}
           />
@@ -97,7 +95,6 @@ export default function QuestCardFace({
             onMedia={hasPhoto}
             onPress={action(onToggleSave)}
             onPressIn={stop}
-            disabled={inert}
             accessibilityLabel="Save quest"
             testID={`quest-card-save-button-${pinId}`}
           />
@@ -106,7 +103,6 @@ export default function QuestCardFace({
             onMedia={hasPhoto}
             onPress={action(onSend)}
             onPressIn={stop}
-            disabled={inert}
             accessibilityLabel="Challenge a friend"
             testID={`quest-card-send-button-${pinId}`}
           />
@@ -115,25 +111,36 @@ export default function QuestCardFace({
 
       <View style={{ position: 'absolute', left: space.s5, right: space.s5, bottom: space.s5, gap: space.s3 }}>
         {banner ? (
-          <MediaPill
-            onMedia={hasPhoto}
-            style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', maxWidth: '100%', paddingRight: space.s3 }}
+          <View
+            style={{
+              alignSelf: 'flex-start',
+              flexDirection: 'row',
+              alignItems: 'center',
+              maxWidth: '100%',
+              borderRadius: radii.full,
+              backgroundColor: colors.accent,
+              paddingLeft: space.s3,
+            }}
+            testID={`quest-card-challenge-label-${pinId}`}
           >
+            <IconSymbol name="paperplane.fill" size={13} color={colors.accentTextOn} weight="semibold" />
+            <Text
+              style={[type.label, { color: colors.accentTextOn, flexShrink: 1, marginLeft: space.s2 }]}
+              numberOfLines={1}
+            >
+              {`@${banner.senderHandle || 'friend'} challenged you`}
+            </Text>
             <Pressable
               onPress={action(onDecline)}
               onPressIn={stop}
-              disabled={inert}
               hitSlop={8}
               accessibilityLabel="Decline challenge"
               testID={`quest-card-decline-button-${pinId}`}
-              style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
             >
-              <IconSymbol name="xmark" size={13} color={fg} weight="bold" />
+              <IconSymbol name="xmark" size={13} color={colors.accentTextOn} weight="bold" />
             </Pressable>
-            <Text style={[type.meta, { color: fg, fontWeight: '600', flexShrink: 1 }]} numberOfLines={1}>
-              {`@${banner.senderHandle || 'friend'} challenged you`}
-            </Text>
-          </MediaPill>
+          </View>
         ) : null}
 
         <Text style={[type.displayL, { color: fg }]} numberOfLines={4}>
@@ -153,18 +160,19 @@ export default function QuestCardFace({
         ) : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <PillButton
-            label="Join"
-            icon="camera.fill"
+          <IconButton
+            name="camera.fill"
+            variant="accent"
+            size="lg"
+            haptic="primary"
             onPress={action(onJoin)}
             onPressIn={stop}
-            disabled={inert}
+            accessibilityLabel="Join quest"
             testID={`quest-card-join-button-${pinId}`}
           />
           <Pressable
             onPress={action(onViewPhotos)}
             onPressIn={stop}
-            disabled={inert}
             hitSlop={8}
             accessibilityLabel="View quest photos"
             testID={`quest-card-view-photos-button-${pinId}`}

@@ -20,6 +20,7 @@ import {
   declineQuestChallenge,
   fetchRankedQuests,
   fetchSavedQuests,
+  reportContent,
   saveQuest,
   unsaveQuest
 } from '@/lib/api';
@@ -30,15 +31,10 @@ import { setUploadSubmitResolver } from '@/lib/promiseStore';
 import { subscribeUploadQueue } from '@/lib/uploadQueue';
 import { useTabBarInset } from '@/components/ui/tabBarMetrics';
 import { DailyPromptTab } from '@/components/dailyPrompt/DailyPromptTab';
-import {
-  PressHoldActionMenu,
-  PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE,
-  getPressHoldActionMenuOptionAtPoint,
-  getPressHoldActionMenuPosition,
-} from '@/components/ui/PressHoldActionMenu';
 import { Toast, useToast } from '@/components/ui/Toast';
 import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
 import QuestCardFace from '@/components/quests/QuestCardFace';
+import QuestOptionsPopup from '@/components/quests/QuestOptionsPopup';
 import QuestHeader from '@/components/quests/QuestHeader';
 import SwipeBadges from '@/components/quests/SwipeBadges';
 import {
@@ -55,12 +51,15 @@ import {
   isNewQuest,
   isOfflineState,
   mergeRefreshedChallengesWithSessionQueue,
+  hideQuestForSession,
   moveDeferredChallengeToBack,
   normalizeChallengePin,
   overlayCachedTeaserComments,
+  pinChallengedFirst,
   prefetchChallengeTeaserPhotos,
   readRankedQuestCache,
   resetSessionChallengeCache,
+  withoutHiddenQuests,
   writeRankedQuestCache,
 } from '@/components/quests/questModel';
 import Card from '@/components/ui/Card';
@@ -82,9 +81,9 @@ const FOCUS_REFRESH_MS = 2 * 60 * 1000;
 const CARD_ASPECT_RATIO = 3 / 4;
 const SWIPE_THRESHOLD = 110;
 const SWIPE_UP_THRESHOLD = 110;
-const LONG_PRESS_DELAY_MS = 380;
-const LONG_PRESS_CANCEL_DISTANCE = 8;
 const TAP_OPEN_MAX_DISTANCE = 8;
+// A single tap opens the options popup only once this window passes without a second tap (= View photos).
+const DOUBLE_TAP_MS = 300;
 
 export default function ActiveChallengesScreen() {
   const router = useRouter();
@@ -104,8 +103,6 @@ export default function ActiveChallengesScreen() {
   const [queueMode, setQueueMode] = useState('all');
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [challengeOptions, setChallengeOptions] = useState(null);
-  const [challengeMenuSize, setChallengeMenuSize] = useState(PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE);
-  const [activeChallengeOptionId, setActiveChallengeOptionId] = useState(null);
   const [questSearchInput, setQuestSearchInput] = useState('');
   const [forceQuestSearch, setForceQuestSearch] = useState(false);
   const [selectedQuestFilter, setSelectedQuestFilter] = useState('all');
@@ -121,10 +118,7 @@ export default function ActiveChallengesScreen() {
   const cardPan = useRef(new Animated.ValueXY()).current;
   const scopeContentAnim = useRef(new Animated.Value(1)).current;
   const swipeAnimatingPinId = useRef(null);
-  const longPressTimerRef = useRef(null);
-  const longPressTriggeredRef = useRef(false);
-  const challengeOptionLayoutsRef = useRef({});
-  const lastMenuTouchPointRef = useRef(null);
+  const tapTimerRef = useRef(null);
 
   const stageWidth = stageSize.width || Math.max(windowWidth - space.s4 * 2, 0);
   const stageHeight = stageSize.height || Math.max(windowHeight - 200, 0);
@@ -207,7 +201,7 @@ export default function ActiveChallengesScreen() {
   const scopedChallenges = useMemo(() => {
     if (selectedQuestScope === 'friends') {
       return challenges.filter((challenge) => (
-        challenge?.isFriendPin || (Number.isFinite(challenge?.friendParticipantCount) && challenge.friendParticipantCount > 0)
+        challenge?.isFriendPin || challenge?.challengeBanner || (Number.isFinite(challenge?.friendParticipantCount) && challenge.friendParticipantCount > 0)
       ));
     }
     return challenges;
@@ -250,119 +244,23 @@ export default function ActiveChallengesScreen() {
   const showAdminQuestTools = isAdminUid(user?.uid);
   const panTargetPinId = swipeAnimatingPinId.current ?? activeChallenge?.pinId ?? null;
   const questTutorialWidth = Math.min(360, Math.max(300, windowWidth - 40));
-  const challengeOptionsPosition = useMemo(() => {
-    if (!challengeOptions) return null;
-
-    return getPressHoldActionMenuPosition({
-      anchorX: challengeOptions.x,
-      anchorY: challengeOptions.y,
-      menuSize: challengeMenuSize,
-      windowWidth,
-      windowHeight,
-      topInset: insets.top,
-      bottomInset: footerSafePadding,
-    });
-  }, [challengeMenuSize, challengeOptions, footerSafePadding, insets.top, windowHeight, windowWidth]);
-
-  const challengeOptionSections = useMemo(() => ([
-    {
-      id: 'primary',
-      layout: 'row',
-      options: [
-        {
-          id: 'share',
-          label: 'Share',
-          iconName: 'share',
-        },
-        {
-          id: 'save',
-          label: 'Save',
-          iconName: queueMode === 'saved' ? 'bookmark' : 'bookmark-border',
-        },
-        {
-          id: 'join',
-          label: 'Join',
-          iconName: 'photo-camera',
-        },
-      ],
-    },
-    {
-      id: 'secondary',
-      layout: 'list',
-      options: [
-        {
-          id: 'view_photos',
-          label: 'View Photos',
-          iconName: 'photo-library',
-        },
-        {
-          id: 'report',
-          label: 'Report',
-          iconName: 'outlined-flag',
-          iconColor: colors.danger,
-          iconBackgroundColor: 'rgba(220,38,38,0.09)',
-          textColor: colors.danger,
-        },
-      ],
-    },
-  ]), [colors.danger, queueMode]);
-  const challengeMenuOptionsById = useMemo(
-    () => new Map(
-      challengeOptionSections.flatMap((section) =>
-        (Array.isArray(section?.options) ? section.options : []).map((option) => [option.id, option])
-      )
-    ),
-    [challengeOptionSections]
-  );
-
-  const clearLongPressTimer = useCallback(() => {
-    if (longPressTimerRef.current) {
-      globalThis.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
 
   const dismissQuestTutorial = useCallback(() => {
     if (!showQuestTutorial) return;
     advanceAppTutorial(APP_TUTORIAL_STEPS.QUESTS_TAB);
   }, [advanceAppTutorial, showQuestTutorial]);
 
-  const setHighlightedChallengeOption = useCallback((optionId) => {
-    setActiveChallengeOptionId((prev) => (prev === optionId ? prev : optionId));
-  }, []);
-
-  const resolveChallengeOptionAtPoint = useCallback((pointX, pointY) => (
-    getPressHoldActionMenuOptionAtPoint({
-      optionLayouts: challengeOptionLayoutsRef.current,
-      pointX,
-      pointY,
-    })
-  ), []);
-
-  const syncChallengeOptionHighlight = useCallback((pointX, pointY) => {
-    lastMenuTouchPointRef.current = { x: pointX, y: pointY };
-    const nextOptionId = resolveChallengeOptionAtPoint(pointX, pointY);
-    setHighlightedChallengeOption(nextOptionId);
-    return nextOptionId;
-  }, [resolveChallengeOptionAtPoint, setHighlightedChallengeOption]);
-
-  const triggerMenuOpenHaptic = useCallback(() => {
-    press();
-  }, []);
-
-  const triggerMenuSelectionHaptic = useCallback(() => {
-    tap();
+  const clearTapTimer = useCallback(() => {
+    if (tapTimerRef.current) {
+      globalThis.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
   }, []);
 
   const closeChallengeOptions = useCallback(() => {
-    clearLongPressTimer();
-    longPressTriggeredRef.current = false;
-    challengeOptionLayoutsRef.current = {};
-    lastMenuTouchPointRef.current = null;
-    setActiveChallengeOptionId(null);
-    setChallengeMenuSize(PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE);
+    clearTapTimer();
     setChallengeOptions(null);
-  }, [clearLongPressTimer]);
+  }, [clearTapTimer]);
 
   const resetCardPosition = useCallback(() => {
     Animated.spring(cardPan, {
@@ -373,11 +271,14 @@ export default function ActiveChallengesScreen() {
     }).start();
   }, [cardPan]);
 
+  useEffect(() => clearTapTimer, [clearTapTimer]);
+
+  // Hand the card's pan values to the native driver once, up front. Otherwise the first drag after a fresh
+  // load runs through the JS-driven path (a JS round trip per frame) and only later drags, after the first
+  // release started a native animation, are smooth.
   useEffect(() => {
-    return () => {
-      clearLongPressTimer();
-    };
-  }, [clearLongPressTimer]);
+    Animated.timing(cardPan, { toValue: { x: 0, y: 0 }, duration: 1, useNativeDriver: true }).start();
+  }, [cardPan]);
 
   useEffect(() => {
     resetSessionChallengeCache(user?.uid);
@@ -420,9 +321,10 @@ export default function ActiveChallengesScreen() {
     if (!force && mode === 'all') {
       const { challenges: cachedChallenges, hadCache } = await readRankedQuestCache(user?.uid);
       if (hadCache) {
-        SESSION_CHALLENGE_CANONICAL_CACHE.all = cachedChallenges;
-        SESSION_CHALLENGE_CACHE.all = cachedChallenges;
-        setChallenges(cachedChallenges);
+        const visibleCached = pinChallengedFirst(withoutHiddenQuests(cachedChallenges), SESSION_DEFERRED_CHALLENGE_PIN_IDS);
+        SESSION_CHALLENGE_CANONICAL_CACHE.all = visibleCached;
+        SESSION_CHALLENGE_CACHE.all = visibleCached;
+        setChallenges(visibleCached);
         setLoading(false);
         hydratedFromDiskCache = true;
       }
@@ -444,7 +346,7 @@ export default function ActiveChallengesScreen() {
           isSaved: mode === 'saved' || SESSION_SAVED_PIN_IDS.has(pinId),
         });
       });
-      const hydratedChallenges = await overlayCachedTeaserComments(normalizedChallenges);
+      const hydratedChallenges = withoutHiddenQuests(await overlayCachedTeaserComments(normalizedChallenges));
       if (
         mode === 'all' &&
         hydratedChallenges.length === 0 &&
@@ -479,13 +381,15 @@ export default function ActiveChallengesScreen() {
       }
       if (mode === 'all') {
         SESSION_CHALLENGE_CANONICAL_CACHE.all = hydratedChallenges;
-        const { challenges: mergedChallenges, deferredPinIds } = mergeRefreshedChallengesWithSessionQueue(
+        const { challenges: mergedRaw, deferredPinIds } = mergeRefreshedChallengesWithSessionQueue(
           SESSION_CHALLENGE_CACHE.all,
           hydratedChallenges,
           SESSION_DEFERRED_CHALLENGE_PIN_IDS
         );
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
         SESSION_DEFERRED_CHALLENGE_PIN_IDS.push(...deferredPinIds);
+        // Friends' challenges lead the deck (Explore and Friends) until accepted, declined or skipped.
+        const mergedChallenges = pinChallengedFirst(mergedRaw, deferredPinIds);
         SESSION_CHALLENGE_CACHE.all = mergedChallenges;
         prefetchChallengeTeaserPhotos(mergedChallenges);
         if (user?.uid) {
@@ -512,7 +416,7 @@ export default function ActiveChallengesScreen() {
     loadChallenges({ showSpinner: true, mode: queueMode });
   }, [loadChallenges, queueMode]);
 
-  // No refresh button: quietly refetch when the tab regains focus, at most every couple of minutes,
+  // Besides the reload button, quietly refetch when the tab regains focus, at most every couple of minutes,
   // so new daily quests and incoming challenges show up.
   const lastFocusRefreshRef = useRef(Date.now());
   useFocusEffect(useCallback(() => {
@@ -520,6 +424,13 @@ export default function ActiveChallengesScreen() {
     lastFocusRefreshRef.current = Date.now();
     void loadChallenges({ showSpinner: false, mode: queueMode, force: true });
   }, [loadChallenges, queueMode]));
+
+  // The reload button (flaky internet): refetch now, say so if it didn't work.
+  const handleReload = useCallback(async () => {
+    lastFocusRefreshRef.current = Date.now();
+    const ok = await loadChallenges({ showSpinner: false, mode: queueMode, force: true });
+    if (!ok) showToast("Couldn't refresh. Try again.", 2500);
+  }, [loadChallenges, queueMode, showToast]);
 
   useEffect(() => {
     const prevStateById = new Map();
@@ -557,7 +468,6 @@ export default function ActiveChallengesScreen() {
       }
 
       if (anyCompleted) {
-        showToast('Quest created!', 2200);
         void loadChallenges({ showSpinner: false, force: true });
       }
     });
@@ -589,18 +499,14 @@ export default function ActiveChallengesScreen() {
   const handleQuestScopePress = useCallback((scopeId) => {
     if (!scopeId || scopeId === selectedQuestScope) return;
     tap();
+    // Switch right away and fade the new content in (no fade-out first: that was a dead 120ms before anything moved).
+    setSelectedQuestScope(scopeId);
+    scopeContentAnim.setValue(0.4);
     Animated.timing(scopeContentAnim, {
-      toValue: 0,
-      duration: 120,
+      toValue: 1,
+      duration: 160,
       useNativeDriver: true,
-    }).start(() => {
-      setSelectedQuestScope(scopeId);
-      Animated.timing(scopeContentAnim, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }).start();
-    });
+    }).start();
   }, [scopeContentAnim, selectedQuestScope]);
 
   const handleToggleSearch = useCallback(() => {
@@ -800,23 +706,6 @@ export default function ActiveChallengesScreen() {
     showToast('Challenge declined', 2200);
   }, [showToast]);
 
-  const handleSaveChallenge = useCallback(async (challenge) => {
-    if (!challenge?.pinId) return;
-    dismissQuestTutorial();
-    const result = await saveQuest(challenge.pinId);
-    if (!result?.success) {
-      showToast('Save failed', 2500);
-      return;
-    }
-    syncChallengeSavedState(challenge, true);
-    setShowSavedQueueHint(true);
-    if (result?.alreadySaved || queueMode === 'saved') {
-      showToast('Already saved', 2200);
-      return;
-    }
-    showToast('Saved for later', 2200);
-  }, [dismissQuestTutorial, queueMode, showToast, syncChallengeSavedState]);
-
   const toggleChallengeSavedState = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
@@ -856,59 +745,64 @@ export default function ActiveChallengesScreen() {
     }));
   }, [dismissQuestTutorial, router]);
 
-  const handleChallengeMenuSelection = useCallback(async (option, challengeOverride = null) => {
-    const challenge = challengeOverride || challengeOptions?.challenge;
-    if (!option?.id || !challenge) {
-      closeChallengeOptions();
+  // Reporting hides the quest from the reporter at once (deck, session caches and later refetches).
+  const handleReportChallenge = useCallback(async (challenge) => {
+    if (!challenge?.pinId) return;
+    // No quest-level report type: report the quest's lead photo.
+    if (!challenge.teaserPhotoId) {
+      showToast('Nothing to report yet', 2200);
       return;
     }
+    hideQuestForSession(challenge.pinId);
+    setChallenges((prev) => withoutHiddenQuests(prev));
+    showToast('Reported', 2000);
+    const ok = await reportContent('photo', challenge.teaserPhotoId);
+    if (!ok) showToast('Report failed', 2500);
+  }, [showToast]);
 
+  const handleOptionAction = useCallback((actionId) => {
+    const challenge = challengeOptions?.challenge;
     closeChallengeOptions();
-    triggerMenuSelectionHaptic();
-
-    if (option.id === 'share') {
-      await handleShareChallenge(challenge);
-      return;
-    }
-    if (option.id === 'save') {
-      await handleSaveChallenge(challenge);
-      return;
-    }
-    if (option.id === 'join') {
-      beginUploadForChallenge(challenge);
-      return;
-    }
-    if (option.id === 'view_photos') {
-      handleViewPhotos(challenge);
-      return;
-    }
+    if (!challenge) return;
+    if (actionId === 'share') handleShareChallenge(challenge);
+    else if (actionId === 'save') toggleChallengeSavedState(challenge);
+    else if (actionId === 'join') beginUploadForChallenge(challenge);
+    else if (actionId === 'view_photos') handleViewPhotos(challenge);
+    else if (actionId === 'report') handleReportChallenge(challenge);
   }, [
     beginUploadForChallenge,
     challengeOptions,
     closeChallengeOptions,
-    handleSaveChallenge,
+    handleReportChallenge,
     handleShareChallenge,
     handleViewPhotos,
-    triggerMenuSelectionHaptic,
+    toggleChallengeSavedState,
   ]);
 
-  const openChallengeOptions = useCallback((challenge, x, y) => {
+  const openChallengeOptions = useCallback((challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
-    challengeOptionLayoutsRef.current = {};
-    lastMenuTouchPointRef.current = null;
-    setActiveChallengeOptionId(null);
-    setChallengeMenuSize(PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE);
-    cardPan.stopAnimation();
-    cardPan.setValue({ x: 0, y: 0 });
-    setChallengeOptions({ challenge, x, y });
-    triggerMenuOpenHaptic();
-  }, [cardPan, dismissQuestTutorial, triggerMenuOpenHaptic]);
+    setChallengeOptions({ challenge });
+    press();
+  }, [dismissQuestTutorial]);
+
+  // Tap = options popup (after the double-tap window); a second tap inside the window = View photos.
+  const handleCardTap = useCallback((challenge) => {
+    if (tapTimerRef.current) {
+      clearTapTimer();
+      handleViewPhotos(challenge);
+      return;
+    }
+    tapTimerRef.current = globalThis.setTimeout(() => {
+      tapTimerRef.current = null;
+      openChallengeOptions(challenge);
+    }, DOUBLE_TAP_MS);
+  }, [clearTapTimer, handleViewPhotos, openChallengeOptions]);
 
   const commitSwipe = useCallback((direction) => {
     if (swipeLocked || !activeChallenge) return;
     dismissQuestTutorial();
-    closeChallengeOptions();
+    closeChallengeOptions(); // also cancels a pending single-tap
     const topChallenge = activeChallenge;
     swipeAnimatingPinId.current = topChallenge.pinId;
     const isSave = direction === 'save';
@@ -952,57 +846,16 @@ export default function ActiveChallengesScreen() {
     swipeLocked,
   ]);
 
-  const startLongPress = useCallback((challenge, x, y) => {
-    clearLongPressTimer();
-    longPressTriggeredRef.current = false;
-    if (swipeLocked || challengeOptions || !challenge?.pinId) return;
-
-    longPressTimerRef.current = globalThis.setTimeout(() => {
-      longPressTimerRef.current = null;
-      longPressTriggeredRef.current = true;
-      openChallengeOptions(challenge, x, y);
-    }, LONG_PRESS_DELAY_MS);
-  }, [challengeOptions, clearLongPressTimer, openChallengeOptions, swipeLocked]);
-
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => !interactionLocked && !!activeChallenge,
     onMoveShouldSetPanResponder: (_, gestureState) =>
       !interactionLocked &&
       !!activeChallenge &&
       (Math.abs(gestureState.dx) > 6 || Math.abs(gestureState.dy) > 6),
-    onPanResponderGrant: (_, gestureState) => {
-      startLongPress(activeChallenge, gestureState.x0, gestureState.y0);
-    },
     onPanResponderMove: (_, gestureState) => {
-      if (
-        Math.abs(gestureState.dx) > LONG_PRESS_CANCEL_DISTANCE ||
-        Math.abs(gestureState.dy) > LONG_PRESS_CANCEL_DISTANCE
-      ) {
-        clearLongPressTimer();
-      }
-      if (longPressTriggeredRef.current || challengeOptions) {
-        syncChallengeOptionHighlight(gestureState.moveX, gestureState.moveY);
-        return;
-      }
       cardPan.setValue({ x: gestureState.dx, y: gestureState.dy });
     },
     onPanResponderRelease: (_, gestureState) => {
-      clearLongPressTimer();
-      if (longPressTriggeredRef.current || challengeOptions) {
-        const selectedOptionId = syncChallengeOptionHighlight(
-          gestureState.moveX || gestureState.x0,
-          gestureState.moveY || gestureState.y0
-        );
-        longPressTriggeredRef.current = false;
-        cardPan.setValue({ x: 0, y: 0 });
-        const selectedOption = challengeMenuOptionsById.get(selectedOptionId);
-        if (selectedOption && challengeOptions?.challenge) {
-          handleChallengeMenuSelection(selectedOption, challengeOptions.challenge);
-          return;
-        }
-        closeChallengeOptions();
-        return;
-      }
       if (
         gestureState.dy < -SWIPE_UP_THRESHOLD &&
         Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.05
@@ -1023,35 +876,22 @@ export default function ActiveChallengesScreen() {
         Math.abs(gestureState.dy) <= TAP_OPEN_MAX_DISTANCE &&
         activeChallenge?.pinId
       ) {
-        openChallengeOptions(
-          activeChallenge,
-          gestureState.moveX || gestureState.x0,
-          gestureState.moveY || gestureState.y0
-        );
+        cardPan.setValue({ x: 0, y: 0 });
+        handleCardTap(activeChallenge);
         return;
       }
       resetCardPosition();
     },
     onPanResponderTerminate: () => {
-      clearLongPressTimer();
-      longPressTriggeredRef.current = false;
-      closeChallengeOptions();
       resetCardPosition();
     },
   }), [
     cardPan,
-    challengeOptions,
-    challengeMenuOptionsById,
-    clearLongPressTimer,
-    closeChallengeOptions,
     commitSwipe,
-    handleChallengeMenuSelection,
+    handleCardTap,
     interactionLocked,
     activeChallenge,
-    openChallengeOptions,
     resetCardPosition,
-    startLongPress,
-    syncChallengeOptionHighlight,
   ]);
   const handleStageLayout = useCallback((event) => {
     const { width, height } = event.nativeEvent.layout;
@@ -1062,21 +902,6 @@ export default function ActiveChallengesScreen() {
       return { width, height };
     });
   }, []);
-  const handleChallengeMenuLayout = useCallback((layout) => {
-    if (!layout?.width || !layout?.height) return;
-    setChallengeMenuSize((prev) => {
-      if (prev.width === layout.width && prev.height === layout.height) {
-        return prev;
-      }
-      return { width: layout.width, height: layout.height };
-    });
-  }, []);
-
-  const handleChallengeMenuOptionLayout = useCallback((optionId, layout) => {
-    if (!optionId || !layout) return;
-    challengeOptionLayoutsRef.current[optionId] = layout;
-  }, []);
-
   const renderChallengeCard = useCallback((challenge, stackIndex) => {
     const isTop = stackIndex === 0;
     const isSecond = stackIndex === 1;
@@ -1097,6 +922,7 @@ export default function ActiveChallengesScreen() {
     return (
       <Animated.View
         key={challenge.pinId}
+        testID={`quest-card-${challenge.pinId}`}
         style={{
           position: 'absolute',
           width: cardWidth,
@@ -1112,7 +938,7 @@ export default function ActiveChallengesScreen() {
       >
         <QuestCardFace
           challenge={challenge}
-          active={isTop && !interactionLocked}
+          active={isTop}
           onShare={handleShareChallenge}
           onToggleSave={toggleChallengeSavedState}
           onSend={handleOpenFriendSelector}
@@ -1180,6 +1006,8 @@ export default function ActiveChallengesScreen() {
           savedHint={showSavedQueueHint}
           onToggleSaved={handleQueueModeToggle}
           controlsDisabled={interactionLocked}
+          onRefresh={handleReload}
+          refreshing={refreshing}
           showAdmin={showAdminQuestTools}
           onOpenAdminTags={() => router.push('/admin/quest-tags')}
           onOpenAdminDaily={() => router.push('/admin/daily-prompt')}
@@ -1191,8 +1019,10 @@ export default function ActiveChallengesScreen() {
           <View style={{ flex: 1, paddingBottom: tabBarInset }}>
             <DailyPromptTab />
           </View>
-        ) : (
-          <>
+        ) : null}
+        {/* The deck stays mounted (just hidden) while Daily is showing: remounting its cards, photos and
+            blurred controls is what made Daily -> Explore/Friends pause. */}
+        <View style={[styles.deckHost, selectedQuestScope === 'daily' ? styles.hidden : null]}>
           {queueMode === 'saved' ? (
             <Chip label="Saved" icon="bookmark.fill" style={{ alignSelf: 'center' }} />
           ) : null}
@@ -1260,22 +1090,14 @@ export default function ActiveChallengesScreen() {
             </Animated.View>
           </View>
 
-          <PressHoldActionMenu
-            visible={challengeOptions !== null}
-            position={challengeOptionsPosition}
-            menuSize={challengeMenuSize}
-            titleLabel="Quest Options"
-            title={challengeOptions?.challenge?.prompt || ''}
-            subtitle={challengeOptions?.challenge?.creatorHandle || null}
-            sections={challengeOptionSections}
-            activeOptionId={activeChallengeOptionId}
-            onRequestClose={closeChallengeOptions}
-            onMenuLayout={handleChallengeMenuLayout}
-            onOptionLayout={handleChallengeMenuOptionLayout}
-            onOptionPress={handleChallengeMenuSelection}
-          />
-          </>
-        )}
+          {challengeOptions ? (
+            <QuestOptionsPopup
+              challenge={challengeOptions.challenge}
+              onAction={handleOptionAction}
+              onClose={closeChallengeOptions}
+            />
+          ) : null}
+        </View>
 
         <Toast message={toastMessage} bottomOffset={toastBottomOffset} />
       </View>
@@ -1294,6 +1116,8 @@ export default function ActiveChallengesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  deckHost: { flex: 1 },
+  hidden: { display: 'none' },
   stage: {
     flex: 1,
     alignItems: 'center',

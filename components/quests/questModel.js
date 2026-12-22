@@ -53,6 +53,30 @@ export function subscribeQuestSaved(listener) {
   return () => savedListeners.delete(listener);
 }
 export const SESSION_DEFERRED_CHALLENGE_PIN_IDS = [];
+// Quests the user reported this session: hidden from the deck right away and on every refetch.
+export const SESSION_HIDDEN_PIN_IDS = new Set();
+
+export function hideQuestForSession(pinId) {
+  if (!pinId) return;
+  SESSION_HIDDEN_PIN_IDS.add(pinId);
+  const strip = (items) => (Array.isArray(items) ? items.filter((item) => item?.pinId !== pinId) : items);
+  SESSION_CHALLENGE_CACHE.all = strip(SESSION_CHALLENGE_CACHE.all);
+  SESSION_CHALLENGE_CACHE.saved = strip(SESSION_CHALLENGE_CACHE.saved);
+  SESSION_CHALLENGE_CANONICAL_CACHE.all = strip(SESSION_CHALLENGE_CANONICAL_CACHE.all);
+}
+
+export function withoutHiddenQuests(items) {
+  return Array.isArray(items) ? items.filter((item) => !SESSION_HIDDEN_PIN_IDS.has(item?.pinId)) : items;
+}
+
+// Quests a friend challenged you to go first (an invitation, not a suggestion) until you join or decline.
+// Quests you skipped this session (deferred) stay at the back. Stable otherwise.
+export function pinChallengedFirst(items, deferredPinIds = []) {
+  if (!Array.isArray(items)) return items;
+  const isPinned = (item) => !!item?.challengeBanner && !deferredPinIds.includes(item.pinId);
+  if (!items.some(isPinned)) return items;
+  return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
+}
 const rankedQuestCacheKey = (uid) => `ranked_quests_cache_${uid}`;
 const QUEST_IMAGE_PREFETCH_LIMIT = 6;
 const NEW_QUEST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
@@ -100,10 +124,15 @@ export function resetSessionChallengeCache(uid) {
   SESSION_SAVED_PIN_IDS.clear();
   savedLoaded = false;
   SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
+  SESSION_HIDDEN_PIN_IDS.clear();
 }
 
+// Offline only when the device has no connection at all. NetInfo's `isInternetReachable` is deliberately
+// ignored: it comes from a periodic probe of a third-party URL (clients3.google.com by default), which
+// times out or is blocked on VPN/proxy/restricted networks and then reports "unreachable" while our own
+// backend works fine (the false "Offline" banner).
 export function isOfflineState(state) {
-  return state?.isConnected === false || state?.isInternetReachable === false;
+  return state?.isConnected === false;
 }
 
 export function isAdminUid(uid) {

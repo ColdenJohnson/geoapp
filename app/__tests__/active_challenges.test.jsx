@@ -1,7 +1,7 @@
 /* eslint-env jest */
 import React from 'react';
 import { Share } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 jest.mock('@react-navigation/native', () => {
   const ReactActual = require('react');
@@ -36,18 +36,12 @@ jest.mock('@/lib/api', () => ({
   fetchSavedQuests: jest.fn(),
   saveQuest: jest.fn(async () => ({ success: true })),
   unsaveQuest: jest.fn(async () => ({ success: true })),
+  reportContent: jest.fn(async () => true),
 }));
 
 jest.mock('@/lib/apiClient', () => ({
   PUBLIC_BASE_URL: 'https://example.com',
   PUBLIC_WEB_URL: 'https://example.com',
-}));
-
-jest.mock('@/components/ui/PressHoldActionMenu', () => ({
-  PressHoldActionMenu: () => null,
-  PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE: { width: 240, height: 180 },
-  getPressHoldActionMenuOptionAtPoint: jest.fn(() => null),
-  getPressHoldActionMenuPosition: jest.fn(() => ({ top: 0, left: 0 })),
 }));
 
 jest.mock('@/components/ui/Toast', () => ({
@@ -383,6 +377,117 @@ describe('ActiveChallengesScreen search', () => {
     const { findByText } = renderScreen({ user: { uid: 'user-offline' } });
 
     expect(await findByText('Offline mode. Quests may be outdated.')).toBeTruthy();
+  });
+
+  it('does not show the offline banner when only the reachability probe fails', async () => {
+    AsyncStorage.getItem.mockResolvedValue(JSON.stringify({
+      challenges: [createCachedChallenge('cached-quest-1', 'Cached quest')],
+      fetchedAt: Date.now(),
+    }));
+    NetInfo.fetch.mockResolvedValue({ isConnected: true, isInternetReachable: false });
+
+    const { findByText, queryByText } = renderScreen({ user: { uid: 'user-probe' } });
+
+    expect(await findByText(/Cat quest/)).toBeTruthy();
+    expect(queryByText('Offline mode. Quests may be outdated.')).toBeNull();
+  });
+
+  it('leads with a challenged quest and labels who challenged you', async () => {
+    fetchRankedQuests.mockResolvedValue([
+      { _id: 'plain-1', message: 'Plain quest', photo_count: 1 },
+      {
+        _id: 'challenged-1',
+        message: 'Challenged quest',
+        photo_count: 1,
+        challenge_banner: { challenge_id: 'c1', sender_uid: 'u2', sender_handle: 'amy' },
+      },
+    ]);
+    const { findByText, getByTestId, queryByTestId } = renderScreen({ user: { uid: 'user-challenged' } });
+
+    expect(await findByText('@amy challenged you')).toBeTruthy();
+    expect(getByTestId('quest-card-challenge-label-challenged-1')).toBeTruthy();
+    expect(queryByTestId('quest-card-challenge-label-plain-1')).toBeNull();
+  });
+
+  it('reloads from the reload button', async () => {
+    const { getByTestId, queryByText } = renderScreen({ user: { uid: 'user-reload' } });
+    await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
+    fetchRankedQuests.mockClear();
+
+    fireEvent.press(getByTestId('quest-refresh-button'));
+
+    await waitFor(() => expect(fetchRankedQuests).toHaveBeenCalledTimes(1));
+  });
+
+  // Drives the card's PanResponder with a stationary touch (a tap).
+  function tapCard(card) {
+    const touch = (active) => ({
+      touchActive: active,
+      startPageX: 100, startPageY: 100, startTimeStamp: 1,
+      currentPageX: 100, currentPageY: 100, currentTimeStamp: 2,
+      previousPageX: 100, previousPageY: 100, previousTimeStamp: 1,
+    });
+    const event = (active) => ({
+      nativeEvent: { touches: [], changedTouches: [] },
+      touchHistory: {
+        indexOfSingleActiveTouch: active ? 0 : -1,
+        mostRecentTimeStamp: 2,
+        numberActiveTouches: active ? 1 : 0,
+        touchBank: [touch(active)],
+      },
+    });
+    fireEvent(card, 'responderGrant', event(true));
+    fireEvent(card, 'responderRelease', event(false));
+  }
+
+  it('opens the options popup on a single tap and View photos on a double tap', async () => {
+    jest.useFakeTimers();
+    try {
+      const { getByTestId, queryByTestId, queryByText } = renderScreen({ user: { uid: 'user-tap' } });
+      await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
+
+      tapCard(getByTestId('quest-card-quest-1'));
+      expect(queryByTestId('quest-options-popup')).toBeNull(); // waits out the double-tap window
+      act(() => { jest.advanceTimersByTime(300); });
+      expect(queryByTestId('quest-options-popup')).toBeTruthy();
+
+      fireEvent.press(getByTestId('quest-options-view-photos'));
+      expect(router.push).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('quest-options-popup')).toBeNull();
+
+      router.push.mockClear();
+      tapCard(getByTestId('quest-card-quest-1'));
+      act(() => { jest.advanceTimersByTime(100); });
+      tapCard(getByTestId('quest-card-quest-1'));
+      expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/view_photochallenge' }));
+      act(() => { jest.advanceTimersByTime(500); });
+      expect(queryByTestId('quest-options-popup')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reporting from the popup hides the quest and reports its lead photo', async () => {
+    const { reportContent } = require('@/lib/api');
+    fetchRankedQuests.mockResolvedValue([
+      { _id: 'q-r', message: 'Reportable quest', photo_count: 1, top_global_photo: { photo_id: 'photo-9', file_url: 'https://x/f.jpg' } },
+      { _id: 'q-ok', message: 'Fine quest', photo_count: 1 },
+    ]);
+    jest.useFakeTimers();
+    try {
+      const { getByTestId, queryByText } = renderScreen({ user: { uid: 'user-report' } });
+      await waitFor(() => expect(queryByText(/Reportable quest/)).toBeTruthy());
+
+      tapCard(getByTestId('quest-card-q-r'));
+      act(() => { jest.advanceTimersByTime(300); });
+      await act(async () => { fireEvent.press(getByTestId('quest-options-report')); });
+
+      expect(reportContent).toHaveBeenCalledWith('photo', 'photo-9');
+      expect(queryByText(/Reportable quest/)).toBeNull();
+      expect(queryByText(/Fine quest/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('preserves the visible stack while keeping deferred quests at the back on refresh', () => {
