@@ -10,6 +10,8 @@ import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
 import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
+import { showActionSheet } from '@/lib/actionSheet';
+import { shareQuest } from '@/lib/shareQuest';
 import { DUCK } from '@/lib/social';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -32,9 +34,19 @@ export const CARD_MARGIN = space.s2; // between the card and the screen edge
 export const CARD_FRAME = 6; // light frame around the photo
 // Photo width for a given card width (the card's own width minus the frame).
 export const photoWidth = (cardWidth) => cardWidth - 2 * (CARD_MARGIN + CARD_FRAME);
-const PHOTO_RATIO = 1.25; // 4:5 portrait
+const MAX_PHOTO_RATIO = 1.25; // 4:5 portrait
+const MIN_PHOTO_RATIO = 1; // square
+// Vertical space a card needs besides its photo: frame, header, two comments + "more", input, gaps.
+const CARD_CHROME = 250;
+// Photo height so one whole card (header, photo, comments, input) fits in `visibleHeight` (the screen minus
+// safe areas and the floating tab bar): 4:5 on tall screens, down to square on short ones.
+export function feedPhotoHeight(cardWidth, visibleHeight) {
+  const w = photoWidth(cardWidth);
+  const fit = visibleHeight - CARD_CHROME;
+  return Math.round(Math.min(w * MAX_PHOTO_RATIO, Math.max(w * MIN_PHOTO_RATIO, fit)));
+}
 
-function FeedCard({ item, width, me, onOpen, onOpenQuest, onOpenProfile }) {
+function FeedCard({ item, width, photoHeight, me, onOpen, onOpenQuest, onOpenProfile }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
@@ -48,6 +60,13 @@ function FeedCard({ item, width, me, onOpen, onOpenQuest, onOpenProfile }) {
 
   const open = useCallback(() => onOpen?.(item), [item, onOpen]);
   const react = useCallback((emoji) => { reactToFeedItem(item.id, emoji); }, [item?.id]);
+  const openMenu = useCallback(() => {
+    showActionSheet([
+      item?.pin_id ? { label: 'View quest', onPress: () => onOpenQuest?.(item) } : null,
+      item?.actor?.uid ? { label: 'View profile', onPress: () => onOpenProfile?.(item.actor.uid) } : null,
+      item?.pin_id ? { label: 'Share quest', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
+    ]);
+  }, [item, onOpenProfile, onOpenQuest]);
   const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me); }, [item?.id, me]);
 
   return (
@@ -69,7 +88,7 @@ function FeedCard({ item, width, me, onOpen, onOpenQuest, onOpenProfile }) {
         ) : <View style={styles.spacer} />}
         <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{meta}</Text>
         {hasPhoto ? (
-          <PressableScale onPress={open} hitSlop={8} accessibilityLabel="More" style={styles.more}>
+          <PressableScale onPress={openMenu} hitSlop={8} accessibilityLabel="More" style={styles.more}>
             <IconSymbol name="ellipsis" size={16} color={colors.textMuted} weight="bold" />
           </PressableScale>
         ) : null}
@@ -81,7 +100,7 @@ function FeedCard({ item, width, me, onOpen, onOpenQuest, onOpenProfile }) {
             photo={photo}
             itemId={item.id}
             width={w}
-            height={Math.round(w * PHOTO_RATIO)}
+            height={photoHeight}
             disabled={!item?.pin_id}
             onOpen={open}
             onDoubleTap={canReact ? () => react(DUCK) : undefined}

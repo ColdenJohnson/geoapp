@@ -9,10 +9,8 @@ import {
   SafeAreaView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -38,13 +36,14 @@ import usePhotoComments from '@/components/photo/usePhotoComments';
 import usePinPhotos from '@/components/photo/usePinPhotos';
 import useQuestPrompt from '@/components/photo/useQuestPrompt';
 import { ReactionPicker, ReactionPills } from '@/components/social';
-import { PressHoldActionMenu } from '@/components/ui/PressHoldActionMenu';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
+import { showActionSheet } from '@/lib/actionSheet';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
 import { goBackOrHome } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
+import { shareQuest } from '@/lib/shareQuest';
 import { DUCK, applyReactionChange, sendReaction } from '@/lib/social';
 import {
   removeUploadQueueItem,
@@ -56,11 +55,6 @@ import { type } from '@/theme/typography';
 
 // Moved to lib/social (shared with the feed); re-exported so existing imports keep working.
 export { REACTION_EMOJIS } from '@/lib/social';
-
-const MENU_WIDTH = 236;
-const MENU_OPTION_HEIGHT = 56;
-const MENU_CHROME_HEIGHT = 86; // header + section padding
-const HEADER_HEIGHT = 60; // PhotoHeader: 44pt buttons + vertical padding
 
 export default function ViewPhotoScreen() {
   const { pinId: pinIdParam, photoId: photoIdParam, instant: instantParam, message: messageParam } = useLocalSearchParams();
@@ -82,8 +76,6 @@ export default function ViewPhotoScreen() {
 
   const isInstant = firstParamValue(instantParam) === '1';
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const { message: toastMessage, show: showToast } = useToast(3500);
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -100,7 +92,6 @@ export default function ViewPhotoScreen() {
   const [reactions, setReactions] = useState([]);
   const [myReaction, setMyReaction] = useState(null);
   const [reactionPickerVisible, setReactionPickerVisible] = useState(false);
-  const [menuPosition, setMenuPosition] = useState(null);
 
   const isMountedRef = useRef(true);
   const missingParamsHandledRef = useRef(false);
@@ -414,35 +405,16 @@ export default function ViewPhotoScreen() {
     user?.uid,
   ]);
 
-  // The ••• menu: raw download and delete (only what applies to this photo).
-  const menuOptions = useMemo(() => (selectedPhotoCanDelete ? [
-    {
-      id: 'save',
-      label: 'Save photo',
-      accessibilityLabel: 'Save photo to camera roll',
-      iconName: 'file-download',
-    },
-    {
-      id: 'delete',
-      label: 'Delete',
-      accessibilityLabel: 'Delete your photo',
-      iconName: 'delete-outline',
-      iconColor: colors.danger,
-      textColor: colors.danger,
-    },
-  ] : []), [colors.danger, selectedPhotoCanDelete]);
-  const menuSize = { width: MENU_WIDTH, height: MENU_CHROME_HEIGHT + menuOptions.length * MENU_OPTION_HEIGHT };
-
-  // The menu drops from the ••• button at the top right.
+  // The ••• menu: what applies to this photo (raw download and delete for your own, profile, share the quest).
   const openMenu = useCallback(() => {
-    setMenuPosition({ left: windowWidth - MENU_WIDTH - space.s4, top: insets.top + HEADER_HEIGHT });
-  }, [insets.top, windowWidth]);
-
-  const handleMenuOption = useCallback((option) => {
-    setMenuPosition(null);
-    if (option?.id === 'save') void saveSelectedPhotoToLibrary();
-    if (option?.id === 'delete') confirmDeleteSelectedPhoto();
-  }, [confirmDeleteSelectedPhoto, saveSelectedPhotoToLibrary]);
+    const uploader = selectedPhoto?.created_by;
+    showActionSheet([
+      selectedPhotoCanDelete ? { label: 'Save photo', onPress: () => { void saveSelectedPhotoToLibrary(); } } : null,
+      uploader && uploader !== user?.uid ? { label: 'View profile', onPress: () => navigateToUserProfile(uploader) } : null,
+      { label: 'Share quest', onPress: () => { void shareQuest(pinId, questPrompt); } },
+      selectedPhotoCanDelete ? { label: 'Delete', destructive: true, onPress: confirmDeleteSelectedPhoto } : null,
+    ]);
+  }, [confirmDeleteSelectedPhoto, navigateToUserProfile, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?.created_by, selectedPhotoCanDelete, user?.uid]);
 
   const uploaderUid = selectedPhoto?.created_by || null;
   const uploader = uploaderUid && uploaderUid === user?.uid
@@ -466,7 +438,7 @@ export default function ViewPhotoScreen() {
         onBack={closePhotoDetail}
         onOpenProfile={selectedPhoto?.created_by ? () => navigateToUserProfile(selectedPhoto.created_by) : null}
         onOpenQuest={closePhotoDetail}
-        onMore={menuOptions.length > 0 ? openMenu : null}
+        onMore={openMenu}
       />
 
       {loading ? (
@@ -546,16 +518,6 @@ export default function ViewPhotoScreen() {
         selected={myReaction}
         onSelect={handleReact}
         onClose={() => setReactionPickerVisible(false)}
-      />
-      <PressHoldActionMenu
-        visible={Boolean(menuPosition)}
-        position={menuPosition}
-        menuSize={menuSize}
-        titleLabel="Photo"
-        title={selectedPhoto?.created_by_handle ? `@${selectedPhoto.created_by_handle}` : 'Photo'}
-        sections={[{ id: 'actions', options: menuOptions }]}
-        onOptionPress={handleMenuOption}
-        onRequestClose={() => setMenuPosition(null)}
       />
       <Toast message={toastMessage} bottomOffset={100} />
     </SafeAreaView>

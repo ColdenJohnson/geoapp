@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
@@ -80,6 +80,8 @@ jest.mock('@/hooks/usePalette', () => {
   return { usePalette: () => palette, useIsDarkMode: () => true };
 });
 
+jest.mock('@/lib/actionSheet', () => ({ showActionSheet: jest.fn() }));
+
 jest.mock('@/components/ui/Toast', () => ({
   Toast: () => null,
   useToast: () => ({ message: null, show: jest.fn() }),
@@ -104,12 +106,14 @@ const FileSystem = require('expo-file-system');
 const MediaLibrary = require('expo-media-library');
 const { addPhotoReaction, fetchPhotosByPinId } = require('@/lib/api');
 const { ActivityIndicator, Image } = require('react-native');
+const { showActionSheet } = require('@/lib/actionSheet');
 const { default: ViewPhotoScreen, REACTION_EMOJIS } = require('../view_photo');
 
-// Opens the ••• menu and returns the option with this accessibility label.
-async function openMenuOption(screen, label) {
+// Opens the ••• menu and runs the action with this label.
+async function runMenuAction(screen, label) {
   fireEvent.press(await screen.findByLabelText('More'));
-  return screen.findByLabelText(label);
+  const actions = showActionSheet.mock.calls.at(-1)[0].filter(Boolean);
+  await act(async () => { actions.find((a) => a.label === label).onPress(); });
 }
 
 describe('view_photo', () => {
@@ -145,7 +149,7 @@ describe('view_photo', () => {
 
   it('saves the raw photo without the watermark endpoint and cleans up the temp file', async () => {
     const screen = render(<ViewPhotoScreen />);
-    fireEvent.press(await openMenuOption(screen, 'Save photo to camera roll'));
+    await runMenuAction(screen, 'Save photo');
 
     await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalled());
     expect(FileSystem.downloadAsync).toHaveBeenCalledTimes(1);
@@ -157,7 +161,7 @@ describe('view_photo', () => {
   it('does not save to the library when the download fails', async () => {
     FileSystem.downloadAsync.mockResolvedValueOnce({ uri: 'file:///cache/x.jpg', status: 404 });
     const screen = render(<ViewPhotoScreen />);
-    fireEvent.press(await openMenuOption(screen, 'Save photo to camera roll'));
+    await runMenuAction(screen, 'Save photo');
 
     await waitFor(() => expect(FileSystem.deleteAsync).toHaveBeenCalled());
     expect(MediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
