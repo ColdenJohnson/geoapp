@@ -1,61 +1,28 @@
-import { useMemo } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Switch } from 'react-native';
 
+import { ListRow } from '@/components/ui/GroupedList';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { tap } from '@/lib/haptics';
 
-export function PreferenceToggleRow({
-  label,
-  description,
-  value,
-  onValueChange,
-  disabled = false,
-  style,
-}) {
+// A ListRow with a Switch on the right. Use as a direct child of <GroupedList>.
+export function PreferenceToggleRow({ label, icon, value, onValueChange, disabled = false, last, testID }) {
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
   return (
-    <View style={[styles.row, style]}>
-      <View style={styles.textWrap}>
-        <Text style={styles.label}>{label}</Text>
-        {typeof description === 'string' && description.trim() ? (
-          <Text style={styles.description}>{description}</Text>
-        ) : null}
-      </View>
-      <Switch
-        value={!!value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor={colors.bg}
-      />
-    </View>
+    <ListRow
+      icon={icon}
+      label={label}
+      last={last}
+      testID={testID}
+      right={(
+        <Switch
+          value={!!value}
+          onValueChange={(next) => { tap(); onValueChange?.(next); }}
+          disabled={disabled}
+          accessibilityLabel={label}
+          trackColor={{ false: colors.chip, true: colors.accent }}
+          thumbColor="#FFFFFF"
+        />
+      )}
+    />
   );
-}
-
-function createStyles(colors) {
-  return StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    textWrap: {
-      flex: 1,
-      gap: 2,
-    },
-    label: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-      letterSpacing: 0.2,
-    },
-    description: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      lineHeight: 18,
-    },
-  });
 }

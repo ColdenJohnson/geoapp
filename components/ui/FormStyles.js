@@ -1,17 +1,16 @@
 // components/ui/FormStyles.js
 import { StyleSheet } from 'react-native';
-import { spacing, radii, shadows } from '@/theme/tokens';
+import { space, radii } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
+// v2: quiet, borderless fields and cards separated by surface color only.
 export function createFormStyles(colors) {
   return StyleSheet.create({
     input: {
       height: 52,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radii.md,
-      backgroundColor: colors.bg,
-      paddingHorizontal: spacing.md,
+      borderRadius: radii.media,
+      backgroundColor: colors.surface,
+      paddingHorizontal: space.s4,
       ...textStyles.input,
       color: colors.text,
     },
@@ -19,12 +18,9 @@ export function createFormStyles(colors) {
       height: 44,
     },
     card: {
-      backgroundColor: colors.bg,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radii.lg,
-      padding: spacing.lg,
-      ...shadows.chip,
+      backgroundColor: colors.surface,
+      borderRadius: radii.card,
+      padding: space.s4,
     },
     helperText: {
       ...textStyles.bodySmall,

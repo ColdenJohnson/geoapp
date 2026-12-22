@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import EditProfileScreen from '@/app/edit_profile';
 import { AuthContext } from '@/hooks/AuthContext';
 
@@ -33,7 +33,6 @@ jest.mock('@react-native-firebase/storage', () => () => ({
   }),
 }));
 
-const { router } = require('expo-router');
 const { setUserHandle, updateUserProfile } = require('@/lib/api');
 
 function renderScreen(overrides = {}) {
@@ -63,30 +62,63 @@ function renderScreen(overrides = {}) {
 describe('EditProfileScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    router.back.mockClear();
+  });
+
+  it('shows the current values in grouped rows', () => {
+    const { getByText } = renderScreen();
+    expect(getByText('Tester')).toBeTruthy();
+    expect(getByText('@valid_name')).toBeTruthy();
+    expect(getByText('Hello')).toBeTruthy();
   });
 
   it('blocks invalid handles on the client', () => {
-    const { getByDisplayValue, getByText } = renderScreen();
+    const { getByTestId, getByText, getByLabelText } = renderScreen();
 
-    fireEvent.changeText(getByDisplayValue('valid_name'), 'bad handle');
+    fireEvent.press(getByTestId('edit-handle'));
+    fireEvent.changeText(getByTestId('field-editor-input'), 'bad handle');
 
     expect(getByText('Handle must be 3-20 letters, numbers, or underscores.')).toBeTruthy();
-
-    fireEvent.press(getByText('Save'));
-
-    expect(router.back).not.toHaveBeenCalled();
+    fireEvent.press(getByLabelText('Save'));
     expect(setUserHandle).not.toHaveBeenCalled();
   });
 
-  it('saves and exits when the handle is valid', async () => {
-    const { getByDisplayValue, getByText } = renderScreen();
+  it('saves a valid handle and closes the editor', async () => {
+    const { getByTestId, getByLabelText, queryByTestId } = renderScreen();
 
-    fireEvent.changeText(getByDisplayValue('valid_name'), 'valid_name_2');
-    fireEvent.press(getByText('Save'));
+    fireEvent.press(getByTestId('edit-handle'));
+    fireEvent.changeText(getByTestId('field-editor-input'), 'valid_name_2');
+    await act(async () => { fireEvent.press(getByLabelText('Save')); });
 
-    expect(router.back).toHaveBeenCalled();
-    await waitFor(() => expect(setUserHandle).toHaveBeenCalledWith('valid_name_2'));
+    expect(setUserHandle).toHaveBeenCalledWith('valid_name_2');
+    await waitFor(() => expect(queryByTestId('field-editor-input')).toBeNull());
+  });
+
+  it('keeps the editor open and shows the server error when the handle is taken', async () => {
+    setUserHandle.mockResolvedValueOnce({ success: false, error: 'Handle already taken' });
+    const { getByTestId, getByLabelText, getByText } = renderScreen();
+
+    fireEvent.press(getByTestId('edit-handle'));
+    fireEvent.changeText(getByTestId('field-editor-input'), 'taken_name');
+    await act(async () => { fireEvent.press(getByLabelText('Save')); });
+
+    expect(getByText('Handle already taken')).toBeTruthy();
+    expect(getByTestId('field-editor-input')).toBeTruthy();
+  });
+
+  it('saves the display name and the bio (with a character count)', async () => {
+    const { getByTestId, getByLabelText, getByText } = renderScreen();
+
+    fireEvent.press(getByTestId('edit-name'));
+    fireEvent.changeText(getByTestId('field-editor-input'), 'New Name');
+    await act(async () => { fireEvent.press(getByLabelText('Save')); });
+    expect(updateUserProfile).toHaveBeenCalledWith('user-1', { display_name: 'New Name' });
+
+    fireEvent.press(getByTestId('edit-bio'));
+    expect(getByText('5/100')).toBeTruthy();
+    fireEvent.changeText(getByTestId('field-editor-input'), 'Hi there');
+    expect(getByText('8/100')).toBeTruthy();
+    await act(async () => { fireEvent.press(getByLabelText('Save')); });
+    expect(updateUserProfile).toHaveBeenCalledWith('user-1', { bio: 'Hi there' });
   });
 
   it('persists theme preference changes immediately', async () => {
@@ -95,16 +127,6 @@ describe('EditProfileScreen', () => {
     fireEvent.press(getByText('Light'));
 
     await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { theme_preference: 'light' }));
-  });
-
-  it('renders the bio field as a fixed two-line multiline input', () => {
-    const { getByDisplayValue } = renderScreen();
-
-    const bioInput = getByDisplayValue('Hello');
-
-    expect(bioInput.props.multiline).toBe(true);
-    expect(bioInput.props.numberOfLines).toBe(2);
-    expect(bioInput.props.scrollEnabled).toBe(false);
   });
 
   it('persists the hide gallery toggle and drops the removed settings', async () => {

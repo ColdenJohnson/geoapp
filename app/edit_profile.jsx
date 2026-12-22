@@ -1,6 +1,5 @@
-import { StyleSheet, TextInput, TouchableOpacity, Pressable, View, Text, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { Image } from 'expo-image';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,30 +7,33 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthContext } from '../hooks/AuthContext';
 import { updateUserProfile, setUserHandle, deleteMyAccount } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
-import { createFormStyles } from '@/components/ui/FormStyles';
-import { CTAButton } from '@/components/ui/Buttons';
+import Avatar from '@/components/friends/Avatar';
+import FieldEditorSheet from '@/components/editprofile/FieldEditorSheet';
+import Chip from '@/components/ui/Chip';
+import { GroupedList, ListRow } from '@/components/ui/GroupedList';
+import IconButton from '@/components/ui/IconButton';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { PreferenceToggleRow } from '@/components/ui/PreferenceToggleRow';
-import { spacing } from '@/theme/tokens';
-import emptyPfp from '@/assets/images/empty_pfp.png';
+import PressableScale from '@/components/ui/PressableScale';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 import * as ImagePicker from 'expo-image-picker';
 import auth from '@react-native-firebase/auth';
 import storage from '@react-native-firebase/storage';
 import { goBackOrHome } from '@/lib/navigation';
 import { normalizeThemePreference } from '@/theme/themePreference';
-import { textStyles } from '@/theme/typography';
 import { getHandleValidationMessage, normalizeHandleInput } from '@/lib/handleValidation';
 
 const BIO_MAX_LENGTH = 100;
+// New profiles are created with this placeholder bio; show it as empty.
+const DEFAULT_BIO = 'empty bio';
 
 export default function EditProfileScreen() {
   const { user, profile, setProfile, setUser } = useContext(AuthContext);
-  const [formDisplayName, setFormDisplayName] = useState('');
-  const [formBio, setFormBio] = useState('');
-  const [handleInput, setHandleInput] = useState('');
+  const [editing, setEditing] = useState(null); // 'name' | 'handle' | 'bio'
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [handleStatus, setHandleStatus] = useState(null);
   const hideGallerySyncInFlightRef = useRef(false);
   const desiredHideGalleryRef = useRef(null);
   const acknowledgedHideGalleryRef = useRef(null);
@@ -40,21 +42,9 @@ export default function EditProfileScreen() {
   const acknowledgedThemePreferenceRef = useRef(null);
   const router = useRouter();
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const formStyles = useMemo(() => createFormStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const isGalleryHidden = profile?.hide_gallery === true;
   const themePreference = normalizeThemePreference(profile?.theme_preference);
-  const trimmedHandleInput = normalizeHandleInput(handleInput);
-  const isHandleChanged = trimmedHandleInput !== '' && trimmedHandleInput !== (profile?.handle || '');
-  const handleValidationMessage = isHandleChanged ? getHandleValidationMessage(handleInput) : null;
-  const isSaveDisabled = !!handleValidationMessage;
-
-  useEffect(() => {
-    setFormDisplayName(profile?.display_name || '');
-    setFormBio((profile?.bio || '').slice(0, BIO_MAX_LENGTH));
-    setHandleInput(profile?.handle || '');
-  }, [profile?.display_name, profile?.bio, profile?.handle]);
 
   useEffect(() => {
     const value = profile?.hide_gallery === true;
@@ -193,46 +183,25 @@ export default function EditProfileScreen() {
     }
   };
 
-  const saveChanges = () => {
-    if (!user?.uid || handleValidationMessage) return;
-    setHandleStatus(null);
-    const uid = user.uid;
-    const baseProfile = profile;
-    const nextDisplayName = formDisplayName;
-    const nextBio = formBio;
-    const nextHandleInput = handleInput;
-    router.back();
-
-    void (async () => {
-      try {
-        let updatedProfile = baseProfile;
-
-        const updates = {};
-        if (nextDisplayName !== (baseProfile?.display_name || '')) updates.display_name = nextDisplayName;
-        const normalizedBio = typeof nextBio === 'string' ? nextBio.slice(0, BIO_MAX_LENGTH) : '';
-        if (normalizedBio !== (baseProfile?.bio || '')) updates.bio = normalizedBio;
-
-        if (Object.keys(updates).length > 0) {
-          const updated = await updateUserProfile(uid, updates);
-          if (updated) updatedProfile = updated;
-        }
-
-        let trimmed = nextHandleInput.trim();
-        if (trimmed.startsWith('@')) trimmed = trimmed.slice(1);
-        if (trimmed && trimmed !== (baseProfile?.handle || '')) {
-          const resp = await setUserHandle(trimmed);
-          if (resp?.success) {
-            updatedProfile = { ...(updatedProfile || baseProfile || {}), handle: resp.handle };
-          }
-        }
-
-        if (updatedProfile) {
-          setProfile(updatedProfile);
-        }
-      } catch (error) {
-        console.error('Edit profile background save failed:', error);
+  // Each editor saves on its own. Resolves with an error message to keep the sheet open.
+  const saveField = async (field, draft) => {
+    if (!user?.uid) return 'Not signed in.';
+    try {
+      if (field === 'handle') {
+        const resp = await setUserHandle(normalizeHandleInput(draft));
+        if (!resp?.success) return resp?.error || 'Could not save.';
+        setProfile((prev) => ({ ...(prev || {}), handle: resp.handle }));
+        return undefined;
       }
-    })();
+      const updates = field === 'name' ? { display_name: draft } : { bio: draft.slice(0, BIO_MAX_LENGTH) };
+      const updated = await updateUserProfile(user.uid, updates);
+      if (!updated) return 'Could not save.';
+      setProfile(updated);
+      return undefined;
+    } catch (error) {
+      console.error('Edit profile save failed:', error);
+      return 'Could not save.';
+    }
   };
 
   const confirmDeleteAccount = () => {
@@ -285,340 +254,134 @@ export default function EditProfileScreen() {
     }
   }, [setUser, signingOut]);
 
+  const bio = profile?.bio && profile.bio !== DEFAULT_BIO ? profile.bio.slice(0, BIO_MAX_LENGTH) : '';
+  const handleValidate = (draft) => (normalizeHandleInput(draft) ? getHandleValidationMessage(draft) : 'Pick a username.');
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: spacing['2xl'] + insets.top, paddingBottom: spacing['2xl'] }
-        ]}
+        contentContainerStyle={{
+          paddingTop: insets.top + space.s2,
+          paddingBottom: insets.bottom + space.s10,
+          paddingHorizontal: space.s4,
+          width: '100%',
+          maxWidth: 520,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
-        <View style={styles.body}>
-          <Text style={styles.pageTitle}>Edit Profile</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: space.s1 }}>
+          <IconButton name="chevron.left" onPress={() => goBackOrHome(router)} accessibilityLabel="Back" testID="screen-header-back" />
+          <Text accessibilityRole="header" style={[type.title, { color: colors.text }]}>Edit profile</Text>
+          <View style={{ width: 44 }} />
+        </View>
 
-          {/* Profile Photo */}
-          <View style={[formStyles.card, styles.headerCard]}>
-            <TouchableOpacity onPress={pickAndUploadPhoto} disabled={uploading} style={styles.profileImageWrap}>
-              <Image
-                source={profile?.photo_url ? { uri: profile.photo_url } : emptyPfp}
-                style={styles.profileImage}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-              />
-              {uploading ? (
-                <View style={styles.profileOverlay}>
-                  <View style={styles.profileOverlayBackdrop} />
-                  <View style={styles.profileOverlayContent}>
-                    <ActivityIndicator size="small" color={colors.text} />
-                    <Text style={styles.profileOverlayText}>Uploading...</Text>
-                  </View>
-                </View>
-              ) : null}
-            </TouchableOpacity>
-          </View>
-
-          <View style={[formStyles.card, styles.formCard]}>
-            <Text style={styles.sectionTitle}>Display Name</Text>
-            <TextInput
-              style={formStyles.input}
-              placeholder="Enter display name"
-              value={formDisplayName}
-              onChangeText={setFormDisplayName}
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.primary}
-              cursorColor={colors.text}
-            />
-
-            <Text style={styles.sectionTitle}>Unique Handle</Text>
-            <TextInput
-              style={[formStyles.input, handleValidationMessage && styles.invalidInput]}
-              placeholder="your_handle"
-              value={handleInput}
-              onChangeText={(value) => {
-                setHandleInput(value);
-                if (handleStatus) setHandleStatus(null);
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.primary}
-              cursorColor={colors.text}
-            />
-            {handleValidationMessage || handleStatus ? (
-              <Text style={styles.statusText}>{handleValidationMessage || handleStatus}</Text>
+        <View style={{ alignItems: 'center', marginTop: space.s6, marginBottom: space.s8 }}>
+          <PressableScale
+            onPress={pickAndUploadPhoto}
+            disabled={uploading}
+            scaleTo={0.97}
+            accessibilityLabel="Change photo"
+            testID="edit-avatar"
+          >
+            <Avatar user={profile} size={120} />
+            {uploading ? (
+              <View
+                style={{
+                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 60,
+                  alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay,
+                }}
+              >
+                <ActivityIndicator color={colors.text} />
+              </View>
             ) : null}
-
-            <Text style={styles.sectionTitle}>Bio</Text>
-            <TextInput
-              style={[formStyles.input, styles.bioInput]}
-              placeholder=""
-              value={formBio}
-              onChangeText={(value) => setFormBio(value.slice(0, BIO_MAX_LENGTH))}
-              maxLength={BIO_MAX_LENGTH}
-              multiline
-              numberOfLines={2}
-              scrollEnabled={false}
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.primary}
-              cursorColor={colors.text}
-            />
-            <Text style={styles.bioCounter}>{`${formBio.length}/${BIO_MAX_LENGTH}`}</Text>
-          </View>
-
-          <View style={[formStyles.card, styles.preferenceCard]}>
-            <Text style={styles.sectionTitle}>Appearance</Text>
-            <View style={styles.segmentedControl}>
-              <Pressable
-                onPress={() => onSelectThemePreference('dark')}
-                disabled={!user?.uid}
-                style={({ pressed }) => [
-                  styles.segmentButton,
-                  themePreference === 'dark' && styles.segmentButtonActive,
-                  pressed && user?.uid ? styles.pressed : null,
-                ]}
-              >
-                <Text style={[styles.segmentText, themePreference === 'dark' && styles.segmentTextActive]}>
-                  Dark
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => onSelectThemePreference('light')}
-                disabled={!user?.uid}
-                style={({ pressed }) => [
-                  styles.segmentButton,
-                  themePreference === 'light' && styles.segmentButtonActive,
-                  pressed && user?.uid ? styles.pressed : null,
-                ]}
-              >
-                <Text style={[styles.segmentText, themePreference === 'light' && styles.segmentTextActive]}>
-                  Light
-                </Text>
-              </Pressable>
+            <View
+              style={{
+                position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18,
+                alignItems: 'center', justifyContent: 'center',
+                backgroundColor: colors.chip, borderWidth: 3, borderColor: colors.canvas,
+              }}
+            >
+              <IconSymbol name="pencil" size={14} color={colors.text} weight="semibold" />
             </View>
-            <Text style={styles.preferenceHelp}>
-              Theme is app-controlled and saved to your account for future devices.
-            </Text>
-          </View>
-
-          <View style={[formStyles.card, styles.preferenceCard]}>
-            <PreferenceToggleRow
-              label="Hide gallery"
-              description="Friends won't see your full gallery. Top photos stay public."
-              value={isGalleryHidden}
-              onValueChange={onToggleHideGallery}
-              disabled={!user?.uid}
-            />
-          </View>
+          </PressableScale>
         </View>
 
-        <Pressable
-          onPress={signOut}
-          style={styles.secondaryActionPressable}
-          disabled={signingOut}
-        >
-          <Text style={styles.deleteText}>{signingOut ? 'Signing Out...' : 'Sign Out'}</Text>
-        </Pressable>
+        <GroupedList>
+          <ListRow icon="person" label="Name" value={profile?.display_name || 'Add name'} onPress={() => setEditing('name')} testID="edit-name" />
+          <ListRow icon="at" label="Username" value={profile?.handle ? `@${profile.handle}` : 'Pick one'} onPress={() => setEditing('handle')} testID="edit-handle" />
+          <ListRow icon="text.alignleft" label="Bio" value={bio || 'Write about you…'} onPress={() => setEditing('bio')} testID="edit-bio" />
+        </GroupedList>
 
-        <Pressable
-          onPress={confirmDeleteAccount}
-          style={styles.deletePressable}
-          disabled={deleting || signingOut}
-        >
-          <Text style={styles.deleteText}>{deleting ? 'Deleting Account...' : 'Delete Account'}</Text>
-        </Pressable>
+        <GroupedList style={{ marginTop: space.s4 }}>
+          <ListRow
+            icon="circle.lefthalf.filled"
+            label="Appearance"
+            right={(
+              <View style={{ flexDirection: 'row', gap: space.s2 }}>
+                <Chip label="Dark" selected={themePreference === 'dark'} onPress={() => onSelectThemePreference('dark')} />
+                <Chip label="Light" selected={themePreference === 'light'} onPress={() => onSelectThemePreference('light')} />
+              </View>
+            )}
+          />
+          <PreferenceToggleRow
+            icon="eye.slash"
+            label="Hide gallery"
+            value={isGalleryHidden}
+            onValueChange={onToggleHideGallery}
+            disabled={!user?.uid}
+          />
+        </GroupedList>
+        <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s2, paddingHorizontal: space.s5 }]}>
+          Hidden, friends only see your top photos.
+        </Text>
+
+        <GroupedList style={{ marginTop: space.s6 }}>
+          <ListRow
+            icon="rectangle.portrait.and.arrow.right"
+            label={signingOut ? 'Signing out…' : 'Sign out'}
+            chevron={false}
+            onPress={signingOut ? () => {} : signOut}
+          />
+          <ListRow
+            icon="trash"
+            label={deleting ? 'Deleting…' : 'Delete account'}
+            chevron={false}
+            destructive
+            onPress={deleting || signingOut ? () => {} : confirmDeleteAccount}
+          />
+        </GroupedList>
       </ScrollView>
-      
-      <View style={[styles.footerActions, { paddingBottom: spacing.lg + insets.bottom }]}>
-        <View style={styles.footerActionsInner}>
-          <View style={styles.actionRow}>
-            <CTAButton
-              title="Cancel"
-              onPress={() => goBackOrHome(router)}
-              style={styles.actionButton}
-              variant="primary"
-            />
-            <CTAButton
-              title="Save"
-              onPress={saveChanges}
-              variant="filled"
-              style={styles.actionButtonLast}
-              disabled={isSaveDisabled}
-            />
-          </View>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
-  );
-}
 
-function createStyles(colors) {
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.surface,
-    },
-    content: {
-      flexGrow: 1,
-      paddingHorizontal: spacing.xl,
-      width: '100%',
-      maxWidth: 520,
-      alignSelf: 'center',
-    },
-    body: {
-      flexGrow: 1,
-    },
-    pageTitle: {
-      ...textStyles.pageTitleCompact,
-      color: colors.primary,
-      marginBottom: spacing.md,
-      textAlign: 'center',
-    },
-    actionRow: {
-      flexDirection: 'row',
-    },
-    footerActions: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-    },
-    footerActionsInner: {
-      width: '100%',
-      maxWidth: 520,
-      alignSelf: 'center',
-    },
-    actionButton: {
-      flex: 1,
-      marginRight: spacing.sm,
-    },
-    actionButtonLast: {
-      flex: 1,
-      marginRight: 0,
-    },
-    headerCard: {
-      alignItems: 'center',
-      marginBottom: spacing.lg,
-      paddingTop: spacing.xl,
-      paddingBottom: spacing.lg,
-    },
-    profileImageWrap: {
-      width: 108,
-      height: 108,
-      borderRadius: 54,
-      marginBottom: spacing.md,
-      overflow: 'hidden',
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowRadius: 16,
-      shadowOpacity: 0.12,
-      elevation: 6,
-    },
-    profileImage: {
-      width: '100%',
-      height: '100%',
-    },
-    profileOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    profileOverlayBackdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.bg,
-      opacity: 0.75,
-    },
-    profileOverlayContent: {
-      alignItems: 'center',
-      gap: 6,
-    },
-    profileOverlayText: {
-      ...textStyles.buttonSmall,
-      color: colors.text,
-      letterSpacing: 0.6,
-    },
-    formCard: {
-      paddingTop: spacing.lg,
-    },
-    preferenceCard: {
-      marginTop: spacing.sm,
-    },
-    segmentedControl: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: 4,
-      borderRadius: 16,
-      backgroundColor: colors.bg,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    segmentButton: {
-      flex: 1,
-      minHeight: 44,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    segmentButtonActive: {
-      backgroundColor: colors.surface,
-    },
-    segmentText: {
-      ...textStyles.sectionTitleSm,
-      color: colors.textMuted,
-      letterSpacing: 0.9,
-    },
-    segmentTextActive: {
-      color: colors.primary,
-    },
-    preferenceHelp: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      lineHeight: 18,
-      marginTop: spacing.sm,
-    },
-    pressed: {
-      opacity: 0.92,
-    },
-    deletePressable: {
-      marginTop: spacing.sm,
-      alignSelf: 'center',
-    },
-    secondaryActionPressable: {
-      marginTop: spacing.md,
-      alignSelf: 'center',
-    },
-    deleteText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-    },
-    sectionTitle: {
-      ...textStyles.sectionTitle,
-      color: colors.text,
-      marginBottom: spacing.sm,
-      marginTop: spacing.md,
-    },
-    statusText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.danger,
-      marginBottom: spacing.sm,
-    },
-    invalidInput: {
-      borderColor: colors.danger,
-    },
-    bioInput: {
-      height: 80,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.sm,
-      textAlignVertical: 'top',
-    },
-    bioCounter: {
-      marginTop: spacing.xs,
-      textAlign: 'right',
-      color: colors.textMuted,
-      ...textStyles.bodySmallStrong,
-    },
-  });
+      <FieldEditorSheet
+        visible={editing === 'name'}
+        title="Name"
+        initialValue={profile?.display_name || ''}
+        placeholder="Your name"
+        onSave={(draft) => saveField('name', draft)}
+        onClose={() => setEditing(null)}
+      />
+      <FieldEditorSheet
+        visible={editing === 'handle'}
+        title="Username"
+        initialValue={profile?.handle || ''}
+        placeholder="your_handle"
+        prefix="@"
+        autoCapitalize="none"
+        validate={handleValidate}
+        onSave={(draft) => saveField('handle', draft)}
+        onClose={() => setEditing(null)}
+      />
+      <FieldEditorSheet
+        visible={editing === 'bio'}
+        title="Bio"
+        initialValue={bio}
+        placeholder="Write about you…"
+        maxLength={BIO_MAX_LENGTH}
+        multiline
+        onSave={(draft) => saveField('bio', draft)}
+        onClose={() => setEditing(null)}
+      />
+    </View>
+  );
 }
