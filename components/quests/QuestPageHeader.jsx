@@ -11,6 +11,9 @@ import { usePalette } from '@/hooks/usePalette';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
+// Equal-width pills: the wrappers own the flex, the pill just fills its wrapper.
+const pillStyle = { alignSelf: 'stretch', paddingHorizontal: space.s3 };
+
 export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChallenge, ctaStyle, onLayout }) {
   const colors = usePalette();
 
@@ -31,17 +34,20 @@ export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChall
             onPress={onChallenge}
             accessibilityLabel="Challenge a friend"
             testID="challenge-friend-cta"
+            style={pillStyle}
           />
         </Animated.View>
-        <PillButton
-          label="Join"
-          icon="camera.fill"
-          variant={posted ? 'secondary' : 'primary'}
-          onPress={onShoot}
-          accessibilityLabel="Shoot this quest"
-          testID="quest-shoot-button"
-          style={{ flex: 1 }}
-        />
+        <View style={{ flex: 1 }}>
+          <PillButton
+            label="Join"
+            icon="camera.fill"
+            variant={posted ? 'secondary' : 'primary'}
+            onPress={onShoot}
+            accessibilityLabel="Shoot this quest"
+            testID="quest-shoot-button"
+            style={pillStyle}
+          />
+        </View>
       </View>
     </Card>
   );
