@@ -46,7 +46,7 @@ export function feedPhotoHeight(cardWidth, visibleHeight) {
   return Math.round(Math.min(w * MAX_PHOTO_RATIO, Math.max(w * MIN_PHOTO_RATIO, fit)));
 }
 
-function FeedCard({ item, width, photoHeight, me, onOpen, onOpenQuest, onOpenProfile }) {
+function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
@@ -70,7 +70,7 @@ function FeedCard({ item, width, photoHeight, me, onOpen, onOpenQuest, onOpenPro
       item?.pin_id ? { label: 'Share quest', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
     ]);
   }, [item, onOpenProfile, onOpenQuest]);
-  const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me); }, [item?.id, me]);
+  const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me, commentCallbacks); }, [item?.id, me, commentCallbacks]);
 
   return (
     <Card radius="card" style={styles.card} testID={`feed-card-${item?.id}`}>

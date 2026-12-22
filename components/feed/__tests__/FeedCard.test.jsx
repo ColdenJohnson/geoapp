@@ -68,7 +68,7 @@ describe('FeedCard social', () => {
     expect(getByText('1 more comment')).toBeTruthy();
     fireEvent.changeText(getByTestId('comment-input'), 'nice one');
     fireEvent.press(getByTestId('comment-send'));
-    expect(commentOnFeedItem).toHaveBeenCalledWith('a', 'nice one', { uid: 'me' });
+    expect(commentOnFeedItem).toHaveBeenCalledWith('a', 'nice one', { uid: 'me' }, undefined);
   });
 
   it('has no reactions or comment input on quest-only items', () => {

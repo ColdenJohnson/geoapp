@@ -37,6 +37,7 @@ import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import ConsentModal from '@/components/friends/ConsentModal';
 import IconButton from '@/components/ui/IconButton';
+import { Toast, useToast } from '@/components/ui/Toast';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { useTabBarInset } from '@/components/ui/tabBarMetrics';
@@ -77,8 +78,10 @@ export default function FriendsTabScreen() {
     markFriendActivitySeen,
     isAppTutorialStepVisible,
     advanceAppTutorial,
+    applyUploadResult,
   } = useContext(AuthContext);
   const feed = useFeed();
+  const { message: toastMessage, show: showToast } = useToast(2500);
   const { handle: sharedHandleParam } = useLocalSearchParams();
   const router = useRouter();
   const colors = usePalette();
@@ -229,6 +232,12 @@ export default function FriendsTabScreen() {
   // Own identity for the comment row avatar and optimistic comments.
   const me = useMemo(() => ({ uid: user?.uid, ...profile }), [profile, user?.uid]);
 
+  // Inline comments: credit stats/achievements from the response, and say so when one didn't post.
+  const commentCallbacks = useMemo(() => ({
+    onSaved: (result) => { void applyUploadResult?.(result); },
+    onFailed: () => showToast('Failed to add comment.'),
+  }), [applyUploadResult, showToast]);
+
   const rows = useMemo(() => {
     const itemRows = feed.items.map((item) => ({ key: `item-${item.id}`, item }));
     if (!feed.suggestions.length) return itemRows;
@@ -255,12 +264,13 @@ export default function FriendsTabScreen() {
         width={cardWidth}
         photoHeight={photoHeight}
         me={me}
+        commentCallbacks={commentCallbacks}
         onOpen={openItem}
         onOpenQuest={openQuest}
         onOpenProfile={openProfile}
       />
     );
-  }, [addSuggestion, cardWidth, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
+  }, [addSuggestion, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -340,6 +350,7 @@ export default function FriendsTabScreen() {
         windowSize={7}
         removeClippedSubviews
       />
+      <Toast message={toastMessage} bottomOffset={tabBarInset + space.s2} />
       <ConsentModal
         visible={notificationsIntroVisible}
         icon="notifications-active"
