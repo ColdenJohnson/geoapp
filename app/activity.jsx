@@ -1,4 +1,4 @@
-// Activity: friend requests, reactions/comments on my photos, challenges received/completed.
+// Notifications (the bell): friend requests, reactions/comments on my photos, challenges received/completed.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -113,7 +113,7 @@ export default function ActivityScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScreenHeader title="Activity" back safeArea />
+      <ScreenHeader title="Notifications" back safeArea />
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}

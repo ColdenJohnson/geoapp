@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import ActivitySummary, { invalidateActivitySummary } from '@/components/activity/ActivitySummary';
+import OpenChallenges from '@/components/activity/OpenChallenges';
 import AchievementsRow from '@/components/profile/AchievementsRow';
 import PhotoGrid from '@/components/profile/PhotoGrid';
 import ProfileHeader, { buildProfileStats } from '@/components/profile/ProfileHeader';
@@ -19,6 +19,7 @@ import { useTabBarInset } from '@/components/ui/tabBarMetrics';
 import { TutorialCallout } from '@/components/ui/TutorialCallout';
 import { usePalette } from '@/hooks/usePalette';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
+import { refreshFeed } from '@/lib/feedStore';
 import { openPhotoInstant } from '@/lib/navigation';
 import { useProfileUnread } from '@/lib/tabBadges';
 import { space } from '@/theme/tokens';
@@ -35,7 +36,6 @@ export default function ProfileScreen() {
     advanceAppTutorial,
   } = useContext(AuthContext);
   const [refreshing, setRefreshing] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
   const [achievementsModalVisible, setAchievementsModalVisible] = useState(false);
   const router = useRouter();
   const colors = usePalette();
@@ -50,16 +50,14 @@ export default function ProfileScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refreshStats({ force: true }), refreshTop({ force: true }), gallery.refresh()]);
-    invalidateActivitySummary();
-    setRefreshKey((key) => key + 1);
+    await Promise.all([refreshStats({ force: true }), refreshTop({ force: true }), gallery.refresh(), refreshFeed({ force: true })]);
     setRefreshing(false);
   }, [gallery, refreshStats, refreshTop]);
 
   useFocusEffect(
     useCallback(() => {
       refreshTop().catch((error) => console.warn('Failed to refresh top photos', error));
-      setRefreshKey((key) => key + 1);
+      refreshFeed();
     }, [refreshTop])
   );
 
@@ -114,7 +112,7 @@ export default function ProfileScreen() {
 
   const actions = (
     <>
-      <IconButton name="bell" accessibilityLabel="Activity" testID="profile-activity-button" unread={unread} onPress={() => router.push('/activity')} />
+      <IconButton name="bell" accessibilityLabel="Notifications" testID="profile-activity-button" unread={unread} onPress={() => router.push('/activity')} />
       <IconButton name="square.and.arrow.up" accessibilityLabel="Share Profile" onPress={onShareProfile} />
       <IconButton name="pencil" accessibilityLabel="Edit Profile" testID="profile-edit-button" onPress={onEditProfile} />
     </>
@@ -150,7 +148,7 @@ export default function ProfileScreen() {
           />
         </GroupedList>
       </View>
-      <ActivitySummary refreshKey={refreshKey} unread={unread} />
+      <OpenChallenges />
       <View style={{ marginTop: space.s6 }}>
         <AchievementsRow
           achievementCatalog={achievementCatalog}
