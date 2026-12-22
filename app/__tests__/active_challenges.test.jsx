@@ -486,6 +486,21 @@ describe('ActiveChallengesScreen search', () => {
     }
   });
 
+  it('a pending single tap is cancelled when the send button is pressed', async () => {
+    jest.useFakeTimers();
+    try {
+      const { getByTestId, queryByText } = renderScreen({ user: { uid: 'user-send' } });
+      await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
+
+      tapCard(getByTestId('quest-card-quest-1'));
+      fireEvent.press(getByTestId('quest-card-send-button-quest-1'));
+      act(() => { jest.advanceTimersByTime(500); });
+      expect(router.push).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('reporting from the popup hides the quest and reports its lead photo', async () => {
     const { reportContent } = require('@/lib/api');
     fetchRankedQuests.mockResolvedValue([

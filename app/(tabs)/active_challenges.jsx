@@ -288,6 +288,8 @@ export default function ActiveChallengesScreen() {
   }, [cardPan]);
 
   useEffect(() => clearTapTimer, [clearTapTimer]);
+  // Leaving the tab with a single tap pending must not push the quest over wherever the user went.
+  useFocusEffect(useCallback(() => clearTapTimer, [clearTapTimer]));
 
   // Hand the card's pan values to the native driver once, up front. Otherwise the first drag after a fresh
   // load runs through the JS-driven path (a JS round trip per frame) and only later drags, after the first
@@ -620,6 +622,7 @@ export default function ActiveChallengesScreen() {
 
   const beginUploadForChallenge = useCallback((challenge) => {
     if (!challenge?.pinId || !claimNavigation()) return;
+    clearTapTimer(); // a pending single tap must not push the quest over the camera
     dismissQuestTutorial();
     const uploadRequestId = `quest-upload-${challenge.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setUploadingPinId(challenge.pinId);
@@ -642,7 +645,7 @@ export default function ActiveChallengesScreen() {
     // Only lock while handing off into the upload flow. Once the user is back on quests,
     // let the upload finish in the background without freezing the deck.
     setUploadingPinId(null);
-  }, [advanceChallengeQueue, dismissQuestTutorial, router]);
+  }, [advanceChallengeQueue, clearTapTimer, dismissQuestTutorial, router]);
 
   const handleUpSwipeAction = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
@@ -690,9 +693,10 @@ export default function ActiveChallengesScreen() {
 
   const handleOpenFriendSelector = useCallback((challenge) => {
     if (!challenge?.pinId) return;
+    clearTapTimer();
     dismissQuestTutorial();
     setFriendSelectorQuest(challenge);
-  }, [dismissQuestTutorial]);
+  }, [clearTapTimer, dismissQuestTutorial]);
 
   const handleChallengeSent = useCallback((friend) => {
     showToast(`Sent to ${friend.display_name || (friend.handle ? `@${friend.handle}` : 'friend')}`, 2000);
