@@ -36,7 +36,9 @@ function FeedCommentRow({ item, time, onOpen, onOpenProfile }) {
             <Text style={{ color: colors.text, fontWeight: '600' }}>{userHandle(item?.actor)}</Text>
             {` commented on ${target}${time ? ` · ${time}` : ''}`}
           </Text>
-          <Text style={[type.body, { color: colors.text }]} numberOfLines={3}>{item?.comment_text}</Text>
+          <Text style={[type.body, { color: colors.text }]} numberOfLines={3}>{item?.comment_text}
+            {item?.comment_edited_at ? <Text style={[type.meta, { color: colors.textMuted }]}>{' · edited'}</Text> : null}
+          </Text>
         </View>
         {thumb ? (
           <Image

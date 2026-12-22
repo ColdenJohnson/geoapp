@@ -83,7 +83,7 @@ const SWIPE_THRESHOLD = 110;
 const SWIPE_UP_THRESHOLD = 110;
 const TAP_OPEN_MAX_DISTANCE = 8;
 // A single tap opens the options popup only once this window passes without a second tap (= View photos).
-const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_MS = 250;
 
 export default function ActiveChallengesScreen() {
   const router = useRouter();

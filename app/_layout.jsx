@@ -19,13 +19,24 @@ import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrat
 import { getAchievementDefinition } from '@/lib/achievements';
 import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
 import UpdatePrompt from '@/components/ui/UpdatePrompt';
+import { Toast, useToast } from '@/components/ui/Toast';
 import { instantAnimationOptions, stackScreenOptions } from '@/lib/navigation';
 import { useFonts } from 'expo-font';
+import NetInfo from '@react-native-community/netinfo';
+import { PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { setGlobalToastListener } from '@/lib/globalToast';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
 const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
 // Display font (titles only). Never hold the app for long: after this we render with the system fallback.
 const FONT_WAIT_MS = 1500;
+// NetInfo's default probe (clients3.google.com) is blocked or flaky behind proxies/VPNs, which made
+// the app think it was offline. Probe our own backend instead (cheap, unauthenticated).
+NetInfo.configure({
+  reachabilityUrl: `${PUBLIC_BASE_URL}/healthz`,
+  reachabilityTest: async (response) => response.status === 200,
+});
+
 const FORCE_INTRO_VIDEO = process.env.EXPO_PUBLIC_FORCE_STARTUP_VIDEO === 'true';
 
 function IntroVideoGate({ onComplete }) {
@@ -98,6 +109,8 @@ function RootLayoutContent() {
   const [shouldShowIntroGate, setShouldShowIntroGate] = useState(false);
   const [fontsLoaded, fontError] = useFonts({ Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black });
   const [fontWaitOver, setFontWaitOver] = useState(false);
+  const { message: globalToast, show: showGlobalToast } = useToast(2000);
+  useEffect(() => setGlobalToastListener(showGlobalToast), [showGlobalToast]);
   useEffect(() => {
     const timer = globalThis.setTimeout(() => setFontWaitOver(true), FONT_WAIT_MS);
     return () => globalThis.clearTimeout(timer);
@@ -223,6 +236,7 @@ function RootLayoutContent() {
                 options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
               />
             </Stack>
+            <Toast message={globalToast} />
             {shouldShieldAuthedApp ? <View pointerEvents="auto" style={[styles.authedShield, { backgroundColor: colors.surface }]} /> : null}
             {shouldShowCreateUsernameGate ? <View style={styles.gateWrap}><CreateUsernameScreen /></View> : null}
             <AchievementCelebrationModal

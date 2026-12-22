@@ -37,6 +37,7 @@ import usePhotoComments from '@/components/photo/usePhotoComments';
 import usePinPhotos from '@/components/photo/usePinPhotos';
 import useQuestPrompt from '@/components/photo/useQuestPrompt';
 import { ReactionPicker, ReactionPills } from '@/components/social';
+import { showGlobalToast } from '@/lib/globalToast';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
@@ -461,7 +462,7 @@ export default function ViewPhotoScreen() {
         ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => {
           if (!ok) { showToast('Failed to report.', 2000); return; }
           removeFeedPhoto(selectedPhoto._id);
-          showToast('Reported', 2000);
+          showGlobalToast('Reported', 2000);
           closePhotoDetail();
         }) }
         : null,

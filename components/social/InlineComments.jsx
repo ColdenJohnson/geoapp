@@ -3,7 +3,7 @@
 // muted "N more comments" link. Renders nothing when there are no comments.
 //
 // Props
-//   comments    [{ id, handle, display_name, text, pending? }]   e.g. a feed item's top_comments
+//   comments    [{ id, handle, display_name, text, edited_at?, pending? }]   e.g. a feed item's top_comments
 //   total       number                total comment count (>= comments.length); drives "N more comments"
 //   onOpenAll   () => void            tap "N more comments" (e.g. open the photo)
 //   limit       number (default 2)
@@ -35,6 +35,7 @@ export default function InlineComments({ comments, total, onOpenAll, limit = 2, 
           <Text style={{ color: colors.textMuted, fontWeight: '600' }}>{c.handle || c.display_name || 'anon'}</Text>
           {'  '}
           {c.text}
+          {c.edited_at ? <Text style={[type.meta, { color: colors.textMuted }]}>{' · edited'}</Text> : null}
         </Text>
       ))}
       {more > 0 ? (
