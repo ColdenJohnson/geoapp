@@ -637,7 +637,7 @@ function createStyles(colors) {
     sectionLabel: { ...type.meta, color: colors.textMuted, paddingHorizontal: space.s2 },
     // Drafts sit beside the shutter on the black camera backdrop (no themed colors there).
     draftTray: { flexDirection: 'row', gap: space.s1 + 1 },
-    draftThumb: { width: DRAFT_THUMB, height: DRAFT_THUMB, borderRadius: 12 },
+    draftThumb: { width: DRAFT_THUMB, height: DRAFT_THUMB, borderRadius: 12, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.28)' },
     draftThumbImage: { width: '100%', height: '100%', borderRadius: 12 },
     draftDiscard: {
       position: 'absolute',

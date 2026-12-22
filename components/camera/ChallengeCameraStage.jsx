@@ -18,6 +18,8 @@ import { type } from '@/theme/typography';
 // The camera is always dark (like the system camera) so the white shutter ring and on-photo controls
 // read in both modes. Everything after the capture goes back to the themed canvas.
 const CAMERA_BACKDROP = '#000000';
+// Shown while the camera warms up (and in the simulator): a step above the black backdrop.
+const CAMERA_PLACEHOLDER = '#1B1B1D';
 const ON_MEDIA_SCRIM = 'rgba(0,0,0,0.45)';
 const NATIVE_PHOTO_ASPECT_RATIO = 1 / PHOTO_ASPECT_RATIO;
 
@@ -56,7 +58,6 @@ export default function ChallengeCameraStage({
   bottomLeft = null,
 }) {
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const cameraRef = useRef(null);
   const preferredBackDevice = useCameraDevice('back', {
@@ -363,8 +364,7 @@ export default function ChallengeCameraStage({
 
 const SHUTTER = 84;
 
-function createStyles(colors) {
-  return StyleSheet.create({
+const styles = StyleSheet.create({
     stage: { flex: 1, backgroundColor: CAMERA_BACKDROP },
     cameraContainer: {
       aspectRatio: PHOTO_ASPECT_RATIO,
@@ -372,7 +372,7 @@ function createStyles(colors) {
       marginHorizontal: space.s2,
       overflow: 'hidden',
       borderRadius: radii.card,
-      backgroundColor: colors.surface,
+      backgroundColor: CAMERA_PLACEHOLDER,
     },
     camera: { flex: 1 },
     cameraStatus: {
@@ -434,5 +434,4 @@ function createStyles(colors) {
       justifyContent: 'center',
     },
     shutterCore: { width: SHUTTER - 20, height: SHUTTER - 20, borderRadius: (SHUTTER - 20) / 2, backgroundColor: ON_MEDIA_ICON },
-  });
-}
+});
