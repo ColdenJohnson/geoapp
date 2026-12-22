@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -75,6 +76,8 @@ import { type } from '@/theme/typography';
 
 // Re-exported for tests (the merge rules live with the rest of the deck data in questModel).
 export { mergeRefreshedChallengesWithSessionQueue };
+
+const FOCUS_REFRESH_MS = 2 * 60 * 1000;
 
 const CARD_ASPECT_RATIO = 3 / 4;
 const SWIPE_THRESHOLD = 110;
@@ -508,6 +511,15 @@ export default function ActiveChallengesScreen() {
   useEffect(() => {
     loadChallenges({ showSpinner: true, mode: queueMode });
   }, [loadChallenges, queueMode]);
+
+  // No refresh button: quietly refetch when the tab regains focus, at most every couple of minutes,
+  // so new daily quests and incoming challenges show up.
+  const lastFocusRefreshRef = useRef(Date.now());
+  useFocusEffect(useCallback(() => {
+    if (Date.now() - lastFocusRefreshRef.current < FOCUS_REFRESH_MS) return;
+    lastFocusRefreshRef.current = Date.now();
+    void loadChallenges({ showSpinner: false, mode: queueMode, force: true });
+  }, [loadChallenges, queueMode]));
 
   useEffect(() => {
     const prevStateById = new Map();

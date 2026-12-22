@@ -3,6 +3,14 @@ import React from 'react';
 import { Share } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
+jest.mock('@react-navigation/native', () => {
+  const ReactActual = require('react');
+  return {
+    useIsFocused: () => true,
+    useFocusEffect: (callback) => { ReactActual.useEffect(() => callback(), [callback]); },
+  };
+});
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
   setItem: jest.fn(() => Promise.resolve()),
