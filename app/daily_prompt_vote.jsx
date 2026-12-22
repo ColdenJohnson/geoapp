@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { CTAButton } from '@/components/ui/Buttons';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import PressableScale from '@/components/ui/PressableScale';
+import ScreenHeader from '@/components/ui/ScreenHeader';
 import { usePalette } from '@/hooks/usePalette';
 import { loadDailyVoteOptions, peekDailyVoteOptions } from '@/lib/dailyVoteCache';
 import { goBackOrHome } from '@/lib/navigation';
 import { enqueueDailyVote, waitForUploadQueueItem } from '@/lib/uploadQueue';
-import { spacing, radii } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { success as hapticSuccess } from '@/lib/haptics';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 const DOUBLE_TAP_WINDOW_MS = 300;
 
@@ -44,7 +46,7 @@ export default function DailyPromptVoteScreen() {
 
   const handleVote = useCallback((submissionId) => {
     if (selectedId || alreadyVoted) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    hapticSuccess();
     setSelectedId(submissionId);
     const shownIds = options.map((o) => o._id);
     enqueueDailyVote({
@@ -73,96 +75,79 @@ export default function DailyPromptVoteScreen() {
   }, [handleVote]);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <Pressable onPress={() => goBackOrHome(router)} style={styles.backButton} hitSlop={10}>
-        <MaterialIcons name="arrow-back" size={20} color={colors.text} />
-        <Text style={styles.backText}>Back</Text>
-      </Pressable>
+    <View style={styles.safe}>
+      <ScreenHeader back safeArea />
 
-      <Text style={styles.prompt} numberOfLines={3}>"{prompt}"</Text>
+      <View style={styles.body}>
+        <Text style={styles.prompt} numberOfLines={3}>{prompt}</Text>
 
-      {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : alreadyVoted ? (
-        <View style={styles.centered}>
-          <MaterialIcons name="check-circle" size={40} color={colors.success} />
-          <Text style={styles.centeredText}>You already voted on this one.</Text>
-          <CTAButton title="Back" onPress={() => goBackOrHome(router)} />
-        </View>
-      ) : options.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.centeredText}>No submissions to vote on yet.</Text>
-          <CTAButton title="Back" onPress={() => goBackOrHome(router)} />
-        </View>
-      ) : (
-        <>
-          <Text style={styles.helper}>Double-tap your favorite</Text>
-          <View style={styles.grid}>
-            {options.map((option) => (
-              <Pressable
-                key={option._id}
-                style={[styles.tile, selectedId === option._id && styles.tileSelected]}
-                onPress={() => handlePress(option._id)}
-                disabled={!!selectedId}
-              >
-                <Image source={{ uri: option.file_url }} style={styles.tileImage} contentFit="cover" />
-                {selectedId === option._id ? (
-                  <View style={styles.tileSelectedOverlay}>
-                    <MaterialIcons name="favorite" size={40} color="#FFFFFF" />
-                  </View>
-                ) : null}
-              </Pressable>
-            ))}
+        {loading ? (
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={colors.textMuted} />
           </View>
-        </>
-      )}
-    </SafeAreaView>
+        ) : alreadyVoted ? (
+          <View style={styles.centered}>
+            <IconSymbol name="checkmark.circle.fill" size={40} color={colors.success} />
+            <Text style={styles.centeredText}>You already voted on this one.</Text>
+            <PillButton label="Back" variant="secondary" onPress={() => goBackOrHome(router)} />
+          </View>
+        ) : options.length === 0 ? (
+          <View style={styles.centered}>
+            <Text style={styles.centeredText}>No submissions to vote on yet.</Text>
+            <PillButton label="Back" variant="secondary" onPress={() => goBackOrHome(router)} />
+          </View>
+        ) : (
+          <>
+            <Text style={styles.helper}>Double-tap your favorite</Text>
+            <View style={styles.grid}>
+              {options.map((option) => (
+                <PressableScale
+                  key={option._id}
+                  haptic={null}
+                  scaleTo={0.98}
+                  style={[styles.tile, selectedId === option._id && styles.tileSelected]}
+                  onPress={() => handlePress(option._id)}
+                  disabled={!!selectedId}
+                >
+                  <Image source={{ uri: option.file_url }} style={styles.tileImage} contentFit="cover" />
+                  {selectedId === option._id ? (
+                    <View style={styles.tileSelectedOverlay}>
+                      <IconSymbol name="heart.fill" size={40} color="#FFFFFF" />
+                    </View>
+                  ) : null}
+                </PressableScale>
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+    </View>
   );
 }
 
 function createStyles(colors) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.bg, padding: spacing.md, paddingTop: spacing['4xl'] },
-    backButton: {
-      position: 'absolute',
-      top: spacing.xl,
-      left: spacing.md,
-      zIndex: 10,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface,
-    },
-    backText: { ...textStyles.bodySmallStrong, color: colors.text },
-    prompt: { ...textStyles.title, color: colors.text, fontStyle: 'italic', textAlign: 'center', marginTop: spacing.xl },
-    helper: { ...textStyles.bodySmall, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs, marginBottom: spacing.sm },
-    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
-    centeredText: { ...textStyles.body, color: colors.textMuted, textAlign: 'center' },
-    grid: {
-      flex: 1,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    body: { flex: 1, paddingHorizontal: space.s5, gap: space.s2 },
+    prompt: { ...type.displayM, color: colors.text, textAlign: 'center', marginBottom: space.s1 },
+    helper: { ...type.meta, color: colors.textMuted, textAlign: 'center', marginBottom: space.s2 },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s3, paddingBottom: space.s16 },
+    centeredText: { ...type.body, color: colors.textMuted, textAlign: 'center' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
     tile: {
       width: '48.5%',
       aspectRatio: 3 / 4,
-      borderRadius: radii.md,
+      borderRadius: radii.media,
       overflow: 'hidden',
       backgroundColor: colors.surface,
-      borderWidth: 2,
+      borderWidth: 3,
       borderColor: 'transparent',
     },
-    tileSelected: { borderColor: colors.primary },
+    tileSelected: { borderColor: colors.accent },
     tileImage: { width: '100%', height: '100%' },
     tileSelectedOverlay: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: 'rgba(0,0,0,0.35)',
+      backgroundColor: colors.overlay,
       alignItems: 'center',
       justifyContent: 'center',
     },

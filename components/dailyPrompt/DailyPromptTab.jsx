@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 
+import Card from '@/components/ui/Card';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import PressableScale from '@/components/ui/PressableScale';
 import { fetchDailyPromptState } from '@/lib/api';
 import { subscribeUploadQueue } from '@/lib/uploadQueue';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing, radii } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export function DailyPromptTab() {
   const router = useRouter();
@@ -39,40 +42,43 @@ export function DailyPromptTab() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.textMuted} />
       </View>
     );
   }
 
   const { today, yesterday, twoDaysAgo } = state || {};
+  const openToday = () => router.push({
+    pathname: '/daily_prompt_submit',
+    params: {
+      challengeId: today.challengeId,
+      prompt: today.prompt,
+      // Lets the submit screen go straight into voting on yesterday's prompt.
+      ...(yesterday && !yesterday.viewerHasVoted
+        ? { voteChallengeId: yesterday.challengeId, votePrompt: yesterday.prompt }
+        : {}),
+    },
+  });
+  const openYesterday = () => router.push({
+    pathname: '/daily_prompt_vote',
+    params: { challengeId: yesterday.challengeId, prompt: yesterday.prompt },
+  });
+  const openResults = () => router.push({
+    pathname: '/daily_prompt_results',
+    params: { challengeId: twoDaysAgo.challengeId },
+  });
 
   return (
     <View style={styles.container}>
       {today ? (
-        <Pressable
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          disabled={today.viewerHasSubmitted}
-          onPress={() => router.push({
-            pathname: '/daily_prompt_submit',
-            params: {
-              challengeId: today.challengeId,
-              prompt: today.prompt,
-              // Lets the submit screen go straight into voting on yesterday's prompt.
-              ...(yesterday && !yesterday.viewerHasVoted
-                ? { voteChallengeId: yesterday.challengeId, votePrompt: yesterday.prompt }
-                : {}),
-            },
-          })}
-        >
-          <Text style={styles.cardEyebrow}>Today</Text>
-          <Text style={styles.cardPrompt} numberOfLines={3}>"{today.prompt}"</Text>
+        <DayCard eyebrow="Today" prompt={today.prompt} onPress={openToday} disabled={today.viewerHasSubmitted} styles={styles}>
           {today.viewerHasSubmitted ? (
             <View style={styles.cardStatusRow}>
-              <MaterialIcons name="check-circle" size={18} color={colors.success} />
+              <IconSymbol name="checkmark.circle.fill" size={18} color={colors.success} />
               <Text style={styles.cardStatusText}>Submitted</Text>
             </View>
           ) : (
-            <Text style={styles.cardCta}>Take a photo →</Text>
+            <PillButton label="Take a photo" icon="camera.fill" size="sm" onPress={openToday} style={styles.cardCta} />
           )}
           {today.submissionsCloseAt ? (
             <Countdown
@@ -84,63 +90,63 @@ export function DailyPromptTab() {
               styles={styles}
             />
           ) : null}
-        </Pressable>
+        </DayCard>
       ) : (
         // RN percentage margins resolve against width, so offset by 20% of the window height.
         <View style={[styles.emptyState, { marginTop: windowHeight * 0.2 }]}>
           <Text style={styles.emptyTitle}>No challenge yet.</Text>
-          <Pressable
+          <PillButton
+            label="Suggest one"
+            variant="secondary"
+            size="sm"
             onPress={() => router.push('/suggest_prompt')}
-            hitSlop={8}
-            accessibilityRole="link"
             accessibilityLabel="Suggest a daily challenge"
-          >
-            <Text style={styles.emptyLink}>Suggest one?</Text>
-          </Pressable>
+          />
         </View>
       )}
 
       {yesterday ? (
-        <Pressable
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+        <DayCard
+          eyebrow="Yesterday"
+          prompt={yesterday.prompt}
+          onPress={openYesterday}
           disabled={yesterday.viewerHasVoted || !yesterday.unlockedByTodaySubmission}
-          onPress={() => router.push({
-            pathname: '/daily_prompt_vote',
-            params: { challengeId: yesterday.challengeId, prompt: yesterday.prompt },
-          })}
+          styles={styles}
         >
-          <Text style={styles.cardEyebrow}>Yesterday</Text>
-          <Text style={styles.cardPrompt} numberOfLines={3}>"{yesterday.prompt}"</Text>
           {yesterday.viewerHasVoted ? (
             <View style={styles.cardStatusRow}>
-              <MaterialIcons name="check-circle" size={18} color={colors.success} />
+              <IconSymbol name="checkmark.circle.fill" size={18} color={colors.success} />
               <Text style={styles.cardStatusText}>Voted</Text>
             </View>
           ) : !yesterday.unlockedByTodaySubmission ? (
             <View style={styles.cardStatusRow}>
-              <MaterialIcons name="lock" size={16} color={colors.textMuted} />
+              <IconSymbol name="lock.fill" size={14} color={colors.textMuted} />
               <Text style={styles.cardStatusTextMuted}>Submit today's photo to unlock voting</Text>
             </View>
           ) : (
-            <Text style={styles.cardCta}>Vote now →</Text>
+            <PillButton label="Vote" variant="secondary" size="sm" onPress={openYesterday} style={styles.cardCta} />
           )}
-        </Pressable>
+        </DayCard>
       ) : null}
 
       {twoDaysAgo ? (
-        <Pressable
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          onPress={() => router.push({
-            pathname: '/daily_prompt_results',
-            params: { challengeId: twoDaysAgo.challengeId },
-          })}
-        >
-          <Text style={styles.cardEyebrow}>Results</Text>
-          <Text style={styles.cardPrompt} numberOfLines={3}>"{twoDaysAgo.prompt}"</Text>
-          <Text style={styles.cardCta}>View results →</Text>
-        </Pressable>
+        <DayCard eyebrow="Results" prompt={twoDaysAgo.prompt} onPress={openResults} styles={styles}>
+          <PillButton label="View results" variant="secondary" size="sm" onPress={openResults} style={styles.cardCta} />
+        </DayCard>
       ) : null}
     </View>
+  );
+}
+
+function DayCard({ eyebrow, prompt, onPress, disabled = false, styles, children }) {
+  return (
+    <PressableScale onPress={onPress} disabled={disabled} scaleTo={0.98} accessibilityLabel={`${eyebrow}: ${prompt}`}>
+      <Card padded style={styles.card}>
+        <Text style={styles.cardEyebrow}>{eyebrow}</Text>
+        <Text style={styles.cardPrompt} numberOfLines={3}>{prompt}</Text>
+        {children}
+      </Card>
+    </PressableScale>
   );
 }
 
@@ -185,45 +191,31 @@ function Countdown({ closesAt, label, onExpire, styles }) {
 
 function createStyles(colors) {
   return StyleSheet.create({
-    container: { gap: spacing.md, paddingTop: spacing.sm },
-    centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['4xl'] },
-    card: {
-      borderRadius: radii.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      padding: spacing.lg,
-      gap: spacing.xs,
-    },
-    cardPressed: { opacity: 0.85 },
-    cardEyebrow: { ...textStyles.eyebrow, color: colors.textMuted },
-    cardPrompt: { ...textStyles.title, color: colors.text, fontStyle: 'italic' },
-    cardCta: { ...textStyles.bodyStrong, color: colors.primary, marginTop: spacing.xs },
-    emptyState: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-    emptyTitle: { ...textStyles.heading, color: colors.text, textAlign: 'center' },
-    emptyLink: { ...textStyles.bodyStrong, color: colors.primary, textDecorationLine: 'underline' },
-    // Sleeper-style countdown band across the bottom of the Today card.
+    container: { gap: space.s3, paddingTop: space.s2 },
+    centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.s16 },
+    card: { padding: space.s5, gap: space.s2 },
+    cardEyebrow: { ...type.meta, color: colors.textMuted },
+    cardPrompt: { ...type.displayM, color: colors.text },
+    cardCta: { alignSelf: 'flex-start', marginTop: space.s2 },
+    emptyState: { alignItems: 'center', gap: space.s3, paddingVertical: space.s6 },
+    emptyTitle: { ...type.title, color: colors.text, textAlign: 'center' },
+    // Countdown tile at the bottom of the Today card.
     timerPanel: {
-      marginTop: spacing.md,
-      marginHorizontal: -spacing.lg,
-      marginBottom: -spacing.lg,
-      paddingVertical: spacing.md,
+      marginTop: space.s2,
+      paddingVertical: space.s3,
       alignItems: 'center',
-      gap: spacing.xs,
-      backgroundColor: colors.bg,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      borderBottomLeftRadius: radii.lg,
-      borderBottomRightRadius: radii.lg,
+      gap: space.s1,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceRaised,
     },
-    timerLabel: { ...textStyles.eyebrow, color: colors.textMuted },
+    timerLabel: { ...type.meta, color: colors.textMuted },
     timerRow: { flexDirection: 'row', alignItems: 'flex-start' },
     timerUnit: { alignItems: 'center', minWidth: 64 },
-    timerDigits: { ...textStyles.headingLg, color: colors.primary, fontVariant: ['tabular-nums'] },
-    timerColon: { ...textStyles.headingLg, color: colors.textMuted, marginHorizontal: spacing.xs },
-    timerUnitLabel: { ...textStyles.eyebrow, color: colors.textMuted },
-    cardStatusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
-    cardStatusText: { ...textStyles.bodyStrong, color: colors.success },
-    cardStatusTextMuted: { ...textStyles.bodySmall, color: colors.textMuted },
+    timerDigits: { ...type.displayM, color: colors.text, fontVariant: ['tabular-nums'] },
+    timerColon: { ...type.displayM, color: colors.textMuted, marginHorizontal: space.s1 },
+    timerUnitLabel: { ...type.meta, color: colors.textMuted },
+    cardStatusRow: { flexDirection: 'row', alignItems: 'center', gap: space.s1, marginTop: space.s1 },
+    cardStatusText: { ...type.bodyStrong, color: colors.success },
+    cardStatusTextMuted: { ...type.meta, color: colors.textMuted },
   });
 }

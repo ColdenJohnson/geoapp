@@ -2,26 +2,26 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
-  SafeAreaView,
   Share,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import ScreenHeader from '@/components/ui/ScreenHeader';
 import { usePalette } from '@/hooks/usePalette';
 import { buildDailyPromptShareCardUrl, fetchDailyPromptResults } from '@/lib/api';
 import { getAuthHeader, PUBLIC_WEB_URL } from '@/lib/apiClient';
-import { spacing, radii } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
+// Medal colors are meaning, not theme: same in dark and light.
 const GOLD = '#D4AF37';
 const SILVER = '#B8B8B8';
 const BRONZE = '#CD7F32';
@@ -44,7 +44,6 @@ function placeLabelFor(place) {
 export default function DailyPromptResultsScreen() {
   const { challengeId } = useLocalSearchParams();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const colors = usePalette();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors, windowWidth, windowHeight), [colors, windowWidth, windowHeight]);
@@ -98,20 +97,13 @@ export default function DailyPromptResultsScreen() {
           <Image source={{ uri: item.file_url }} style={styles.finalImage} contentFit="cover" />
           <Text style={styles.finalPlaceText}>You finished in {placeLabelFor(item.place).replace(' Place', '')} place.</Text>
           <Text style={styles.blurbText}>{item.blurb}</Text>
-          <Pressable
-            style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}
+          <PillButton
+            label="Share"
+            icon="square.and.arrow.up"
             onPress={() => handleShare(item)}
-            disabled={!!sharingId}
-          >
-            {sharingId ? (
-              <ActivityIndicator size="small" color={colors.primaryTextOn} />
-            ) : (
-              <>
-                <MaterialIcons name="ios-share" size={18} color={colors.primaryTextOn} />
-                <Text style={styles.shareButtonText}>Share</Text>
-              </>
-            )}
-          </Pressable>
+            loading={!!sharingId}
+            style={styles.shareButton}
+          />
         </View>
       );
     }
@@ -125,7 +117,7 @@ export default function DailyPromptResultsScreen() {
             <Image source={{ uri: item.avatar_url }} style={styles.pfp} contentFit="cover" />
           ) : (
             <View style={[styles.pfp, styles.pfpFallback]}>
-              <MaterialIcons name="person" size={28} color={colors.textMuted} />
+              <IconSymbol name="person.fill" size={28} color={colors.textMuted} />
             </View>
           )}
         </View>
@@ -136,23 +128,19 @@ export default function DailyPromptResultsScreen() {
   }, [colors, handleShare, sharingId, styles]);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <Pressable
+    <View style={styles.safe}>
+      <ScreenHeader
+        safeArea
         // dismissTo pops back to the Daily tab if it's in the stack, otherwise opens it, so a
         // results push notification (opened from anywhere, or a cold start) also lands there.
-        onPress={() => router.dismissTo({ pathname: '/active_challenges', params: { scope: 'daily' } })}
-        style={[styles.backButton, { top: insets.top + spacing.sm }]}
-        hitSlop={10}
-      >
-        <MaterialIcons name="arrow-back" size={20} color={colors.text} />
-        <Text style={styles.backText}>Back</Text>
-      </Pressable>
+        onBack={() => router.dismissTo({ pathname: '/active_challenges', params: { scope: 'daily' } })}
+      />
 
-      <Text style={styles.prompt} numberOfLines={2}>"{data?.prompt || ''}"</Text>
+      <Text style={styles.prompt} numberOfLines={2}>{data?.prompt || ''}</Text>
 
       {loading ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.textMuted} />
         </View>
       ) : slides.length === 0 ? (
         <View style={styles.centered}>
@@ -169,48 +157,23 @@ export default function DailyPromptResultsScreen() {
           showsHorizontalScrollIndicator={false}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 function createStyles(colors, windowWidth, windowHeight) {
   const PFP_SIZE = 88;
-  const topImageHeight = Math.min(windowHeight * 0.58, 560);
+  const topImageHeight = Math.min(windowHeight * 0.52, 520);
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.bg },
-    // Same back button as app/upload.jsx; `top` comes from the safe-area inset at render.
-    backButton: {
-      position: 'absolute',
-      left: spacing.md,
-      zIndex: 10,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingVertical: spacing.xs,
-      paddingRight: spacing.sm,
-      paddingLeft: spacing.xs,
-    },
-    backText: { ...textStyles.navLabel, color: colors.text },
-    prompt: {
-      ...textStyles.title,
-      color: colors.text,
-      fontStyle: 'italic',
-      textAlign: 'center',
-      marginTop: spacing['4xl'],
-      marginBottom: spacing.sm,
-      paddingHorizontal: spacing.lg,
-    },
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    prompt: { ...type.displayM, color: colors.text, textAlign: 'center', marginBottom: space.s3, paddingHorizontal: space.s5 },
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    centeredText: { ...textStyles.body, color: colors.textMuted },
-    slide: {
-      width: windowWidth,
-      alignItems: 'center',
-      paddingBottom: spacing.xl,
-    },
+    centeredText: { ...type.body, color: colors.textMuted },
+    slide: { width: windowWidth, alignItems: 'center', paddingBottom: space.s6 },
     topImage: {
-      width: windowWidth - spacing.lg * 2,
+      width: windowWidth - space.s5 * 2,
       height: topImageHeight,
-      borderRadius: radii.lg,
+      borderRadius: radii.card,
       backgroundColor: colors.surface,
     },
     pfpWrap: {
@@ -218,35 +181,24 @@ function createStyles(colors, windowWidth, windowHeight) {
       width: PFP_SIZE,
       height: PFP_SIZE,
       borderRadius: PFP_SIZE / 2,
-      borderWidth: 3,
-      borderColor: colors.bg,
+      borderWidth: 4,
+      borderColor: colors.canvas,
       overflow: 'hidden',
       backgroundColor: colors.surface,
     },
     pfp: { width: '100%', height: '100%' },
     pfpFallback: { alignItems: 'center', justifyContent: 'center' },
-    username: { ...textStyles.bodyStrong, color: colors.text, marginTop: spacing.xs },
-    placeText: { ...textStyles.headingLg, color: colors.text, marginTop: spacing.xs },
-    finalSlide: { paddingTop: spacing.xl, gap: spacing.xs },
+    username: { ...type.bodyStrong, color: colors.text, marginTop: space.s1 },
+    placeText: { ...type.displayL, color: colors.text, marginTop: space.s1 },
+    finalSlide: { paddingTop: space.s4, gap: space.s1 },
     finalImage: {
-      width: windowWidth * 0.45,
+      width: windowWidth * 0.5,
       aspectRatio: 3 / 4,
-      borderRadius: radii.md,
+      borderRadius: radii.card,
       backgroundColor: colors.surface,
     },
-    finalPlaceText: { ...textStyles.headingLg, color: colors.text, textAlign: 'center', marginTop: spacing.md, paddingHorizontal: spacing.lg },
-    blurbText: { ...textStyles.body, color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', paddingHorizontal: spacing.lg },
-    shareButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.lg,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.sm,
-      borderRadius: radii.pill,
-      backgroundColor: colors.primary,
-    },
-    shareButtonText: { ...textStyles.buttonSmall, color: colors.primaryTextOn },
-    pressed: { opacity: 0.8 },
+    finalPlaceText: { ...type.displayL, color: colors.text, textAlign: 'center', marginTop: space.s4, paddingHorizontal: space.s5 },
+    blurbText: { ...type.body, color: colors.textMuted, textAlign: 'center', paddingHorizontal: space.s5 },
+    shareButton: { marginTop: space.s5, paddingHorizontal: space.s8 },
   });
 }
