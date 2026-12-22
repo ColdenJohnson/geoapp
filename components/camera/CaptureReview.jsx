@@ -32,8 +32,16 @@ export default function CaptureReview({
   const keyboardInset = useKeyboardInset();
   const scrollRef = useRef(null);
   // Once the keyboard is up (its inset is part of the content now), bring the input and the action into view.
+  const keyboardWasUp = useRef(false);
   useEffect(() => {
-    if (keyboardInset > 0) scrollRef.current?.scrollToEnd({ animated: true });
+    if (keyboardInset > 0) {
+      keyboardWasUp.current = true;
+      scrollRef.current?.scrollToEnd({ animated: true });
+    } else if (keyboardWasUp.current) {
+      // Keyboard gone: don't leave the preview scrolled up under the status bar.
+      keyboardWasUp.current = false;
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
   }, [keyboardInset]);
   // `compact` leaves room for an input above the keyboard.
   const previewHeight = Math.round(Math.min(compact ? 300 : 560, windowHeight * (compact ? 0.3 : 0.58)));
