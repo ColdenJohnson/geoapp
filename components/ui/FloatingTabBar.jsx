@@ -65,7 +65,7 @@ export default function FloatingTabBar({ state, descriptors, navigation, badges 
                 accessibilityState={{ selected: focused }}
                 testID={`tab-${route.name}`}
                 onPress={() => press(route)}
-                style={[styles.tab, focused && { backgroundColor: colors.surfaceRaised }]}
+                style={[styles.tab, focused && { backgroundColor: colors.chip }]}
               >
                 <IconSymbol
                   name={focused ? filled : outline}

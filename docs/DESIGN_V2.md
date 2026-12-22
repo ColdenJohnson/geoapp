@@ -98,3 +98,52 @@ pickers/sheets, toasts, update prompt, login/sign-up (restyle only; onboarding f
 - Use the shared primitives in `components/ui/` + tokens in `theme/` — never hard-code colors, radii or fonts in screens.
 - No new native dependencies (a JS-only font package via expo-font is fine). Fonts load at startup, fall back to system if missing.
 - Simulator: iPhone 16 Pro `5384FFF6-F3BD-47FD-99A0-9871BD72C379`, shared between agents (see the lock rule in your brief).
+
+
+## Primitives & tokens API (phase 1, what to import)
+
+Always get colors via `const colors = usePalette()` (`@/hooks/usePalette`); never hard-code colors, radii, fonts.
+
+### Tokens (`theme/`)
+- **Palette keys** (dark default, light equal): `canvas` (screen bg), `surface` (cards), `surfaceRaised` (tiles inside a card, pressed
+  rows), `chip` (round icon buttons, secondary pills, chips), `text`, `textMuted`, `divider`, `accent` / `accentPressed` /
+  `accentTextOn`, `overlay` (wash over media), `scrim` (behind modals), `blurTint`, `success`, `warning`, `danger`, `scheme`.
+  Legacy aliases still work (`primary`=accent, `bg`=canvas, `border`/`barBorder`=divider, `primaryTextOn`) but note legacy
+  screens used `surface` as the *page* background; in v2 the page is `canvas` and `surface` is a card on it. Migrate when you touch a screen.
+- **`theme/tokens.js`**: `radii.card` 28, `radii.media` 20, `radii.group` 24, `radii.full` (pills/round; the old `radii.pill` is 20, do not use);
+  `space.s1..s16` (4, 8, 12, 16, 20, 24, 32, 40, 48, 64; use these, old `spacing` is legacy); `sizes.iconButton` 44 / `iconButtonLg` 52;
+  `shadows.float` (only for floating things; cards have no shadow).
+- **`theme/typography.js`**: `type.displayXL` (40, profile name), `displayL` (32, screen titles), `displayM` (24, card titles/prompts), `title` (19),
+  `body`, `bodyStrong`, `meta` (13, pair with `textMuted`), `label` (15, buttons/chips). Spread and add a color:
+  `<Text style={[type.displayL, { color: colors.text }]}>`. Display presets use **Nunito** (see below); do not add `fontWeight` to them.
+
+### Display font: Nunito (700/800/900)
+`@expo-google-fonts/nunito`, loaded in `app/_layout.jsx` with a 1.5s cap (falls back to system). Rounded terminals and friendly proportions
+close to Frenzy's titles, true heavy weights for big names, good numerals; Fredoka read too toy-like and Quicksand too light at 40pt.
+Titles and display numbers only; body/meta/buttons stay on the system font.
+
+### Haptics (`lib/haptics.js`)
+`tap()` selection (default for presses/toggles/tabs), `press()` impact light, `primary()` impact medium (shutter, vote commit, send),
+`success()` notification success (big positive moments only). Calls within 120ms of each other are dropped, so never worry about doubles.
+The primitives already fire the right haptic: **don't add your own on top**. Imperative moments (vote committed, upload landed) call it directly.
+
+### Components (`components/ui/`)
+- **`PressableScale`**: Pressable with spring scale (0.96). Props: `haptic` ('tap' default | 'press' | 'primary' | 'success' | null), `scaleTo`, everything
+  else is Pressable. Use it for anything tappable that isn't already a primitive. Never delays `onPress`.
+- **`IconButton`**: round chip-grey. `name` (SF symbol) or children, `size` 'md'(44)|'lg'(52), `variant` 'chip'|'accent', `unread`, `accessibilityLabel` (always pass one).
+- **`PillButton`**: `label`, `variant` 'primary'(accent)|'secondary'|'ghost', `size` 'md'(52)|'sm'(40), `icon`, `loading`, `disabled`. Primary fires `primary()` haptic.
+- **`Card`** (also `Surface`): `radius` 'card'|'media'|'group'|'full', `tone` 'surface'|'raised'|'chip', `flush` 'top'|'bottom'|'both'|'none', `padded`.
+- **`GroupedList` + `ListRow`** (named exports from `GroupedList.jsx`): rows are direct children. `ListRow`: `icon`, `label`, `value`, `onPress` (adds chevron + tap), `chevron`, `right` (e.g. Switch), `destructive`.
+- **`Chip`**: `label`, `icon`, `selected` (accent), `onPress`, `size` 'md'|'sm'.
+- **`UnreadDot`**: `size`, `ringColor`. Place it yourself (absolute) or inline.
+- **`ScreenHeader`**: `title` (display font, text color), `subtitle`, `onBack` or `back` (router back-or-home), `right` (IconButtons), `safeArea` (adds top inset). No `title` gives just the button row.
+- **`BlurPill`**: expo-blur pill container (`intensity`, `radius`, `tint`). Used by the tab bar; use for on-photo reaction pills.
+
+### Navigation shell
+- `components/ui/FloatingTabBar.jsx` is the `tabBar` of `app/(tabs)/_layout.jsx`: pill with Quests, Vote, Friends, Profile (SF symbols, filled + raised highlight when active)
+  and a separate round accent camera button that navigates to the `quick_capture` tab route (bar hides while it's focused, as before).
+  testIDs: `tab-<route>` (e.g. `tab-active_challenges`, `tab-quick_capture`); a11y labels are the tab titles and "Quick capture"; dots: `friends-tab-dot`, `profile-tab-dot`.
+- The bar **overlays content** and takes no layout space. **Pad scrollables:** `const inset = useTabBarInset()` from `components/ui/tabBarMetrics`
+  and use `paddingBottom: inset + 16`. (`useBottomTabOverflow()` still exists for legacy screens and returns the same overflow above the safe-area inset.)
+- **Profile unread dot:** `import { setProfileUnread } from '@/lib/tabBadges'` and call `setProfileUnread(true/false)` from the activity work. Default false.
+- The app always opens on Quests (`(tabs)/index` redirects to `active_challenges`, which is also the tabs' initial route).

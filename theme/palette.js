@@ -59,7 +59,7 @@ const darkBase = {
   accentTextOn: '#FFFFFF',
   overlay: 'rgba(0,0,0,0.45)',
   scrim: 'rgba(0,0,0,0.6)',
-  blurTint: 'rgba(26,26,28,0.55)',
+  blurTint: 'rgba(40,40,43,0.62)',
   success: '#34D399',
   warning: '#FBBF24',
   danger: '#F87171',
