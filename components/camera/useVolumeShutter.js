@@ -19,6 +19,27 @@ function isAppStateActive(state) {
   return state !== 'background' && state !== 'inactive';
 }
 
+// The native HUD is suppressed by a hidden MPVolumeView in the window; showNativeVolumeUI({enabled:true}) removes it.
+// The system applies a volume change a beat after setVolume resolves, so re-enabling right after the restore lets
+// iOS flash the volume popup (every time the camera closes, incl. right after a shot). Hold the HUD hidden for a
+// moment after the restore instead; a camera opening in that window cancels the pending re-enable.
+const HUD_REENABLE_DELAY_MS = 1500;
+let hudReenableTimer = null;
+
+function holdNativeHud() {
+  globalThis.clearTimeout(hudReenableTimer);
+  hudReenableTimer = null;
+  void VolumeManager.showNativeVolumeUI({ enabled: false });
+}
+
+function releaseNativeHudSoon() {
+  globalThis.clearTimeout(hudReenableTimer);
+  hudReenableTimer = globalThis.setTimeout(() => {
+    hudReenableTimer = null;
+    void VolumeManager.showNativeVolumeUI({ enabled: true });
+  }, HUD_REENABLE_DELAY_MS);
+}
+
 function setVolumeQuietly(value) {
   return Promise.resolve(VolumeManager.setVolume(value, { showUI: false })).catch(() => {});
 }
@@ -69,15 +90,15 @@ export function useVolumeShutter(onPress) {
       void park();
     });
 
-    void VolumeManager.showNativeVolumeUI({ enabled: false });
+    holdNativeHud();
     Promise.resolve(VolumeManager.getVolume())
       .then((result) => {
         const volume = Number(result?.volume);
         if (!Number.isFinite(volume)) return;
         previousVolume = volume;
-        // Unmounted before the read landed: restore now, then make sure the late restore didn't re-hide the HUD.
+        // Unmounted before the read landed: restore now (the HUD stays held until the delayed release below).
         if (cancelled) {
-          void setVolumeQuietly(volume).then(() => VolumeManager.showNativeVolumeUI({ enabled: true }));
+          void setVolumeQuietly(volume).then(releaseNativeHudSoon);
         }
       })
       .catch(() => {});
@@ -89,7 +110,7 @@ export function useVolumeShutter(onPress) {
       if (previousVolume !== null) {
         void setVolumeQuietly(previousVolume);
       }
-      void VolumeManager.showNativeVolumeUI({ enabled: true });
+      releaseNativeHudSoon();
     };
   }, [enabled]);
 

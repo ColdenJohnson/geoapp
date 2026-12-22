@@ -2,7 +2,8 @@ import { useState, useRef, useMemo, useEffect, useContext, useCallback } from 'r
 import { Alert } from "react-native";
 import { useCameraPermission } from 'react-native-vision-camera';
 import { resolveUpload, resolveUploadSubmit } from '../lib/promiseStore';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useNavigation } from 'expo-router';
+import { CommonActions } from '@react-navigation/native';
 import CameraPermissionGate from '@/components/camera/CameraPermissionGate';
 import CaptureReview from '@/components/camera/CaptureReview';
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
@@ -25,6 +26,7 @@ export default function Upload({ initialUri = null }) {
   const [draftId, setDraftId] = useState(null);
   const [uploading, setUploading] = useState(false);
   const router = useRouter();
+  const navigation = useNavigation();
   const { hasPermission, requestPermission } = useCameraPermission();
   const {
     next,
@@ -185,13 +187,23 @@ export default function Upload({ initialUri = null }) {
         resolveUpload({ queued: true });
       }
 
-      if (nextPath === '/view_photochallenge' && pinId) {
-        router.replace(buildViewPhotoChallengeRoute({
-          pinId,
-          message: promptText,
-          createdByHandle,
-          justUploaded: true,
-        }));
+      if (pinId) {
+        // Every join upload ends on the quest with the post-upload vote on top, whatever opened the camera.
+        // If that quest is already directly beneath us (opened its Join), pop back to it instead of stacking a
+        // second copy, so back from the quest still returns to where the user came from (feed, tab, ...).
+        const routes = navigation?.getState?.()?.routes;
+        const beneath = Array.isArray(routes) ? routes[routes.length - 2] : null;
+        if (beneath?.name === 'view_photochallenge' && String(beneath.params?.pinId ?? '') === pinId) {
+          navigation.dispatch({ ...CommonActions.setParams({ justUploaded: '1' }), source: beneath.key });
+          router.back();
+        } else {
+          router.replace(buildViewPhotoChallengeRoute({
+            pinId,
+            message: promptText,
+            createdByHandle,
+            justUploaded: true,
+          }));
+        }
         router.push({ pathname: '/vote_now', params: { pinId } });
       } else if (nextPath) {
         router.replace(String(nextPath));

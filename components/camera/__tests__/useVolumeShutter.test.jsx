@@ -43,7 +43,18 @@ describe('volume-button shutter', () => {
 
     unmount();
     expect(VolumeManager.setVolume).toHaveBeenLastCalledWith(1, { showUI: false });
-    expect(VolumeManager.showNativeVolumeUI).toHaveBeenLastCalledWith({ enabled: true });
+    // The native HUD stays suppressed while the restore settles, then comes back.
+    expect(VolumeManager.showNativeVolumeUI).toHaveBeenLastCalledWith({ enabled: false });
+    await waitFor(() => expect(VolumeManager.showNativeVolumeUI).toHaveBeenLastCalledWith({ enabled: true }), { timeout: 3000 });
+  });
+
+  it('keeps the HUD suppressed when the camera reopens before the delayed re-enable', async () => {
+    const first = render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
+    await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false }));
+    first.unmount();
+    render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 2000));
+    expect(VolumeManager.showNativeVolumeUI).not.toHaveBeenCalledWith({ enabled: true });
   });
 
   it('captures on volume up at max volume and keeps working on repeated presses', async () => {
