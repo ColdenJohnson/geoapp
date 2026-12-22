@@ -2,7 +2,6 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import {
   Keyboard,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -12,10 +11,9 @@ import {
 import auth from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 
-import { CTAButton } from '@/components/ui/Buttons';
-import BottomBar from '@/components/ui/BottomBar';
+import IconButton from '@/components/ui/IconButton';
+import PillButton from '@/components/ui/PillButton';
 import { createFormStyles } from '@/components/ui/FormStyles';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
@@ -25,8 +23,8 @@ import {
   getHandleValidationMessage,
   normalizeHandleInput,
 } from '@/lib/handleValidation';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 const HANDLE_CHECK_DEBOUNCE_MS = 250;
 
@@ -162,7 +160,7 @@ export default function CreateUsernameScreen() {
   const keyboardOffset = Platform.OS === 'ios'
     ? Math.max(keyboardHeight - insets.bottom, 0)
     : keyboardHeight;
-  const actionBarBottom = keyboardOffset > 0 ? keyboardOffset + spacing.sm : spacing.lg;
+  const actionBarBottom = keyboardOffset > 0 ? keyboardOffset + space.s2 : space.s4;
   const isContinueDisabled = !normalizedHandle
     || !!validationMessage
     || availabilityState !== 'available'
@@ -194,14 +192,7 @@ export default function CreateUsernameScreen() {
         <View style={styles.screen}>
           <View style={styles.header}>
             <View style={styles.headerSide}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Go back"
-                onPress={handleGoBack}
-                style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
-              >
-                <FontAwesome name="arrow-left" size={16} color="#FFFFFF" />
-              </Pressable>
+              <IconButton name="chevron.left" accessibilityLabel="Go back" onPress={handleGoBack} />
             </View>
             <Text style={styles.brand}>SideQuest</Text>
             <View style={styles.headerSide}>
@@ -227,7 +218,7 @@ export default function CreateUsernameScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 placeholderTextColor={colors.textMuted}
-                selectionColor={colors.primary}
+                selectionColor={colors.accent}
                 cursorColor={colors.text}
               />
               <Text style={[styles.statusTextBase, statusConfig.style]}>
@@ -236,18 +227,15 @@ export default function CreateUsernameScreen() {
             </View>
           </View>
 
-          <BottomBar style={[styles.actionBar, { bottom: actionBarBottom }]}>
-            <View style={styles.actionInner}>
-              <CTAButton
-                title="Continue"
-                onPress={handleContinue}
-                variant="filled"
-                style={styles.primaryButton}
-                disabled={isContinueDisabled}
-                loading={isSaving}
-              />
-            </View>
-          </BottomBar>
+          <View style={[styles.actionBar, { bottom: actionBarBottom }]}>
+            <PillButton
+              label="Continue"
+              onPress={handleContinue}
+              disabled={isContinueDisabled}
+              loading={isSaving}
+              style={styles.primaryButton}
+            />
+          </View>
         </View>
       </SafeAreaView>
     </TouchableWithoutFeedback>
@@ -258,7 +246,7 @@ function createStyles(colors) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
     },
     screen: {
       flex: 1,
@@ -268,32 +256,20 @@ function createStyles(colors) {
       height: 72,
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: space.s5,
     },
     headerSide: {
-      width: 42,
+      width: 44,
       alignItems: 'flex-start',
       justifyContent: 'center',
     },
     backButtonPlaceholder: {
-      width: 42,
-      height: 42,
-    },
-    backButton: {
-      width: 42,
-      height: 42,
-      borderRadius: radii.round,
-      backgroundColor: 'rgba(26, 26, 26, 0.88)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    backButtonPressed: {
-      opacity: 0.92,
-      transform: [{ scale: 0.97 }],
+      width: 44,
+      height: 44,
     },
     brand: {
-      ...textStyles.brand,
-      color: colors.primary,
+      ...type.title,
+      color: colors.text,
       flex: 1,
       textAlign: 'center',
     },
@@ -302,8 +278,8 @@ function createStyles(colors) {
       width: '100%',
       maxWidth: 420,
       alignSelf: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.lg,
+      paddingHorizontal: space.s5,
+      paddingTop: space.s4,
       paddingBottom: 132,
       justifyContent: 'flex-start',
     },
@@ -311,31 +287,29 @@ function createStyles(colors) {
       width: '100%',
     },
     usernameSection: {
-      marginTop: spacing['2xl'],
+      marginTop: space.s6,
     },
     title: {
-      ...textStyles.pageTitleCompact,
+      ...type.displayL,
       color: colors.text,
-      textAlign: 'center',
-      marginBottom: spacing.sm,
+      marginBottom: space.s2,
     },
     subtitle: {
-      ...textStyles.bodySmallStrong,
+      ...type.meta,
       color: colors.textMuted,
-      textAlign: 'center',
-      marginBottom: spacing.xl,
+      marginBottom: space.s6,
     },
     invalidInput: {
+      borderWidth: 2,
       borderColor: colors.danger,
     },
     validInput: {
+      borderWidth: 2,
       borderColor: colors.success,
     },
     statusTextBase: {
-      ...textStyles.body2xsBold,
-      marginTop: spacing.sm,
-      textAlign: 'center',
-      letterSpacing: 0.2,
+      ...type.meta,
+      marginTop: space.s2,
     },
     statusTextMuted: {
       color: colors.textMuted,
@@ -348,16 +322,8 @@ function createStyles(colors) {
     },
     actionBar: {
       position: 'absolute',
-      left: spacing.lg,
-      right: spacing.lg,
-      borderRadius: radii.lg,
-      borderTopWidth: 0,
-      borderWidth: 1,
-      borderColor: colors.barBorder,
-      backgroundColor: colors.bg,
-    },
-    actionInner: {
-      width: '100%',
+      left: space.s5,
+      right: space.s5,
     },
     primaryButton: {
       width: '100%',

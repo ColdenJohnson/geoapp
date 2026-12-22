@@ -1,3 +1,4 @@
+/* eslint-env jest */
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
@@ -144,12 +145,12 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
 
     fireEvent.changeText(getByTestId('phone-number-input'), '123');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
     expect(auth().signInWithPhoneNumber).not.toHaveBeenCalled();
     expect(queryByText('Verify your number')).toBeNull();
 
     fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
 
     await waitFor(() =>
       expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+14155552671')
@@ -163,7 +164,7 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
 
     fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
     await waitFor(() => expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+14155552671'));
     expect(auth().settings.appVerificationDisabledForTesting).toBe(false);
   });
@@ -174,7 +175,7 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
 
     fireEvent.changeText(getByTestId('phone-number-input'), '6505553434');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
     await waitFor(() => expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+16505553434'));
     expect(auth().settings.appVerificationDisabledForTesting).toBe(true);
   });
@@ -187,7 +188,7 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
 
     fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
 
     expect(await findByText('Unable to send text')).toBeTruthy();
     expect(queryByText('Verify your number')).toBeNull();
@@ -203,7 +204,7 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
 
     fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
-    fireEvent.press(getByText('Send verification text').parent);
+    fireEvent.press(getByText('Continue').parent);
 
     await waitFor(() => expect(getByText('Verify your number')).toBeTruthy());
 
