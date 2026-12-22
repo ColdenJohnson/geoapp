@@ -1,7 +1,8 @@
 // components/quests/QuestPageHeader.jsx
-// Header card on the quest page: the prompt in the display font, a muted meta line, and the quest's own
-// primary action. Before you've posted that's the round accent camera button (shoot this quest); after, it is
-// "Challenge a friend" (there is no "shoot again"). Collapses into <QuestFab/> once it scrolls away.
+// Header card on the quest page: the prompt in the display font, a muted meta line, and the two ways to take part,
+// both always available. Until you've posted, "Join" (shoot this quest) is the accent primary and "Challenge" sits
+// next to it as a neutral pill. After posting, "Challenge a friend" becomes the accent and Join stays as a neutral
+// round camera button. Collapses into <QuestFab/> once it scrolls away.
 import React from 'react';
 import { Animated, Text, View } from 'react-native';
 
@@ -12,7 +13,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-export default function QuestPageHeader({ prompt, meta, posted, locked, onShoot, onChallenge, ctaStyle, onLayout }) {
+export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChallenge, ctaStyle, onLayout }) {
   const colors = usePalette();
 
   return (
@@ -20,33 +21,50 @@ export default function QuestPageHeader({ prompt, meta, posted, locked, onShoot,
       <Text accessibilityRole="header" style={[type.displayL, { color: colors.text }]}>
         {prompt}
       </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3 }}>
-        <Text style={[type.meta, { color: colors.textMuted, flex: 1 }]} numberOfLines={2}>
-          {meta}
-        </Text>
-        {posted ? null : (
-          <IconButton
-            name="camera.fill"
-            size="lg"
-            variant="accent"
-            haptic="primary"
-            onPress={onShoot}
-            accessibilityLabel="Shoot this quest"
-            testID="quest-shoot-button"
-            style={locked ? { opacity: 0.45 } : null}
-          />
+      <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={2}>
+        {meta}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
+        {posted ? (
+          <>
+            <Animated.View style={[{ flex: 1 }, ctaStyle]}>
+              <PillButton
+                label="Challenge a friend"
+                icon="paperplane.fill"
+                onPress={onChallenge}
+                testID="challenge-friend-cta"
+              />
+            </Animated.View>
+            <IconButton
+              name="camera.fill"
+              size="lg"
+              onPress={onShoot}
+              accessibilityLabel="Shoot this quest"
+              testID="quest-shoot-button"
+            />
+          </>
+        ) : (
+          <>
+            <PillButton
+              label="Join"
+              icon="camera.fill"
+              onPress={onShoot}
+              accessibilityLabel="Shoot this quest"
+              testID="quest-shoot-button"
+              style={{ flex: 1 }}
+            />
+            <PillButton
+              label="Challenge"
+              icon="paperplane.fill"
+              variant="secondary"
+              onPress={onChallenge}
+              accessibilityLabel="Challenge a friend"
+              testID="challenge-friend-cta"
+              style={{ flex: 1 }}
+            />
+          </>
         )}
       </View>
-      {posted ? (
-        <Animated.View style={ctaStyle}>
-          <PillButton
-            label="Challenge a friend"
-            icon="paperplane.fill"
-            onPress={onChallenge}
-            testID="challenge-friend-cta"
-          />
-        </Animated.View>
-      ) : null}
     </Card>
   );
 }

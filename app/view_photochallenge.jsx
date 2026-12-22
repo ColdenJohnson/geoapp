@@ -121,6 +121,7 @@ function normalizeParamText(value) {
 }
 
 export default function ViewPhotoChallengeScreen() {
+  useEffect(() => { console.log("NAVDBG quest mount"); return () => console.log("NAVDBG quest unmount"); }, []); // NAVDBG
   const {
     pinId,
     message: promptParam,
@@ -168,7 +169,6 @@ export default function ViewPhotoChallengeScreen() {
     }
     return null;
   }, [challengeMeta, pinId]);
-  const uploadVisuallyLocked = Boolean(uploadBlockedMessage);
   const photos = serverPhotos;
   const hasPendingPhotos = useMemo(
     () => photos.some((photo) => photo?.optimistic === true),
@@ -515,14 +515,6 @@ export default function ViewPhotoChallengeScreen() {
         safeArea
         right={(
           <>
-            {hasPosted ? null : (
-              <IconButton
-                name="paperplane.fill"
-                onPress={handleOpenFriendPicker}
-                accessibilityLabel="Challenge a friend"
-                testID="challenge-friend-icon"
-              />
-            )}
             <IconButton
               name={isSaved ? 'bookmark.fill' : 'bookmark'}
               onPress={handleToggleSave}
@@ -559,7 +551,6 @@ export default function ViewPhotoChallengeScreen() {
                 prompt={promptText}
                 meta={meta}
                 posted={hasPosted}
-                locked={uploadVisuallyLocked}
                 onShoot={uploadPhotoChallenge}
                 onChallenge={handleOpenFriendPicker}
                 ctaStyle={ctaStyle}
@@ -586,7 +577,6 @@ export default function ViewPhotoChallengeScreen() {
       <QuestFab
         visible={showFab}
         posted={hasPosted}
-        locked={uploadVisuallyLocked}
         onShoot={uploadPhotoChallenge}
         onChallenge={handleOpenFriendPicker}
       />

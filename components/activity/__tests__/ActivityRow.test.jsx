@@ -42,7 +42,7 @@ describe('ActivityRow', () => {
 describe('openActivityItem', () => {
   beforeEach(() => require('@/lib/navigation').resetNavigationLock());
 
-  it('routes photo items to the photo, challenges to the quest, requests to the profile', () => {
+  it('routes photo items to the photo, challenges straight to the camera for that quest, requests to the profile', () => {
     const router = { push: jest.fn() };
     openActivityItem(router, { ...base, type: 'reaction' });
     expect(router.push).toHaveBeenLastCalledWith({
@@ -53,7 +53,10 @@ describe('openActivityItem', () => {
     router.push.mockClear();
     openActivityItem(router, { ...base, type: 'challenge_received', photo: null });
     expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push.mock.calls[0][0].params.pinId).toBe('q1');
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/upload',
+      params: { prompt: 'Something blue', pinId: 'q1', next: '/view_photochallenge' },
+    });
     openActivityItem(router, { ...base, type: 'friend_request', pin: null });
     expect(router.push).toHaveBeenLastCalledWith('/user_profile/u1');
   });

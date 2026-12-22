@@ -68,8 +68,8 @@ describe('view_photochallenge', () => {
     expect(screen.queryByText('map')).toBeNull();
     expect(screen.queryByLabelText('View quest photo map')).toBeNull();
     expect(screen.queryByText(/Private/)).toBeNull();
-    expect(screen.getByTestId('challenge-friend-icon')).toBeTruthy();
-    expect(screen.queryByTestId('challenge-friend-cta')).toBeNull();
+    expect(screen.getByTestId('challenge-friend-cta')).toBeTruthy();
+    expect(screen.getByTestId('quest-shoot-button')).toBeTruthy();
   });
 
   it('shows the Challenge a friend CTA after an upload and opens the picker', async () => {
@@ -78,7 +78,6 @@ describe('view_photochallenge', () => {
 
     const cta = await screen.findByTestId('challenge-friend-cta');
     expect(screen.getByText('Challenge a friend')).toBeTruthy();
-    expect(screen.queryByTestId('challenge-friend-icon')).toBeNull();
 
     fireEvent.press(cta);
     expect(await screen.findByText('+1 vote for you both when they complete it')).toBeTruthy();
@@ -96,6 +95,7 @@ describe('view_photochallenge', () => {
     });
 
     expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Shoot this quest');
+    expect(screen.getByTestId('quest-fab-challenge').props.accessibilityLabel).toBe('Challenge a friend');
     expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('none');
     const list = screen.UNSAFE_getByType(require('react-native').FlatList);
     await waitFor(() => expect(list.props.onScroll).toBeTruthy());
@@ -103,7 +103,7 @@ describe('view_photochallenge', () => {
     expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('box-none');
   });
 
-  it('swaps the camera for Challenge a friend once you have posted to the quest', async () => {
+  it('keeps Join as a neutral camera button next to the accent Challenge once you have posted', async () => {
     fetchChallengeByPinId.mockResolvedValueOnce({
       _id: 'pin-posted', message: 'Red door', created_by_handle: 'amy', viewer_has_uploaded: true,
     });
@@ -111,8 +111,8 @@ describe('view_photochallenge', () => {
     const screen = render(<ViewPhotoChallengeScreen />);
 
     expect(await screen.findByTestId('challenge-friend-cta')).toBeTruthy();
-    expect(screen.queryByTestId('quest-shoot-button')).toBeNull();
-    expect(screen.queryByTestId('challenge-friend-icon')).toBeNull();
+    expect(screen.getByTestId('quest-shoot-button')).toBeTruthy();
+    expect(screen.getByTestId('quest-fab-shoot')).toBeTruthy();
     expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Challenge a friend');
   });
 
