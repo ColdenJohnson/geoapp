@@ -19,7 +19,7 @@ import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrat
 import { getAchievementDefinition } from '@/lib/achievements';
 import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
 import UpdatePrompt from '@/components/ui/UpdatePrompt';
-import { instantAnimationOptions } from '@/lib/navigation';
+import { instantAnimationOptions, stackScreenOptions } from '@/lib/navigation';
 import { useFonts } from 'expo-font';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
@@ -198,9 +198,7 @@ function RootLayoutContent() {
         {user ? (
           <View style={styles.authedRoot}>
             <Stack
-              screenOptions={{
-                headerShown: false,
-              }}
+              screenOptions={stackScreenOptions}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title:"Map"}} />
               <Stack.Screen name="edit_profile" options={{ headerShown: false }} />

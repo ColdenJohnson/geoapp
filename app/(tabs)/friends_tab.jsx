@@ -70,7 +70,6 @@ function FeedSkeleton({ width, photoHeight, styles }) {
 }
 
 export default function FriendsTabScreen() {
-  useEffect(() => { console.log("NAVDBG feed mount"); return () => console.log("NAVDBG feed unmount"); }, []); // NAVDBG
   const {
     user,
     profile,

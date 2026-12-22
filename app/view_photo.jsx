@@ -59,7 +59,6 @@ import { type } from '@/theme/typography';
 export { REACTION_EMOJIS } from '@/lib/social';
 
 export default function ViewPhotoScreen() {
-  useEffect(() => { fetch("http://localhost:9911/photo mount"); return () => fetch("http://localhost:9911/photo unmount"); }, []); // NAVDBG
   const { pinId: pinIdParam, photoId: photoIdParam, instant: instantParam, message: messageParam } = useLocalSearchParams();
   const pinId = firstParamValue(pinIdParam);
   const selectedPhotoId = firstParamValue(photoIdParam);

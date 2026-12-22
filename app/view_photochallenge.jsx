@@ -122,7 +122,6 @@ function normalizeParamText(value) {
 }
 
 export default function ViewPhotoChallengeScreen() {
-  useEffect(() => { console.log("NAVDBG quest mount"); return () => console.log("NAVDBG quest unmount"); }, []); // NAVDBG
   const {
     pinId: pinIdParam,
     message: promptParam,
