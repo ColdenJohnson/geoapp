@@ -45,7 +45,11 @@ describe('ChallengeCameraStage', () => {
     render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
     await act(async () => { cameraModule.__mocks__.getLastCameraProps().onInitialized(); });
     const calls = VolumeManager.addVolumeListener.mock.calls;
+    // Presses right after the camera parks the volume are ignored; step past that window.
+    const realNow = Date.now();
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(realNow + 5000);
     act(() => { calls[calls.length - 1][0]({ volume: 0.75 }); });
+    nowSpy.mockRestore();
     expect(Haptics.impactAsync).toHaveBeenCalledWith('medium');
   });
 });

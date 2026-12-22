@@ -51,6 +51,7 @@ describe('volume-button shutter', () => {
     render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
     await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false }));
     await markCameraReady();
+    now += 1000; // past the post-park settle window
 
     // Volume up from the parked level
     await act(async () => { latestVolumeListener()({ volume: MID_VOLUME + 0.0625 }); });
@@ -58,7 +59,9 @@ describe('volume-button shutter', () => {
     expect(VolumeManager.setVolume).toHaveBeenLastCalledWith(MID_VOLUME, { showUI: false });
 
     // Our own re-center echoes back as an event and must not capture
+    now += 50;
     await act(async () => { latestVolumeListener()({ volume: MID_VOLUME }); });
+    expect(onPhotoCaptured).toHaveBeenCalledTimes(1);
 
     // Same direction again, after the debounce window
     now += 1000;
@@ -77,9 +80,10 @@ describe('volume-button shutter', () => {
     render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
     await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalled());
     await markCameraReady();
+    now += 1000;
 
     await act(async () => { latestVolumeListener()({ volume: 0.5625 }); });
-    now += 100;
+    now += 400; // past the settle window, still inside the debounce window
     await act(async () => { latestVolumeListener()({ volume: 0.4375 }); });
     await waitFor(() => expect(onPhotoCaptured).toHaveBeenCalledTimes(1));
   });
@@ -103,5 +107,49 @@ describe('volume-button shutter', () => {
     expect(subscription.remove).toHaveBeenCalled();
     expect(VolumeManager.setVolume).toHaveBeenLastCalledWith(1, { showUI: false });
     expect(cameraModule.__mocks__.getLastCameraProps().isActive).toBe(false);
+  });
+
+  it('parks and captures even when reading the current volume never resolves', async () => {
+    VolumeManager.getVolume.mockReturnValue(new Promise(() => {}));
+    const onPhotoCaptured = jest.fn();
+    render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
+    expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false });
+    await markCameraReady();
+    now += 1000;
+
+    await act(async () => { latestVolumeListener()({ volume: MID_VOLUME - 0.0625 }); });
+    await waitFor(() => expect(onPhotoCaptured).toHaveBeenCalledTimes(1));
+  });
+
+  it('counts a press that lands on the mid level once the park echo window is over', async () => {
+    // If parking silently fails the user keeps their own volume, and a press can land on 0.5.
+    const onPhotoCaptured = jest.fn();
+    render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
+    await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalled());
+    await markCameraReady();
+    now += 5000;
+
+    await act(async () => { latestVolumeListener()({ volume: MID_VOLUME }); });
+    await waitFor(() => expect(onPhotoCaptured).toHaveBeenCalledTimes(1));
+  });
+
+  it('ignores the stepped echo of the very first park', async () => {
+    const onPhotoCaptured = jest.fn();
+    render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
+    await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalled());
+    await markCameraReady();
+
+    now += 100;
+    await act(async () => { latestVolumeListener()({ volume: 0.75 }); });
+    expect(onPhotoCaptured).not.toHaveBeenCalled();
+  });
+
+  it('restores the volume that was read even if the screen is left before the read resolves', async () => {
+    let resolveRead;
+    VolumeManager.getVolume.mockReturnValue(new Promise((resolve) => { resolveRead = resolve; }));
+    const { unmount } = render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
+    unmount();
+    await act(async () => { resolveRead({ volume: 0.8125 }); });
+    expect(VolumeManager.setVolume).toHaveBeenLastCalledWith(0.8125, { showUI: false });
   });
 });
