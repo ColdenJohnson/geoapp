@@ -17,6 +17,7 @@ import {
   removeCaptureDraft,
   saveCaptureDraft,
 } from '@/lib/captureDrafts';
+import { isPendingPinId } from '@/lib/optimisticPins';
 import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 
 export default function Upload({ initialUri = null }) {
@@ -50,7 +51,7 @@ export default function Upload({ initialUri = null }) {
 
   // Warm the post-upload vote pair for this quest so /vote_now opens instantly.
   useEffect(() => {
-    if (pinId) prefetchPostUploadDuels(pinId).catch(() => {});
+    if (pinId && !isPendingPinId(pinId)) prefetchPostUploadDuels(pinId).catch(() => {});
   }, [pinId]);
   const createdByHandle = useMemo(() => {
     if (typeof createdByHandleParam === 'string') return createdByHandleParam.trim();

@@ -75,7 +75,10 @@ export function useVolumeShutter(onPress) {
         const volume = Number(result?.volume);
         if (!Number.isFinite(volume)) return;
         previousVolume = volume;
-        if (cancelled) void setVolumeQuietly(volume);
+        // Unmounted before the read landed: restore now, then make sure the late restore didn't re-hide the HUD.
+        if (cancelled) {
+          void setVolumeQuietly(volume).then(() => VolumeManager.showNativeVolumeUI({ enabled: true }));
+        }
       })
       .catch(() => {});
     void park();

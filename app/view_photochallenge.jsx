@@ -386,6 +386,11 @@ export default function ViewPhotoChallengeScreen() {
 
   const uploadPhotoChallenge = useCallback(async () => {
     if (uploading) return;
+    // A still-being-created quest has only a placeholder id; photos can't be queued against it yet.
+    if (pinPending) {
+      showToast('Still creating this quest...', 2000);
+      return;
+    }
     if (uploadBlockedMessage) {
       showToast(uploadBlockedMessage, 2500);
       return;
@@ -403,6 +408,7 @@ export default function ViewPhotoChallengeScreen() {
   }, [
     handleText,
     pinId,
+    pinPending,
     promptText,
     router,
     showToast,

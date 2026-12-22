@@ -65,6 +65,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const armed = useSharedValue(false);
   const winnerSide = useSharedValue(-1);
   const holding = useSharedValue(false); // a thumb is held: the pan must not fight it
+  const suppressed = useSharedValue(false); // a pan that began during a hold is ignored until it ends, even after release
   const panning = useSharedValue(false); // the pan is live: a thumb hold must not fight it
   const deckW = useSharedValue(Math.max(1, windowWidth - space.s4 * 2));
 
@@ -124,10 +125,11 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
     .activeOffsetX([-ACTIVE_X, ACTIVE_X])
     .failOffsetY([-FAIL_Y, FAIL_Y])
     .onStart(() => {
+      suppressed.value = holding.value;
       if (!holding.value) panning.value = true;
     })
     .onUpdate((event) => {
-      if (committing.value || holding.value) return;
+      if (committing.value || holding.value || suppressed.value) return;
       const half = deckW.value / 2;
       const offset = clampOffset(event.translationX, half);
       dividerX.value = offset;
@@ -138,7 +140,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
       }
     })
     .onEnd((event) => {
-      if (committing.value || holding.value) return;
+      if (committing.value || holding.value || suppressed.value) return;
       const half = deckW.value / 2;
       const winner = resolveSplitVote(dividerX.value, event.velocityX, half);
       if (winner === null) {
@@ -156,7 +158,9 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
     })
     .onFinalize((_event, success) => {
       panning.value = false;
-      if (!success && !committing.value && !holding.value) dividerX.value = withSpring(0, SPRING_BACK);
+      const wasSuppressed = suppressed.value;
+      suppressed.value = false;
+      if (!wasSuppressed && !success && !committing.value && !holding.value) dividerX.value = withSpring(0, SPRING_BACK);
     });
 
   const onSplitLayout = useCallback(

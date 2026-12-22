@@ -44,7 +44,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { showActionSheet } from '@/lib/actionSheet';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
 import { removeFeedPhoto, setFeedPhotoReactions } from '@/lib/feedStore';
-import { goBackOrHome } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
 import { shareQuest } from '@/lib/shareQuest';
 import { DUCK, applyReactionChange, reportWithReason, sendReaction } from '@/lib/social';
@@ -231,6 +231,19 @@ export default function ViewPhotoScreen() {
     composer.clear();
     goBackOrHome(router);
   }, [comments, composer, router]);
+
+  // The screen beneath is usually this quest (feed/gallery/quest page all stack it); when the photo was
+  // opened another way (deep link, push) going back would land elsewhere, so open the quest itself.
+  const openQuest = useCallback(() => {
+    const routes = navigation.getState?.()?.routes || [];
+    const previous = routes[routes.length - 2];
+    const previousPinId = firstParamValue(previous?.params?.pinId);
+    if (previous?.name?.startsWith('view_photochallenge') && previousPinId === pinId) {
+      closePhotoDetail();
+      return;
+    }
+    router.push(buildViewPhotoChallengeRoute({ pinId, message: questPrompt || '' }));
+  }, [closePhotoDetail, navigation, pinId, questPrompt, router]);
 
   const navigateToUserProfile = useCallback((targetUid) => {
     if (!targetUid) return;
@@ -456,7 +469,7 @@ export default function ViewPhotoScreen() {
     showActionSheet([
       selectedPhotoCanDelete ? { label: 'Save photo', onPress: () => { void saveSelectedPhotoToLibrary(); } } : null,
       isOthers ? { label: 'View profile', onPress: () => navigateToUserProfile(uploader) } : null,
-      { label: 'View quest', onPress: closePhotoDetail },
+      { label: 'View quest', onPress: openQuest },
       { label: 'Share', onPress: () => { void shareQuest(pinId, questPrompt); } },
       isOthers && selectedPhotoCanComment
         ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => {
@@ -468,7 +481,7 @@ export default function ViewPhotoScreen() {
         : null,
       selectedPhotoCanDelete ? { label: 'Delete', destructive: true, onPress: confirmDeleteSelectedPhoto } : null,
     ]);
-  }, [closePhotoDetail, confirmDeleteSelectedPhoto, navigateToUserProfile, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?._id, selectedPhoto?.created_by, selectedPhotoCanComment, selectedPhotoCanDelete, showToast, user?.uid]);
+  }, [closePhotoDetail, confirmDeleteSelectedPhoto, navigateToUserProfile, openQuest, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?._id, selectedPhoto?.created_by, selectedPhotoCanComment, selectedPhotoCanDelete, showToast, user?.uid]);
 
   const uploaderUid = selectedPhoto?.created_by || null;
   const uploader = uploaderUid && uploaderUid === user?.uid
@@ -491,7 +504,7 @@ export default function ViewPhotoScreen() {
         questPrompt={questPrompt}
         onBack={closePhotoDetail}
         onOpenProfile={selectedPhoto?.created_by ? () => navigateToUserProfile(selectedPhoto.created_by) : null}
-        onOpenQuest={closePhotoDetail}
+        onOpenQuest={openQuest}
         onMore={openMenu}
       />
 

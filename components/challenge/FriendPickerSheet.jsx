@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { sendQuestChallenge } from '@/lib/api';
+import { resolvePinId, useResolvedPinId } from '@/lib/optimisticPins';
 import {
   markChallengeSent,
   readRecentChallengeRecipients,
@@ -60,7 +61,9 @@ export function rankFriendsForPicker(friends, query, recentUids = [], limit = FR
   return scored.sort((a, b) => a[0] - b[0]).map(([, friend]) => friend);
 }
 
-export default function FriendPickerSheet({ visible, pinId, prompt, onClose, onSent }) {
+export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, onClose, onSent }) {
+  // A quest still being created switches from its placeholder id to the real one mid-session.
+  const pinId = useResolvedPinId(routePinId);
   const router = useRouter();
   const colors = usePalette();
   const { friends } = useContext(AuthContext);
@@ -69,14 +72,20 @@ export default function FriendPickerSheet({ visible, pinId, prompt, onClose, onS
   const [sentUids, setSentUids] = useState(() => new Set());
   const [statusByUid, setStatusByUid] = useState({});
 
+  // Fresh search/status each time the sheet opens (not when the quest's id resolves under it).
+  useEffect(() => {
+    if (!visible) return;
+    setQuery('');
+    setStatusByUid({});
+    setSentUids(new Set());
+  }, [visible]);
+
   useEffect(() => {
     if (!visible || !pinId) return undefined;
     let cancelled = false;
-    setQuery('');
-    setStatusByUid({});
     Promise.all([readSentChallengeUids(pinId), readRecentChallengeRecipients()]).then(([sent, recent]) => {
       if (cancelled) return;
-      setSentUids(new Set(sent));
+      setSentUids((prev) => new Set([...prev, ...sent]));
       setRecentUids(recent);
     });
     return () => {
@@ -100,7 +109,7 @@ export default function FriendPickerSheet({ visible, pinId, prompt, onClose, onS
     }
     setStatusByUid((prev) => ({ ...prev, [friend.uid]: undefined }));
     setSentUids((prev) => new Set(prev).add(friend.uid));
-    void markChallengeSent(pinId, friend.uid);
+    void markChallengeSent(resolvePinId(pinId), friend.uid); // sending waited for the real id
     if (result?.code !== 'already_sent') {
       success();
       onSent?.(friend);

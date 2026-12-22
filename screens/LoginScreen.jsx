@@ -80,7 +80,7 @@ export default function LoginScreen() {
 
   useEffect(() => {
     const syncNetworkState = (state) => {
-      setIsOffline(state?.isConnected === false || state?.isInternetReachable === false);
+      setIsOffline(state?.isConnected === false);
     };
 
     NetInfo.fetch()

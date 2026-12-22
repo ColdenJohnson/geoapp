@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { showGlobalToast } from '@/lib/globalToast';
 import NetInfo from '@react-native-community/netinfo';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -25,7 +26,7 @@ import {
   unsaveQuest
 } from '@/lib/api';
 import { press, tap } from '@/lib/haptics';
-import { buildViewPhotoChallengeRoute } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, claimNavigation } from '@/lib/navigation';
 import { useLocationPrompt } from '@/lib/locationConsent';
 import { setUploadSubmitResolver } from '@/lib/promiseStore';
 import { subscribeUploadQueue } from '@/lib/uploadQueue';
@@ -241,6 +242,7 @@ export default function ActiveChallengesScreen() {
     photoCount: stats?.photo_count ?? profile?.photo_count,
     blocked: showQuestTutorial || !!achievementCelebration || challengeOptions !== null || !!friendSelectorQuest,
   });
+  const ownHandle = typeof profile?.handle === 'string' ? profile.handle : '';
   const showAdminQuestTools = isAdminUid(user?.uid);
   const panTargetPinId = swipeAnimatingPinId.current ?? activeChallenge?.pinId ?? null;
   const questTutorialWidth = Math.min(360, Math.max(300, windowWidth - 40));
@@ -458,7 +460,7 @@ export default function ActiveChallengesScreen() {
       for (const item of newChallengeItems) {
         const prevState = prevStateById.get(item.id);
         if (item.state === 'failed' && prevState !== undefined && prevState !== 'failed') {
-          showToast('Quest upload failed', 2500);
+          showGlobalToast('Quest upload failed', 2500);
         }
       }
 
@@ -603,7 +605,7 @@ export default function ActiveChallengesScreen() {
   }, [queueMode]);
 
   const beginUploadForChallenge = useCallback((challenge) => {
-    if (!challenge?.pinId) return;
+    if (!challenge?.pinId || !claimNavigation()) return;
     dismissQuestTutorial();
     const uploadRequestId = `quest-upload-${challenge.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setUploadingPinId(challenge.pinId);
@@ -753,11 +755,14 @@ export default function ActiveChallengesScreen() {
       showToast('Nothing to report yet', 2200);
       return;
     }
+    const ok = await reportContent('photo', challenge.teaserPhotoId);
+    if (!ok) {
+      showToast('Report failed', 2500);
+      return;
+    }
     hideQuestForSession(challenge.pinId);
     setChallenges((prev) => withoutHiddenQuests(prev));
     showToast('Reported', 2000);
-    const ok = await reportContent('photo', challenge.teaserPhotoId);
-    if (!ok) showToast('Report failed', 2500);
   }, [showToast]);
 
   const handleOptionAction = useCallback((actionId) => {
@@ -938,7 +943,7 @@ export default function ActiveChallengesScreen() {
       >
         <QuestCardFace
           challenge={challenge}
-          active={isTop}
+          active={isTop && !isAnimating}
           onShare={handleShareChallenge}
           onToggleSave={toggleChallengeSavedState}
           onSend={handleOpenFriendSelector}
@@ -958,6 +963,7 @@ export default function ActiveChallengesScreen() {
     );
   }, [
     beginUploadForChallenge,
+    isAnimating,
     cardPan.x,
     cardPan.y,
     cardRotate,
@@ -1093,6 +1099,8 @@ export default function ActiveChallengesScreen() {
           {challengeOptions ? (
             <QuestOptionsPopup
               challenge={challengeOptions.challenge}
+              // The quest report goes against its cover photo: not yours to report.
+              canReport={!ownHandle || challengeOptions.challenge.featuredPhotoHandle !== `@${ownHandle}`}
               onAction={handleOptionAction}
               onClose={closeChallengeOptions}
             />
