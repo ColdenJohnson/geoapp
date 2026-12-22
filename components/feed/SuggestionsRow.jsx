@@ -17,7 +17,7 @@ function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProf
 
   return (
     <View style={style}>
-      <Text style={[type.meta, styles.title, { color: colors.textMuted }]}>Suggested</Text>
+      <Text style={[type.title, styles.title, { color: colors.text }]}>Suggested</Text>
       <FlatList
         horizontal
         data={suggestions}
