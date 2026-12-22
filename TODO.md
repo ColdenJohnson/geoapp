@@ -12,6 +12,8 @@ Things deferred during the redesign. Add new items as they come up.
 - **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
 
 ## Deploy checklist (backend → prod)
+- **Deploy branch is now `redesign-v2`** (built on `redesign`): feed reactions/comments/owner, `/activity` + unread, comment edit/delete, reports + hiding reported content, suggestion fixes, `/healthz`. The v2 app (TestFlight 333+) needs it for the feed social data, Notifications, reports and comment edits.
+- New indexes on deploy: PhotoReaction `{photo_id, createdAt}`, Report (partial unique on open reports). New field `UserProfile.activity_seen_at`.
 - Run `scripts/make_all_pins_public.js --apply` against prod (privacy concept removed).
 - Run `scripts/backfill_thumbnails.js --apply` against prod (adds `thumb_url` to existing photos). It needs credentials with write access to the `geoapp-fb` bucket.
 - Check that prod has the unique `{created_by, client_upload_id}` index; the test DB doesn't.
