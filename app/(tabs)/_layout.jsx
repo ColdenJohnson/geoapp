@@ -3,6 +3,7 @@ import React, { useContext } from 'react';
 
 import FloatingTabBar from '@/components/ui/FloatingTabBar';
 import { AuthContext } from '@/hooks/AuthContext';
+import { useActivityUnreadSync } from '@/lib/activity';
 import { useProfileUnread } from '@/lib/tabBadges';
 
 export const unstable_settings = {
@@ -14,6 +15,7 @@ export const unstable_settings = {
 function ShellTabBar(props) {
   const { hasUnseenFriendActivity } = useContext(AuthContext);
   const profileUnread = useProfileUnread();
+  useActivityUnreadSync();
   return (
     <FloatingTabBar
       {...props}

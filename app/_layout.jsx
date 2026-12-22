@@ -205,6 +205,7 @@ function RootLayoutContent() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title:"Map"}} />
               <Stack.Screen name="edit_profile" options={{ headerShown: false }} />
               <Stack.Screen name="friends" options={{ headerShown: false }} />
+              <Stack.Screen name="activity" options={{ headerShown: false }} />
               <Stack.Screen name="admin/quest-tags" options={{ headerShown: false }} />
               <Stack.Screen name="admin/daily-prompt" options={{ headerShown: false }} />
               <Stack.Screen name="suggest_prompt" options={{ headerShown: false }} />
