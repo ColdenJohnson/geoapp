@@ -31,6 +31,7 @@ Things deferred during the redesign. Add new items as they come up.
 - The camera preview takes most of the screen, so on smaller phones the Join list needs a short scroll. Consider a smaller preview once a quest is being picked.
 - Back from a photo opened from the feed should slide; check it on a device (it's restored after the photo appears).
 - Volume-button shutter: check on a device at max and min volume, and that the volume is restored when you leave the camera.
+- If real users still get the login reCAPTCHA after the `remote-notification` build ships: in Firebase console → Project settings → Cloud Messaging → Apple app config, make sure an **APNs Authentication Key (.p8)** for team `L54JWF8D54` is uploaded, not only a dev certificate. See `docs/AUTH_RECAPTCHA.md`.
 
 ## Housekeeping
 - A backend agent printed the Firebase Auth project config, including the password-hash signer key, into its local session log while checking sign-in methods. Consider rotating that key.
