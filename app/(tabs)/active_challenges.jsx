@@ -47,6 +47,7 @@ import {
   SESSION_CHALLENGE_CANONICAL_CACHE,
   SESSION_DEFERRED_CHALLENGE_PIN_IDS,
   SESSION_SAVED_PIN_IDS,
+  subscribeQuestSaved,
   STACK_DEPTH,
   clearChallengeBanners,
   isAdminUid,
@@ -652,6 +653,13 @@ export default function ActiveChallengesScreen() {
       Promise.resolve(writeRankedQuestCache(user.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all)).catch(() => {});
     }
   }, [queueMode, user?.uid]);
+
+  // The quest page saved/unsaved a quest: mirror it into the cards on screen.
+  useEffect(() => subscribeQuestSaved((pinId, saved) => {
+    setChallenges((prev) => (Array.isArray(prev)
+      ? prev.map((item) => (item?.pinId === pinId ? { ...item, isSaved: saved } : item))
+      : prev));
+  }), []);
 
   const advanceChallengeQueue = useCallback((direction, challengePinId) => {
     setChallenges((prev) => {

@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 
+import { fetchSavedQuests } from '@/lib/api';
 import { readPinCommentsCache } from '@/lib/pinChallengeCache';
 import { getTopRankedPhotoComment } from '@/lib/photoCommentRanking';
 
@@ -17,6 +18,40 @@ export const SESSION_CHALLENGE_CANONICAL_CACHE = {
   all: null,
 };
 export const SESSION_SAVED_PIN_IDS = new Set();
+// Saved-ness is shared by the Quests deck and the quest page. `savedLoaded` = SESSION_SAVED_PIN_IDS holds the
+// whole list (the quest page loads it once instead of per quest); listeners hear changes made elsewhere.
+let savedLoaded = false;
+const savedListeners = new Set();
+
+export async function isQuestSaved(pinId) {
+  if (!pinId) return false;
+  if (SESSION_SAVED_PIN_IDS.has(pinId)) return true;
+  if (!savedLoaded) {
+    const items = await fetchSavedQuests({ limit: 300 });
+    items.forEach((item) => { if (item?._id) SESSION_SAVED_PIN_IDS.add(String(item._id)); });
+    savedLoaded = true;
+  }
+  return SESSION_SAVED_PIN_IDS.has(pinId);
+}
+
+// A quest was saved/unsaved outside the deck (the quest page): keep the session caches in step and tell the deck.
+export function setQuestSaved(pinId, saved) {
+  if (!pinId) return;
+  if (saved) SESSION_SAVED_PIN_IDS.add(pinId);
+  else SESSION_SAVED_PIN_IDS.delete(pinId);
+  const mark = (items) => (Array.isArray(items)
+    ? items.map((item) => (item?.pinId === pinId ? { ...item, isSaved: saved } : item))
+    : items);
+  SESSION_CHALLENGE_CACHE.all = mark(SESSION_CHALLENGE_CACHE.all);
+  SESSION_CHALLENGE_CANONICAL_CACHE.all = mark(SESSION_CHALLENGE_CANONICAL_CACHE.all);
+  SESSION_CHALLENGE_CACHE.saved = null; // the saved queue reloads next time it opens
+  savedListeners.forEach((listener) => listener(pinId, saved));
+}
+
+export function subscribeQuestSaved(listener) {
+  savedListeners.add(listener);
+  return () => savedListeners.delete(listener);
+}
 export const SESSION_DEFERRED_CHALLENGE_PIN_IDS = [];
 const rankedQuestCacheKey = (uid) => `ranked_quests_cache_${uid}`;
 const QUEST_IMAGE_PREFETCH_LIMIT = 6;
@@ -63,6 +98,7 @@ export function resetSessionChallengeCache(uid) {
   SESSION_CHALLENGE_CANONICAL_CACHE.uid = normalizedUid;
   SESSION_CHALLENGE_CANONICAL_CACHE.all = null;
   SESSION_SAVED_PIN_IDS.clear();
+  savedLoaded = false;
   SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
 }
 

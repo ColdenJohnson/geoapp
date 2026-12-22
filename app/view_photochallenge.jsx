@@ -15,7 +15,6 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
   fetchChallengeByPinId,
   fetchPhotosByPinId,
-  fetchSavedQuests,
   saveQuest,
   unsaveQuest,
 } from '@/lib/api';
@@ -41,6 +40,7 @@ import QuestFab from '@/components/quests/QuestFab';
 import QuestPageHeader from '@/components/quests/QuestPageHeader';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
+import { isQuestSaved, setQuestSaved } from '@/components/quests/questModel';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -453,8 +453,8 @@ export default function ViewPhotoChallengeScreen() {
   useEffect(() => {
     if (!pinId) return undefined;
     let cancelled = false;
-    fetchSavedQuests().then((items) => {
-      if (!cancelled) setIsSaved(items.some((item) => String(item?._id) === String(pinId)));
+    isQuestSaved(String(pinId)).then((saved) => {
+      if (!cancelled) setIsSaved(saved);
     });
     return () => {
       cancelled = true;
@@ -469,6 +469,7 @@ export default function ViewPhotoChallengeScreen() {
       return;
     }
     setIsSaved(!isSaved);
+    setQuestSaved(String(pinId), !isSaved);
   }, [isSaved, pinId, showToast]);
 
   const handleScroll = useCallback((event) => {
