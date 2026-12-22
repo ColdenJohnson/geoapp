@@ -752,7 +752,8 @@ export default function ActiveChallengesScreen() {
   }, [dismissQuestTutorial, showToast, syncChallengeSavedState]);
 
   const handleViewPhotos = useCallback((challenge) => {
-    if (!challenge?.pinId) return;
+    // claimNavigation: a second slow tap while the quest is still sliding in must not push it again.
+    if (!challenge?.pinId || !claimNavigation()) return;
     dismissQuestTutorial();
     router.push(buildViewPhotoChallengeRoute({
       pinId: challenge.pinId,

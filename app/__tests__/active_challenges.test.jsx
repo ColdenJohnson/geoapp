@@ -120,6 +120,7 @@ function createCachedChallenge(pinId, prompt) {
 describe('ActiveChallengesScreen search', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    require('@/lib/navigation').resetNavigationLock();
     AsyncStorage.getItem.mockResolvedValue(null);
     AsyncStorage.setItem.mockResolvedValue();
     NetInfo.fetch.mockResolvedValue({ isConnected: true, isInternetReachable: true });
@@ -458,12 +459,28 @@ describe('ActiveChallengesScreen search', () => {
       act(() => { jest.advanceTimersByTime(100); });
       tapCard(getByTestId('quest-card-quest-1'));
       expect(queryByTestId('quest-options-popup')).toBeTruthy();
-      act(() => { jest.advanceTimersByTime(500); });
+      act(() => { jest.advanceTimersByTime(800); }); // also clears the navigation lock from the first push
       expect(router.push).not.toHaveBeenCalled();
 
       fireEvent.press(getByTestId('quest-options-view-photos'));
       expect(router.push).toHaveBeenCalledTimes(1);
       expect(queryByTestId('quest-options-popup')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not push the quest twice when a slow second tap lands while it is still opening', async () => {
+    jest.useFakeTimers();
+    try {
+      const { getByTestId, queryByText } = renderScreen({ user: { uid: 'user-slow-tap' } });
+      await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
+
+      tapCard(getByTestId('quest-card-quest-1'));
+      act(() => { jest.advanceTimersByTime(300); }); // first tap pushes the quest
+      tapCard(getByTestId('quest-card-quest-1')); // second tap during the slide-in
+      act(() => { jest.advanceTimersByTime(300); });
+      expect(router.push).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
     }
