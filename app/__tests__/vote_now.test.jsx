@@ -98,6 +98,26 @@ describe('/vote_now', () => {
     expect(router.back).not.toHaveBeenCalled();
   });
 
+  it('shows each photo\'s quest prompt under the deck, or one prompt when both share a quest', async () => {
+    const mixed = pair('m', 'n');
+    mixed.photos[0].message = 'A tiny plant';
+    mixed.photos[1].message = 'Tallest building';
+    await seed({ stash: [mixed] });
+    const screen = render(<VoteNowScreen />);
+    expect(screen.getByText('A tiny plant')).toBeTruthy();
+    expect(screen.getByText('vs')).toBeTruthy();
+    expect(screen.getByText('Tallest building')).toBeTruthy();
+    screen.unmount();
+
+    const same = pair('o', 'r');
+    same.photos[0].message = 'Coffee art';
+    same.photos[1].message = 'Coffee art';
+    await seed({ stash: [same] });
+    const again = render(<VoteNowScreen />);
+    expect(again.getByTestId('vote-now-prompt')).toBeTruthy();
+    expect(again.queryByText('vs')).toBeNull();
+  });
+
   it('prefers the pair prefetched for the pin', async () => {
     await seed({ pool: [pair('g', 'h')] });
     api.fetchPostUploadDuels.mockResolvedValue({ items: [pair('p', 'q', 'post_upload')], balance: null });
