@@ -4,10 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createPhotoComment,
+  deletePhotoComment,
+  editPhotoComment,
   fetchPhotoComments,
   likePhotoComment,
   unlikePhotoComment,
 } from '@/lib/api';
+import { removeFeedComment, setFeedCommentEdited } from '@/lib/feedStore';
 import { readPinCommentsCache, writePinCommentsCache } from '@/lib/pinChallengeCache';
 
 const toTimestamp = (value) => {
@@ -291,6 +294,42 @@ export default function usePhotoComments({
       });
   }, [applyCommentsUpdate, photoId, reconcileComments, settleComments, showToast]);
 
+  // Edit your own comment: optimistic, rolled back with a toast when the server refuses.
+  const edit = useCallback((comment, text) => {
+    const commentId = comment?._id ? String(comment._id) : null;
+    const clean = String(text || '').trim();
+    if (!commentId || !photoId || !clean || clean === comment.text) return;
+    const patch = (fields) => (current) => current.map((item) => (
+      String(item?._id) === commentId ? { ...item, ...fields } : item
+    ));
+    applyCommentsUpdate(photoId, patch({ text: clean, edited_at: new Date().toISOString() }), { isDirty: true });
+    editPhotoComment(commentId, clean).then((saved) => {
+      if (!saved) {
+        settleComments(photoId, patch({ text: comment.text, edited_at: comment.edited_at || null }));
+        showToast('Failed to edit comment.', 2500);
+        return;
+      }
+      reconcileComments(photoId, patch({ text: saved.text, edited_at: saved.edited_at }));
+      setFeedCommentEdited(photoId, commentId, saved.text);
+    });
+  }, [applyCommentsUpdate, photoId, reconcileComments, settleComments, showToast]);
+
+  // Delete a comment (yours, or any on your own photo): optimistic, restored with a toast on failure.
+  const remove = useCallback((comment) => {
+    const commentId = comment?._id ? String(comment._id) : null;
+    if (!commentId || !photoId) return;
+    applyCommentsUpdate(photoId, (current) => current.filter((item) => String(item?._id) !== commentId), { isDirty: true });
+    deletePhotoComment(commentId).then((ok) => {
+      if (!ok) {
+        settleComments(photoId, (current) => [...current, comment]);
+        showToast('Failed to delete comment.', 2500);
+        return;
+      }
+      reconcileComments(photoId, (current) => current);
+      removeFeedComment(photoId, commentId);
+    });
+  }, [applyCommentsUpdate, photoId, reconcileComments, settleComments, showToast]);
+
   // Oldest first, so a conversation reads top to bottom.
   const ordered = useMemo(() => {
     if (!Array.isArray(comments) || comments.length <= 1) return comments;
@@ -304,5 +343,5 @@ export default function usePhotoComments({
     pendingLikeIdsRef.current.clear();
   }, []);
 
-  return { comments, ordered, hydrated, refreshing, refresh, submit, toggleLike, reset };
+  return { comments, ordered, hydrated, refreshing, refresh, submit, toggleLike, edit, remove, reset };
 }

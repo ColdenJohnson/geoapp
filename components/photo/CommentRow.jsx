@@ -11,7 +11,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-function CommentRow({ comment, isOwn, expanded, onOpenProfile, onToggleExpanded, onReply, onLike }) {
+function CommentRow({ comment, isOwn, expanded, onOpenProfile, onToggleExpanded, onReply, onLike, onLongPress }) {
   const colors = usePalette();
   const handle = normalizeHandle(comment?.created_by_handle);
   const liked = comment?.viewer_has_liked === true;
@@ -19,7 +19,7 @@ function CommentRow({ comment, isOwn, expanded, onOpenProfile, onToggleExpanded,
   const canReply = !isOwn && Boolean(handle);
 
   return (
-    <View style={styles.row}>
+    <Pressable style={styles.row} onLongPress={() => onLongPress?.(comment)} delayLongPress={350} testID={`comment-row-${comment?._id}`}>
       <Pressable
         onPress={() => onOpenProfile(comment?.created_by)}
         disabled={!comment?.created_by}
@@ -39,12 +39,15 @@ function CommentRow({ comment, isOwn, expanded, onOpenProfile, onToggleExpanded,
               {handle ? `@${handle}` : 'anon'}
             </Text>
           </Pressable>
-          <Text style={[type.meta, { color: colors.textMuted }]}>{formatTimeAgo(comment?.createdAt)}</Text>
+          <Text style={[type.meta, { color: colors.textMuted }]}>
+            {formatTimeAgo(comment?.createdAt)}{comment?.edited_at ? ' · edited' : ''}
+          </Text>
         </View>
         <Text
           style={[type.body, styles.text, { color: colors.text }]}
           numberOfLines={expanded ? undefined : COMMENT_COLLAPSED_LINES}
           onPress={() => onToggleExpanded(comment?._id)}
+          onLongPress={() => onLongPress?.(comment)}
         >
           {comment?.text || ''}
         </Text>
@@ -65,7 +68,7 @@ function CommentRow({ comment, isOwn, expanded, onOpenProfile, onToggleExpanded,
           <Text style={[type.meta, { color: liked ? colors.accent : colors.textMuted }]}>{likeCount}</Text>
         ) : null}
       </PressableScale>
-    </View>
+    </Pressable>
   );
 }
 

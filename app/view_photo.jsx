@@ -5,6 +5,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   RefreshControl,
   SafeAreaView,
   StyleSheet,
@@ -45,7 +46,7 @@ import { setFeedPhotoReactions } from '@/lib/feedStore';
 import { goBackOrHome } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
 import { shareQuest } from '@/lib/shareQuest';
-import { DUCK, applyReactionChange, sendReaction } from '@/lib/social';
+import { DUCK, applyReactionChange, reportWithReason, sendReaction } from '@/lib/social';
 import {
   removeUploadQueueItem,
   retryUploadQueueItem,
@@ -58,6 +59,7 @@ import { type } from '@/theme/typography';
 export { REACTION_EMOJIS } from '@/lib/social';
 
 export default function ViewPhotoScreen() {
+  useEffect(() => { console.log("NAVDBG photo mount"); return () => console.log("NAVDBG photo unmount"); }, []); // NAVDBG
   const { pinId: pinIdParam, photoId: photoIdParam, instant: instantParam, message: messageParam } = useLocalSearchParams();
   const pinId = firstParamValue(pinIdParam);
   const selectedPhotoId = firstParamValue(photoIdParam);
@@ -93,6 +95,7 @@ export default function ViewPhotoScreen() {
   const [reactions, setReactions] = useState([]);
   const [myReaction, setMyReaction] = useState(null);
   const [reactionPickerVisible, setReactionPickerVisible] = useState(false);
+  const [editingComment, setEditingComment] = useState(null);
 
   const isMountedRef = useRef(true);
   const missingParamsHandledRef = useRef(false);
@@ -376,9 +379,27 @@ export default function ViewPhotoScreen() {
   const submitDraft = useCallback(() => {
     const text = composer.draft.trim().split('\n').slice(0, COMMENT_MAX_LINES).join('\n');
     if (!text) return;
-    comments.submit(text);
+    if (editingComment) comments.edit(editingComment, text);
+    else comments.submit(text);
+    setEditingComment(null);
     composer.clear();
-  }, [comments, composer]);
+  }, [comments, composer, editingComment]);
+
+  const cancelEdit = useCallback(() => {
+    setEditingComment(null);
+    composer.clear();
+  }, [composer]);
+
+  // Long-press a comment: Edit / Delete on yours; the photo's owner (or an admin) can delete any.
+  const openCommentMenu = useCallback((comment) => {
+    if (!comment?._id || comment.optimistic) return;
+    const isMine = Boolean(user?.uid && String(comment.created_by) === String(user.uid));
+    const canDelete = isMine || isAdmin || (user?.uid && String(selectedPhoto?.created_by) === String(user.uid));
+    showActionSheet([
+      isMine ? { label: 'Edit', onPress: () => { setEditingComment(comment); composer.setText(comment.text || ''); } } : null,
+      canDelete ? { label: 'Delete', destructive: true, onPress: () => comments.remove(comment) } : null,
+    ]);
+  }, [comments, composer, isAdmin, selectedPhoto?.created_by, user?.uid]);
 
   // Long comments are clamped; tapping the text expands/collapses it.
   const toggleCommentExpanded = useCallback((commentId) => {
@@ -407,6 +428,7 @@ export default function ViewPhotoScreen() {
         onToggleExpanded={toggleCommentExpanded}
         onReply={composer.reply}
         onLike={comments.toggleLike}
+        onLongPress={openCommentMenu}
       />
     );
   }, [
@@ -415,20 +437,26 @@ export default function ViewPhotoScreen() {
     currentUserHandle,
     expandedCommentIds,
     navigateToUserProfile,
+    openCommentMenu,
     toggleCommentExpanded,
     user?.uid,
   ]);
 
-  // The ••• menu: what applies to this photo (raw download and delete for your own, profile, share the quest).
+  // The ••• menu: View profile · View quest · Share · Report on others' photos; your own add save and delete.
   const openMenu = useCallback(() => {
     const uploader = selectedPhoto?.created_by;
+    const isOthers = Boolean(uploader && uploader !== user?.uid);
     showActionSheet([
       selectedPhotoCanDelete ? { label: 'Save photo', onPress: () => { void saveSelectedPhotoToLibrary(); } } : null,
-      uploader && uploader !== user?.uid ? { label: 'View profile', onPress: () => navigateToUserProfile(uploader) } : null,
-      { label: 'Share quest', onPress: () => { void shareQuest(pinId, questPrompt); } },
+      isOthers ? { label: 'View profile', onPress: () => navigateToUserProfile(uploader) } : null,
+      { label: 'View quest', onPress: closePhotoDetail },
+      { label: 'Share', onPress: () => { void shareQuest(pinId, questPrompt); } },
+      isOthers && selectedPhotoCanComment
+        ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => showToast(ok ? 'Reported' : 'Failed to report.', 2000)) }
+        : null,
       selectedPhotoCanDelete ? { label: 'Delete', destructive: true, onPress: confirmDeleteSelectedPhoto } : null,
     ]);
-  }, [confirmDeleteSelectedPhoto, navigateToUserProfile, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?.created_by, selectedPhotoCanDelete, user?.uid]);
+  }, [closePhotoDetail, confirmDeleteSelectedPhoto, navigateToUserProfile, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?._id, selectedPhoto?.created_by, selectedPhotoCanComment, selectedPhotoCanDelete, showToast, user?.uid]);
 
   const uploaderUid = selectedPhoto?.created_by || null;
   const uploader = uploaderUid && uploaderUid === user?.uid
@@ -514,6 +542,14 @@ export default function ViewPhotoScreen() {
       )}
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {editingComment ? (
+          <View style={styles.editBar}>
+            <Text style={[type.meta, { color: colors.textMuted }]}>Editing comment</Text>
+            <Pressable onPress={cancelEdit} hitSlop={8} accessibilityLabel="Cancel edit" testID="cancel-edit-comment">
+              <Text style={[type.meta, { color: colors.text, fontWeight: '600' }]}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <CommentComposer
           composer={composer}
           profile={profile}
@@ -560,6 +596,12 @@ function createStyles(colors) {
     hero: {
       gap: space.s3,
       marginBottom: space.s2,
+    },
+    editBar: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.s4,
+      paddingVertical: space.s2,
     },
     commentsTitle: {
       marginTop: space.s2,

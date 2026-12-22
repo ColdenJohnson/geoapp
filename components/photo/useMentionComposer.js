@@ -198,6 +198,13 @@ export default function useMentionComposer({ friends, photoId, safeRef }) {
     });
   }, []);
 
+  // Loads existing text into the input for editing and focuses it.
+  const setText = useCallback((text) => {
+    setDraft(text);
+    setSelection({ start: text.length, end: text.length });
+    requestAnimationFrame(() => { inputRef.current?.focus?.(); });
+  }, []);
+
   const clear = useCallback(() => {
     setDraft('');
     setSelection({ start: 0, end: 0 });
@@ -215,6 +222,7 @@ export default function useMentionComposer({ friends, photoId, safeRef }) {
     measureAnchor,
     clear,
     reply,
+    setText,
     picker: {
       visible: pickerVisible,
       suggestions,
