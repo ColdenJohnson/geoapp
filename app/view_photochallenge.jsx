@@ -25,6 +25,7 @@ import {
   writePinPhotosCache,
 } from '@/lib/pinChallengeCache';
 import { claimNavigation } from '@/lib/navigation';
+import { isPendingPinId, useResolvedPinId } from '@/lib/optimisticPins';
 import {
   subscribeUploadQueue,
   syncQueuedPhotosForPin,
@@ -123,12 +124,15 @@ function normalizeParamText(value) {
 export default function ViewPhotoChallengeScreen() {
   useEffect(() => { console.log("NAVDBG quest mount"); return () => console.log("NAVDBG quest unmount"); }, []); // NAVDBG
   const {
-    pinId,
+    pinId: pinIdParam,
     message: promptParam,
     created_by_handle: handleParam,
     justUploaded: justUploadedParam,
   } = useLocalSearchParams();
   const justUploaded = justUploadedParam === '1' || justUploadedParam === 'true';
+  // A quest you just created opens on a placeholder id; this becomes the real one once the upload lands.
+  const pinId = useResolvedPinId(pinIdParam);
+  const pinPending = isPendingPinId(pinId);
   const [serverPhotos, setServerPhotos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -197,7 +201,7 @@ export default function ViewPhotoChallengeScreen() {
   }, [serverPhotos]);
 
   const loadPhotos = useCallback(({ showSpinner = true } = {}) => {
-    if (!pinId) return Promise.resolve(false);
+    if (!pinId || isPendingPinId(pinId)) return Promise.resolve(false);
 
     async function fetchAndMergePhotos() {
       try {
@@ -331,6 +335,7 @@ export default function ViewPhotoChallengeScreen() {
         setChallengeMeta(null);
         return;
       }
+      if (isPendingPinId(pinId)) return; // not on the server yet; the seeded cache is all there is
       try {
         const challenge = await fetchChallengeByPinId(pinId);
         if (cancelled) return;
@@ -412,6 +417,10 @@ export default function ViewPhotoChallengeScreen() {
 
   const handleShareChallenge = useCallback(async () => {
     if (!pinId) return;
+    if (pinPending) {
+      showToast('Still creating this quest...', 2000);
+      return;
+    }
     const shareUrl = `${PUBLIC_WEB_URL}/view_photochallenge/${encodeURIComponent(pinId)}`;
     const message = promptText
       ? `Check out this SideQuest quest: "${promptText}"`
@@ -427,7 +436,7 @@ export default function ViewPhotoChallengeScreen() {
       console.warn('Failed to share challenge', error);
       showToast('Unable to open share menu', 2500);
     }
-  }, [pinId, promptText, showToast]);
+  }, [pinId, pinPending, promptText, showToast]);
 
   const handleOpenFriendPicker = useCallback(() => {
     if (!pinId) return;
@@ -463,6 +472,10 @@ export default function ViewPhotoChallengeScreen() {
 
   const handleToggleSave = useCallback(async () => {
     if (!pinId) return;
+    if (pinPending) {
+      showToast('Still creating this quest...', 2000);
+      return;
+    }
     const result = isSaved ? await unsaveQuest(pinId) : await saveQuest(pinId);
     if (!result?.success) {
       showToast(isSaved ? 'Unsave failed' : 'Save failed', 2500);
@@ -470,7 +483,7 @@ export default function ViewPhotoChallengeScreen() {
     }
     setIsSaved(!isSaved);
     setQuestSaved(String(pinId), !isSaved);
-  }, [isSaved, pinId, showToast]);
+  }, [isSaved, pinId, pinPending, showToast]);
 
   const handleScroll = useCallback((event) => {
     const next = event.nativeEvent.contentOffset.y > headerBottom;
