@@ -20,8 +20,12 @@ import { getAchievementDefinition } from '@/lib/achievements';
 import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
 import UpdatePrompt from '@/components/ui/UpdatePrompt';
 import { instantAnimationOptions } from '@/lib/navigation';
+import { useFonts } from 'expo-font';
+import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
 const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
+// Display font (titles only). Never hold the app for long: after this we render with the system fallback.
+const FONT_WAIT_MS = 1500;
 const FORCE_INTRO_VIDEO = process.env.EXPO_PUBLIC_FORCE_STARTUP_VIDEO === 'true';
 
 function IntroVideoGate({ onComplete }) {
@@ -92,6 +96,13 @@ function RootLayoutContent() {
   const colorScheme = useColorScheme();
   const colors = usePalette();
   const [shouldShowIntroGate, setShouldShowIntroGate] = useState(false);
+  const [fontsLoaded, fontError] = useFonts({ Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black });
+  const [fontWaitOver, setFontWaitOver] = useState(false);
+  useEffect(() => {
+    const timer = globalThis.setTimeout(() => setFontWaitOver(true), FONT_WAIT_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, []);
+  const fontsSettled = fontsLoaded || Boolean(fontError) || fontWaitOver;
   const introDismissedRef = useRef(false);
   const {
     user,
@@ -166,7 +177,7 @@ function RootLayoutContent() {
   const shouldShieldAuthedApp = Boolean(user?.uid && (loadingProfile || shouldShowCreateUsernameGate));
 
   // Show splash screen while Firebase auth state resolves
-  if (loadingAuth) {
+  if (loadingAuth || !fontsSettled) {
     return (
       <>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
