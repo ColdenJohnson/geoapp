@@ -305,14 +305,14 @@ function createStyles(colors) {
   return StyleSheet.create({
     safe: {
       flex: 1,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
     },
     container: {
       flex: 1,
       paddingHorizontal: spacing.md,
       paddingTop: spacing.sm,
       paddingBottom: spacing.lg,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
     },
     topBar: {
       flexDirection: 'row',
@@ -323,10 +323,8 @@ function createStyles(colors) {
     iconButton: {
       width: 44,
       height: 44,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
+      borderRadius: 22,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -350,9 +348,7 @@ function createStyles(colors) {
       marginBottom: spacing.md,
       paddingHorizontal: spacing.sm,
       borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
+      backgroundColor: colors.surface,
     },
     filterLabel: {
       ...textStyles.bodySmallBold,
@@ -459,10 +455,8 @@ function createStyles(colors) {
     editor: {
       marginTop: spacing.md,
       padding: spacing.md,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
+      borderRadius: radii.group,
+      backgroundColor: colors.surface,
     },
     editorTitle: {
       ...textStyles.bodySmallBold,
@@ -479,19 +473,16 @@ function createStyles(colors) {
       paddingHorizontal: 12,
       paddingVertical: 7,
       borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.chip,
       alignItems: 'center',
       justifyContent: 'center',
     },
     tagChipSelected: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.accent,
     },
     tagText: {
       ...textStyles.buttonSmall,
-      color: colors.primary,
+      color: colors.text,
     },
     tagTextSelected: {
       color: colors.primaryTextOn || '#FFFFFF',

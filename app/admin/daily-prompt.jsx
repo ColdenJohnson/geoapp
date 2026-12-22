@@ -280,13 +280,13 @@ export default function AdminDailyPromptScreen() {
 
 function createStyles(colors) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.surface },
+    safe: { flex: 1, backgroundColor: colors.canvas },
     container: { flex: 1, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
     topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
     iconButton: {
-      width: 44, height: 44, borderRadius: 16,
-      borderWidth: 1, borderColor: colors.border,
-      backgroundColor: colors.bg,
+      width: 44, height: 44, borderRadius: 22,
+      
+      backgroundColor: colors.surface,
       alignItems: 'center', justifyContent: 'center',
     },
     titleBlock: { flex: 1, minWidth: 0 },
@@ -300,10 +300,8 @@ function createStyles(colors) {
       ...textStyles.input,
       flex: 1,
       color: colors.text,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+      borderRadius: radii.media,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
       maxHeight: 90,
@@ -318,20 +316,18 @@ function createStyles(colors) {
       alignItems: 'center',
       gap: spacing.sm,
       padding: spacing.md,
-      borderRadius: radii.md,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
+      borderRadius: radii.media,
+      backgroundColor: colors.surface,
       marginBottom: spacing.xs,
     },
     rowContent: { flex: 1, minWidth: 0, gap: 2 },
     rowPrompt: { ...textStyles.bodySmall, color: colors.text, fontStyle: 'italic' },
     rowStatus: { ...textStyles.chipSmall, color: colors.textMuted },
-    rowDragging: { borderColor: colors.primary },
-    iconButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    rowDragging: { borderWidth: 2, borderColor: colors.accent },
+    iconButtonActive: { backgroundColor: colors.accent },
     rowDeleteButton: {
       width: 36, height: 36, borderRadius: 10,
-      borderWidth: 1, borderColor: colors.border,
+      
       alignItems: 'center', justifyContent: 'center',
     },
   });
