@@ -239,6 +239,8 @@ function MenuOptionButton({
     <Pressable
       onPress={() => onOptionPress?.(option)}
       disabled={option?.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={option?.accessibilityLabel || option?.label}
     >
       {({ pressed }) => (
         <View

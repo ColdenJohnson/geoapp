@@ -55,6 +55,7 @@ jest.mock('@/lib/api', () => ({
   fetchPhotoComments: jest.fn(async () => [
     { _id: 'c1', text: mockLongText, created_by: 'u2', created_by_handle: 'bob', createdAt: '2026-01-01' },
   ]),
+  fetchChallengeByPinId: jest.fn(async () => ({ message: 'Something blue' })),
   fetchPhotoReactions: jest.fn(async () => ({ groups: [], viewer_emoji: null })),
   fetchPhotosByPinId: jest.fn(async () => [mockPhoto]),
   likePhotoComment: jest.fn(),
@@ -70,12 +71,14 @@ jest.mock('@/lib/uploadQueue', () => ({
 
 jest.mock('@/lib/apiClient', () => ({ PUBLIC_BASE_URL: 'https://api.example.com', PUBLIC_WEB_URL: 'https://example.com' }));
 
-jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({
-    surface: '#111', bg: '#000', border: '#333', text: '#fff', textMuted: '#999', textSecondary: '#aaa',
-    primary: '#EB0A46', primaryTextOn: '#fff', danger: '#f00', barBorder: '#222',
-  }),
-}));
+jest.mock('@/hooks/usePalette', () => {
+  const palette = {
+    canvas: '#000', surface: '#111', surfaceRaised: '#222', chip: '#333', divider: '#222', text: '#fff',
+    textMuted: '#999', accent: '#EB0A46', accentTextOn: '#fff', danger: '#f00', scrim: 'rgba(0,0,0,0.6)',
+    blurTint: 'rgba(0,0,0,0.5)',
+  };
+  return { usePalette: () => palette, useIsDarkMode: () => true };
+});
 
 jest.mock('@/components/ui/Toast', () => ({
   Toast: () => null,
@@ -103,6 +106,12 @@ const { addPhotoReaction, fetchPhotosByPinId } = require('@/lib/api');
 const { ActivityIndicator, Image } = require('react-native');
 const { default: ViewPhotoScreen, REACTION_EMOJIS } = require('../view_photo');
 
+// Opens the ••• menu and returns the option with this accessibility label.
+async function openMenuOption(screen, label) {
+  fireEvent.press(await screen.findByLabelText('More'));
+  return screen.findByLabelText(label);
+}
+
 describe('view_photo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -113,15 +122,30 @@ describe('view_photo', () => {
   it('offers the 😋 reaction', async () => {
     expect(REACTION_EMOJIS).toContain('😋');
     const screen = render(<ViewPhotoScreen />);
-    const header = await screen.findByText('Comments');
-    fireEvent(header, 'longPress', { nativeEvent: { pageX: 10, pageY: 10 } });
-    fireEvent.press(await screen.findByText('😋'));
+    fireEvent.press(await screen.findByLabelText('React'));
+    fireEvent.press(await screen.findByTestId('reaction-option-😋'));
     await waitFor(() => expect(addPhotoReaction).toHaveBeenCalledWith('photo-1', '😋'));
+  });
+
+  it('shows the quest prompt chip and the full comment list', async () => {
+    const { fetchPhotoComments } = require('@/lib/api');
+    fetchPhotoComments.mockResolvedValueOnce([
+      { _id: 'c1', text: 'first', created_by: 'u2', created_by_handle: 'bob', createdAt: '2026-01-01' },
+      { _id: 'c2', text: 'second', created_by: 'u3', created_by_handle: 'cy', createdAt: '2026-01-02' },
+      { _id: 'c3', text: 'third', created_by: 'u4', created_by_handle: 'di', createdAt: '2026-01-03' },
+    ]);
+    useLocalSearchParams.mockReturnValue({ pinId: 'pin-1', photoId: 'photo-1', message: 'Something green' });
+    const screen = render(<ViewPhotoScreen />);
+
+    expect(await screen.findByText('Something green')).toBeTruthy();
+    expect(await screen.findByText('third')).toBeTruthy();
+    expect(screen.getByText('first')).toBeTruthy();
+    expect(screen.getByText('3 comments')).toBeTruthy();
   });
 
   it('saves the raw photo without the watermark endpoint and cleans up the temp file', async () => {
     const screen = render(<ViewPhotoScreen />);
-    fireEvent.press(await screen.findByLabelText('Save photo to camera roll'));
+    fireEvent.press(await openMenuOption(screen, 'Save photo to camera roll'));
 
     await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalled());
     expect(FileSystem.downloadAsync).toHaveBeenCalledTimes(1);
@@ -133,7 +157,7 @@ describe('view_photo', () => {
   it('does not save to the library when the download fails', async () => {
     FileSystem.downloadAsync.mockResolvedValueOnce({ uri: 'file:///cache/x.jpg', status: 404 });
     const screen = render(<ViewPhotoScreen />);
-    fireEvent.press(await screen.findByLabelText('Save photo to camera roll'));
+    fireEvent.press(await openMenuOption(screen, 'Save photo to camera roll'));
 
     await waitFor(() => expect(FileSystem.deleteAsync).toHaveBeenCalled());
     expect(MediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
