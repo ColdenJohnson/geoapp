@@ -97,6 +97,27 @@ describe('FeedCard social', () => {
   });
 });
 
+describe('FeedCard layout', () => {
+  const long = 'Take a photo of something that looks like it is smiling at you from across the street';
+
+  it('shows the full prompt under the photo, never truncated, and opens the quest on tap', () => {
+    const onOpenQuest = jest.fn();
+    const { getByTestId, getByText } = setup({ item: { ...item, prompt: long }, onOpenQuest });
+    const prompt = getByText(long);
+    expect(prompt.props.numberOfLines).toBeUndefined();
+    fireEvent.press(getByTestId('feed-prompt'));
+    expect(onOpenQuest).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the source label in a quiet badge, and none on friend items', () => {
+    const { getByText, queryByText, rerender } = setup({ item: { ...item, source: 'same_quest' } });
+    expect(getByText('Same quest')).toBeTruthy();
+    rerender(<FeedCard item={item} width={393} me={{ uid: 'me' }} />);
+    expect(queryByText('Same quest')).toBeNull();
+    expect(queryByText('Trending')).toBeNull();
+  });
+});
+
 describe('FeedCard report', () => {
   it('a successful report hides the photo from the feed', async () => {
     const { getByLabelText } = setup();

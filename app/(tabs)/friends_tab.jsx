@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
@@ -32,7 +31,7 @@ import {
   useFeed,
 } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, openPhotoInstant } from '@/lib/navigation';
-import FeedCard, { CARD_FRAME, CARD_MARGIN, feedPhotoHeight } from '@/components/feed/FeedCard';
+import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } from '@/components/feed/FeedCard';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import ConsentModal from '@/components/friends/ConsentModal';
@@ -47,7 +46,7 @@ import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
-const SUGGESTIONS_ROW_INDEX = 3;
+const SUGGESTIONS_ROW_INDEX = 2; // after two cards: cards are tall now, so deeper than this is never seen
 const PREFETCH_AHEAD = 3;
 const MAX_CONTENT_WIDTH = 520;
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
@@ -87,10 +86,9 @@ export default function FriendsTabScreen() {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const tabBarInset = useTabBarInset();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { top: safeTop } = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH);
-  const photoHeight = feedPhotoHeight(cardWidth, windowHeight - safeTop - tabBarInset);
+  const photoHeight = feedPhotoHeight(cardWidth);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAdds, setPendingAdds] = useState({});
   const [notificationsIntroVisible, setNotificationsIntroVisible] = useState(false);
@@ -238,12 +236,22 @@ export default function FriendsTabScreen() {
     onFailed: () => showToast('Failed to add comment.'),
   }), [applyUploadResult, showToast]);
 
+  // Friends-of-friends sit among the first cards; with no cards at all they sit above the "add friends" prompt.
+  const settledEmpty = isFeedSettledEmpty(feed);
   const rows = useMemo(() => {
     const itemRows = feed.items.map((item) => ({ key: `item-${item.id}`, item }));
+    if (settledEmpty) return [...(feed.suggestions.length ? [{ key: 'suggestions' }] : []), { key: 'empty' }];
     if (!feed.suggestions.length) return itemRows;
     const at = Math.min(SUGGESTIONS_ROW_INDEX, itemRows.length);
     return [...itemRows.slice(0, at), { key: 'suggestions' }, ...itemRows.slice(at)];
-  }, [feed.items, feed.suggestions.length]);
+  }, [feed.items, feed.suggestions.length, settledEmpty]);
+
+  const emptyPrompt = useMemo(() => (
+    <PressableScale onPress={() => router.push('/friends')} style={styles.empty} testID="feed-empty">
+      <IconSymbol name="person.2.fill" size={40} color={colors.textMuted} />
+      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>Add friends to fill your feed</Text>
+    </PressableScale>
+  ), [colors.textMuted, router, styles.empty]);
 
   const renderRow = useCallback(({ item: row }) => {
     if (row.key === 'suggestions') {
@@ -258,11 +266,11 @@ export default function FriendsTabScreen() {
         />
       );
     }
+    if (row.key === 'empty') return emptyPrompt;
     return (
       <FeedCard
         item={row.item}
         width={cardWidth}
-        photoHeight={photoHeight}
         me={me}
         commentCallbacks={commentCallbacks}
         onOpen={openItem}
@@ -271,7 +279,7 @@ export default function FriendsTabScreen() {
         onToast={showToast}
       />
     );
-  }, [addSuggestion, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
+  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -308,12 +316,7 @@ export default function FriendsTabScreen() {
     </View>
   );
 
-  const empty = isFeedSettledEmpty(feed) ? (
-    <PressableScale onPress={() => router.push('/friends')} style={styles.empty} testID="feed-empty">
-      <IconSymbol name="person.2.fill" size={40} color={colors.textMuted} />
-      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>Add friends to fill your feed</Text>
-    </PressableScale>
-  ) : isFeedFailedEmpty(feed) ? (
+  const empty = isFeedFailedEmpty(feed) ? (
     <PressableScale
       onPress={() => refreshFeed({ force: true })}
       style={styles.empty}
@@ -399,7 +402,7 @@ function createStyles(colors) {
     },
     skeletonCard: {
       marginHorizontal: CARD_MARGIN,
-      marginBottom: space.s3,
+      marginBottom: space.s4,
       padding: CARD_FRAME,
       borderRadius: radii.card,
       backgroundColor: colors.surface,

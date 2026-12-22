@@ -6,7 +6,6 @@ import FeedCommentRow from '@/components/feed/FeedCommentRow';
 import FeedPhoto from '@/components/feed/FeedPhoto';
 import { CommentInput, InlineComments, ReactionPicker, ReactionPills } from '@/components/social';
 import Card from '@/components/ui/Card';
-import Chip from '@/components/ui/Chip';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
@@ -28,26 +27,17 @@ export function formatShortTime(value, now = Date.now()) {
   return `${Math.floor(s / 604800)}w`;
 }
 
-// Global items are labelled by a single muted word next to the time.
+// Global items carry a small quiet badge on the right of the header.
 const SOURCE_LABELS = { trending: 'Trending', same_quest: 'Same quest' };
 
 export const CARD_MARGIN = space.s2; // between the card and the screen edge
-export const CARD_FRAME = 6; // light frame around the photo
+export const CARD_FRAME = space.s2; // frame around the photo
 // Photo width for a given card width (the card's own width minus the frame).
 export const photoWidth = (cardWidth) => cardWidth - 2 * (CARD_MARGIN + CARD_FRAME);
-const MAX_PHOTO_RATIO = 1.25; // 4:5 portrait
-const MIN_PHOTO_RATIO = 1; // square
-// Vertical space a card needs besides its photo: frame, header, two comments + "more", input, gaps.
-const CARD_CHROME = 270;
-// Photo height so one whole card (header, photo, comments, input) fits in `visibleHeight` (the screen minus
-// safe areas and the floating tab bar): 4:5 on tall screens, down to square on short ones.
-export function feedPhotoHeight(cardWidth, visibleHeight) {
-  const w = photoWidth(cardWidth);
-  const fit = visibleHeight - CARD_CHROME;
-  return Math.round(Math.min(w * MAX_PHOTO_RATIO, Math.max(w * MIN_PHOTO_RATIO, fit)));
-}
+export const PHOTO_RATIO = 1.25; // 4:5 portrait. A card may be taller than the screen: the full prompt wins.
+export const photoHeight = (cardWidth) => Math.round(photoWidth(cardWidth) * PHOTO_RATIO);
 
-function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile, onToast }) {
+function FeedCard({ item, width, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile, onToast }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
@@ -55,8 +45,8 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
   const canReact = hasPhoto && Boolean(photo?._id);
   const sourceLabel = SOURCE_LABELS[item?.source];
   const time = formatShortTime(item?.created_at);
-  const meta = [sourceLabel, time].filter(Boolean).join(' · ');
   const w = photoWidth(width);
+  const h = photoHeight(width);
   // Comment items: the actor is the friend who commented; the photo belongs to its owner.
   const isComment = item?.type === 'comment' && Boolean(item?.comment_text);
   const ownerUid = photo?.owner?.uid || photo?.created_by || item?.actor?.uid;
@@ -90,15 +80,17 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
           hitSlop={6}
           accessibilityLabel={`Open ${userHandle(item?.actor)}'s profile`}
         >
-          <Avatar user={item?.actor} size={28} />
+          <Avatar user={item?.actor} size={32} />
           <Text style={[type.label, styles.name, { color: colors.text }]} numberOfLines={1}>
             {userHandle(item?.actor)}
           </Text>
+          {time ? <Text style={[type.meta, { color: colors.textMuted }]}>{time}</Text> : null}
         </PressableScale>
-        {hasPhoto && item?.prompt ? (
-          <Chip label={item.prompt} size="sm" onPress={() => onOpenQuest?.(item)} style={styles.chip} />
-        ) : <View style={styles.spacer} />}
-        <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{meta}</Text>
+        {sourceLabel ? (
+          <View style={[styles.badge, { backgroundColor: colors.chip }]}>
+            <Text style={[type.meta, styles.badgeText, { color: colors.textMuted }]}>{sourceLabel}</Text>
+          </View>
+        ) : null}
         {hasPhoto ? (
           <PressableScale onPress={openMenu} hitSlop={8} accessibilityLabel="More" style={styles.more}>
             <IconSymbol name="ellipsis" size={16} color={colors.textMuted} weight="bold" />
@@ -112,7 +104,7 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
             photo={photo}
             itemId={item.id}
             width={w}
-            height={photoHeight}
+            height={h}
             disabled={!item?.pin_id}
             onOpen={open}
             onDoubleTap={canReact ? () => react(DUCK) : undefined}
@@ -126,6 +118,11 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
               />
             ) : null}
           </FeedPhoto>
+          {item?.prompt ? (
+            <PressableScale onPress={() => onOpenQuest?.(item)} haptic="tap" scaleTo={0.98} style={styles.prompt} accessibilityLabel="Open quest" testID="feed-prompt">
+              <Text style={[type.displayM, { color: colors.text }]}>{item.prompt}</Text>
+            </PressableScale>
+          ) : null}
           {canReact ? (
             <View style={styles.social}>
               <InlineComments comments={item.top_comments} total={item.comment_count} onOpenAll={open} />
@@ -143,7 +140,7 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
         </>
       ) : (
         <PressableScale onPress={() => onOpenQuest?.(item)} style={styles.questOnly} accessibilityLabel="Open quest">
-          <Text style={[type.title, { color: colors.text }]} numberOfLines={3}>{item?.prompt}</Text>
+          <Text style={[type.displayM, { color: colors.text }]}>{item?.prompt}</Text>
         </PressableScale>
       )}
     </Card>
@@ -154,25 +151,26 @@ function createStyles(colors) {
   return StyleSheet.create({
     card: {
       marginHorizontal: CARD_MARGIN,
-      marginBottom: space.s3,
+      marginBottom: space.s4,
       padding: CARD_FRAME,
-      paddingTop: space.s2,
+      paddingTop: space.s3,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: space.s2,
       paddingHorizontal: space.s1,
-      paddingBottom: space.s2,
-      minHeight: 36,
+      paddingBottom: space.s3,
+      minHeight: 44,
     },
-    actor: { flexDirection: 'row', alignItems: 'center', gap: space.s2, flexShrink: 1, maxWidth: '45%' },
+    actor: { flexDirection: 'row', alignItems: 'center', gap: space.s2, flexShrink: 1, marginRight: 'auto' },
     name: { flexShrink: 1 },
-    chip: { flexShrink: 1, maxWidth: '100%' },
-    spacer: { flex: 1 },
-    more: { marginLeft: 'auto', paddingHorizontal: space.s1 },
+    badge: { paddingHorizontal: space.s2, paddingVertical: 3, borderRadius: radii.full },
+    badgeText: { fontSize: 12 },
+    more: { paddingHorizontal: space.s1 },
+    prompt: { paddingHorizontal: space.s1, paddingTop: space.s3 },
     questOnly: { padding: space.s3, borderRadius: radii.media, backgroundColor: colors.surfaceRaised },
-    social: { gap: space.s2, paddingHorizontal: space.s1, paddingTop: space.s2, paddingBottom: space.s1 },
+    social: { gap: space.s2, paddingHorizontal: space.s1, paddingTop: space.s3, paddingBottom: space.s1 },
   });
 }
 
