@@ -3,6 +3,7 @@ import React from 'react';
 import { Linking } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
+import { __resetHapticsForTests } from '@/lib/haptics';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -30,6 +31,7 @@ async function renderAndCheck(props) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  __resetHapticsForTests();
   jest.useFakeTimers();
   mockPathname.current = '/';
   global.fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ results: [{ version: '1.4.0' }] }) }));

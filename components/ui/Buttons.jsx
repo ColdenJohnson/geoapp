@@ -1,10 +1,12 @@
-// components/ui/CTAButton.jsx
-// Call-to-action button (currently placed in bottombar container)
+// components/ui/Buttons.jsx
+// Legacy buttons, restyled to v2 (new screens use PillButton). Same props as before:
+// `filled` = accent pill, `primary`/`secondary` = chip-grey pill.
 import React, { useMemo } from 'react';
-import { ActivityIndicator, Pressable, Text, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Text, StyleSheet, View } from 'react-native';
+import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing, radii, shadows } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export function CTAButton({
   title,
@@ -18,34 +20,27 @@ export function CTAButton({
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isFilled = variant === 'filled';
-  const spinnerColor = isFilled ? colors.primaryTextOn : colors.text;
+  const spinnerColor = isFilled ? colors.accentTextOn : colors.text;
 
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      haptic={isFilled ? 'primary' : 'tap'}
+      style={[
         styles.base,
-        isFilled ? styles.filled : variant === 'primary' ? styles.primary : styles.secondary,
+        isFilled ? styles.filled : styles.chip,
         disabled && styles.disabled,
-        pressed && !(disabled || loading) && styles.pressed,
         style,
       ]}
     >
       <View style={styles.content}>
         {loading ? <ActivityIndicator size="small" color={spinnerColor} style={styles.spinner} /> : null}
-        <Text
-          style={[
-            styles.text,
-            isFilled ? styles.textFilled : variant === 'primary' ? styles.textPrimary : styles.textSecondary,
-            disabled && styles.textDisabled,
-            textStyle,
-          ]}
-        >
+        <Text style={[styles.text, { color: isFilled ? colors.accentTextOn : colors.text }, textStyle]}>
           {title}
         </Text>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -58,15 +53,12 @@ export function OutlineIconButton({ title, onPress, icon = null, style, textStyl
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.outlineButton, pressed && styles.pressed, style]}
-    >
-      <View style={styles.outlineContent}>
+    <PressableScale onPress={onPress} style={[styles.base, styles.chip, style]}>
+      <View style={styles.content}>
         {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
-        <Text style={[styles.outlineText, textStyle]}>{title}</Text>
+        <Text style={[styles.text, { color: colors.text }, textStyle]}>{title}</Text>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -75,37 +67,21 @@ function createStyles(colors) {
     base: {
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 54,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.lg,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      ...shadows.chip,
+      minHeight: 52,
+      paddingHorizontal: space.s6,
+      borderRadius: 999,
     },
-    primary: {
-      backgroundColor: colors.bg,
-      borderColor: colors.barBorder,
-    },
-    secondary: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
+    chip: {
+      backgroundColor: colors.chip,
     },
     filled: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: colors.accent,
     },
     disabled: {
-      backgroundColor: colors.border,
-      borderColor: colors.border,
-      shadowOpacity: 0,
-      elevation: 0,
-    },
-    pressed: {
-      opacity: 0.92,
-      transform: [{ scale: 0.985 }],
+      opacity: 0.45,
     },
     text: {
-      ...textStyles.button,
+      ...type.label,
     },
     content: {
       flexDirection: 'row',
@@ -113,33 +89,10 @@ function createStyles(colors) {
       justifyContent: 'center',
     },
     spinner: {
-      marginRight: spacing.sm,
-    },
-    textPrimary: { color: colors.text },
-    textSecondary: { color: colors.text },
-    textFilled: { color: colors.primaryTextOn },
-    textDisabled: { color: colors.textMuted },
-    outlineButton: {
-      minHeight: 48,
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    outlineContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      marginRight: space.s2,
     },
     iconWrap: {
-      marginRight: spacing.sm,
-    },
-    outlineText: {
-      ...textStyles.buttonSmall,
-      color: colors.text,
+      marginRight: space.s2,
     },
   });
 }

@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import { usePalette } from '@/hooks/usePalette';
-import { textStyles } from '@/theme/typography';
+import { radii, shadows } from '@/theme/tokens';
+import { textStyles, type } from '@/theme/typography';
 
 export const PRESS_HOLD_ACTION_MENU_DEFAULT_SIZE = {
   width: 236,
@@ -147,7 +148,7 @@ export function PressHoldActionMenu({
                             <MaterialIcons
                               name={option.iconName}
                               size={18}
-                              color={option.iconColor || colors.primary}
+                              color={option.iconColor || colors.text}
                             />
                           </View>
                           <Text
@@ -186,7 +187,7 @@ export function PressHoldActionMenu({
                           <MaterialIcons
                             name={option.iconName}
                             size={18}
-                            color={option.iconColor || colors.primary}
+                            color={option.iconColor || colors.text}
                           />
                         </View>
                         <Text
@@ -265,22 +266,17 @@ function createStyles(colors) {
     },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.scrim,
     },
     overlayLayer: {
       ...StyleSheet.absoluteFillObject,
     },
     menu: {
       position: 'absolute',
-      borderRadius: 30,
-      backgroundColor: colors.bg,
-      borderWidth: 1,
-      borderColor: 'rgba(15, 23, 42, 0.06)',
+      borderRadius: radii.card,
+      backgroundColor: colors.surfaceRaised,
       overflow: 'hidden',
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 18 },
-      shadowOpacity: 0.16,
-      shadowRadius: 26,
-      elevation: 18,
+      ...shadows.float,
     },
     header: {
       paddingHorizontal: 16,
@@ -293,12 +289,12 @@ function createStyles(colors) {
       color: colors.textMuted,
     },
     title: {
-      ...textStyles.titleStrong,
+      ...type.title,
       color: colors.text,
     },
     subtitle: {
       marginTop: 4,
-      ...textStyles.body2xsBold,
+      ...type.meta,
       color: colors.textMuted,
     },
     section: {
@@ -307,8 +303,8 @@ function createStyles(colors) {
       gap: 4,
     },
     sectionDivider: {
-      borderTopWidth: 1,
-      borderTopColor: 'rgba(15, 23, 42, 0.06)',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.divider,
       paddingTop: 8,
     },
     quickRow: {
@@ -319,46 +315,47 @@ function createStyles(colors) {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 20,
+      borderRadius: radii.media,
       paddingHorizontal: 10,
       paddingVertical: 12,
       gap: 8,
     },
     quickIconShell: {
-      width: 38,
-      height: 38,
-      borderRadius: 14,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(255,107,53,0.12)',
+      backgroundColor: colors.chip,
     },
     quickLabel: {
-      ...textStyles.chipSmall,
+      ...type.label,
+      fontSize: 13,
       color: colors.text,
     },
     listAction: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      borderRadius: 18,
+      borderRadius: radii.media,
       paddingHorizontal: 10,
       paddingVertical: 10,
     },
     listIconShell: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(255,107,53,0.12)',
+      backgroundColor: colors.chip,
     },
     listLabel: {
       flex: 1,
-      ...textStyles.bodySmallBold,
+      ...type.label,
       color: colors.text,
     },
     optionActive: {
-      backgroundColor: 'rgba(26, 26, 26, 0.08)',
+      backgroundColor: colors.chip,
     },
     optionDisabled: {
       opacity: 0.55,

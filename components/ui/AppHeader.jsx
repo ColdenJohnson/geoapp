@@ -1,9 +1,11 @@
+// Legacy screen header, restyled to v2 (new screens use ScreenHeader): round chip back button,
+// display-font title, no hairline.
 import React, { useMemo } from 'react';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import IconButton from '@/components/ui/IconButton';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export default function AppHeader({
   title = null,
@@ -20,15 +22,12 @@ export default function AppHeader({
   return (
     <View style={[styles.container, transparent && styles.transparent, style]}>
       <View style={styles.topRow}>
-        <Pressable
-          onPress={onBack}
-          hitSlop={8}
-          disabled={!onBack}
-          style={[styles.backButton, !onBack && styles.backButtonDisabled]}
-        >
-          <MaterialIcons name="arrow-back-ios" size={20} color={colors.text} />
-          {backText ? <Text style={styles.backText}>{backText}</Text> : null}
-        </Pressable>
+        {onBack ? (
+          <View style={styles.backRow}>
+            <IconButton name="chevron.left" onPress={onBack} accessibilityLabel={backText || 'Back'} />
+            {backText ? <Text style={styles.backText}>{backText}</Text> : null}
+          </View>
+        ) : <View style={styles.backSpacer} />}
         {right ? <View style={styles.right}>{right}</View> : null}
       </View>
       {title ? (
@@ -48,48 +47,42 @@ export default function AppHeader({
 function createStyles(colors) {
   return StyleSheet.create({
     container: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: 0,
-      paddingBottom: spacing.md,
-      backgroundColor: colors.bg,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.barBorder,
+      paddingHorizontal: space.s5,
+      paddingBottom: space.s3,
+      backgroundColor: colors.canvas,
     },
     transparent: {
       backgroundColor: 'transparent',
-      borderBottomWidth: 0,
     },
     topRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      minHeight: 44,
     },
-    backButton: {
+    backRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
-      paddingVertical: spacing.xs,
-      paddingRight: spacing.sm,
-      alignSelf: 'flex-start',
+      gap: space.s2,
     },
-    backButtonDisabled: {
-      opacity: 0.4,
+    backSpacer: {
+      height: 44,
     },
     backText: {
-      ...textStyles.navLabel,
+      ...type.label,
       color: colors.text,
     },
     right: {
-      marginLeft: spacing.md,
+      marginLeft: space.s3,
     },
     title: {
-      marginTop: spacing.xs,
-      ...textStyles.pageTitleCompact,
+      marginTop: space.s3,
+      ...type.displayL,
       color: colors.text,
     },
     subtitle: {
-      marginTop: spacing.xs,
-      ...textStyles.sectionTitleSm,
+      marginTop: 2,
+      ...type.meta,
       color: colors.textMuted,
     },
   });

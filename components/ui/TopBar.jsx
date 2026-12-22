@@ -1,10 +1,9 @@
-
-
+// Legacy title bar, restyled to v2 (new screens use ScreenHeader). No hairline; canvas background.
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export default function TopBar({ title, subtitle, right = null, style }) {
   const colors = usePalette();
@@ -33,28 +32,24 @@ function createStyles(colors) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.md,
-      backgroundColor: colors.bg,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.barBorder,
+      paddingHorizontal: space.s5,
+      paddingVertical: space.s3,
+      backgroundColor: colors.canvas,
     },
     texts: {
       flex: 1,
-      paddingRight: spacing.md,
+      paddingRight: space.s3,
     },
     title: {
-      ...textStyles.titleStrong,
+      ...type.displayM,
       color: colors.text,
     },
     subtitle: {
-      ...textStyles.bodySmallStrong,
-      letterSpacing: 0.5,
+      ...type.meta,
       color: colors.textMuted,
     },
     right: {
-      marginLeft: spacing.md,
+      marginLeft: space.s3,
     },
   });
 }

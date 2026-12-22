@@ -1,9 +1,9 @@
 // components/ui/BottomBar.jsx
-// Bottom bar container
+// Legacy bottom bar container, restyled to v2: canvas background, no hairline or shadow.
 import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing, shadows } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 
 export default function BottomBar({ children, style }) {
   const colors = usePalette();
@@ -19,14 +19,11 @@ export default function BottomBar({ children, style }) {
 function createStyles(colors) {
   return StyleSheet.create({
     bar: {
-      borderTopWidth: 1,
-      borderTopColor: colors.barBorder,
-      backgroundColor: colors.bg,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.md,
+      backgroundColor: colors.canvas,
+      paddingHorizontal: space.s4,
+      paddingTop: space.s2,
+      paddingBottom: space.s3,
       zIndex: 10,
-      ...shadows.bar,
     },
     inner: { maxWidth: 720, width: '100%', alignSelf: 'center' },
   });

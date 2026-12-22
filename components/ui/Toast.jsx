@@ -1,9 +1,10 @@
 // components/ui/Toast.jsx
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Text, StyleSheet, Animated } from 'react-native';
-import { spacing, radii, shadows } from '../../theme/tokens';
+import BlurPill from '@/components/ui/BlurPill';
 import { usePalette } from '@/hooks/usePalette';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export function Toast({ message, bottomOffset = 96 }) {
   const colors = usePalette();
@@ -26,19 +27,12 @@ export function Toast({ message, bottomOffset = 96 }) {
   });
   return (
     <Animated.View
-      style={[
-        styles.toast,
-        {
-          bottom: bottomOffset,
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          opacity: anim,
-          transform: [{ translateY }],
-        },
-      ]}
+      style={[styles.wrap, { bottom: bottomOffset, opacity: anim, transform: [{ translateY }] }]}
       pointerEvents="none"
     >
-      <Text style={[styles.toastText, { color: colors.text }]}>{message}</Text>
+      <BlurPill style={styles.pill}>
+        <Text style={[type.label, styles.text, { color: colors.text }]} numberOfLines={3}>{message}</Text>
+      </BlurPill>
     </Animated.View>
   );
 }
@@ -73,24 +67,21 @@ export function useToast(defaultDuration = 2000) {
   return { message, show, hide };
 }
 
+// Small blurred pill, centered above the bottom bar.
 const styles = StyleSheet.create({
-  toast: {
+  wrap: {
     position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    alignSelf: 'center',
-    maxWidth: 420,
-    paddingVertical: spacing.md - 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.lg,
-    borderWidth: 1,
+    left: space.s4,
+    right: space.s4,
     alignItems: 'center',
     zIndex: 20,
-    ...shadows.chip,
   },
-  toastText: {
-    ...textStyles.bodySmallStrong,
-    letterSpacing: 0.4,
+  pill: {
+    maxWidth: 360,
+    paddingVertical: space.s3,
+    paddingHorizontal: space.s5,
+  },
+  text: {
     textAlign: 'center',
   },
 });
