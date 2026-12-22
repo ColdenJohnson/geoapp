@@ -354,7 +354,10 @@ function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, commi
     })
     .onUpdate((event) => {
       if (!holding.value || committing.value) return;
-      if (isHoldSwipe(index, event.translationX, event.translationY, event.velocityX)) commit(index);
+      if (isHoldSwipe(index, event.translationX, event.translationY, event.velocityX)) {
+        holding.value = false; // one vote per hold: the finger is still down when the commit settles
+        commit(index);
+      }
     })
     .onFinalize(() => {
       if (!holding.value) return;
