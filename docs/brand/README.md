@@ -8,6 +8,8 @@ These are the chosen brand assets (December 2026): the lantern icon and the App 
 | `app-icon-1024.png` | The 1024×1024 RGB render, with no alpha channel. It is the same file as `assets/images/icon.png` and the iOS `AppIcon.appiconset` image. |
 | `app-store-header.svg` | Source for the App Store Header asset ("Brand Mark": the lantern plus the "SideQuest / FOR THE PLOT" wordmark). |
 | `app-store-header-3840x1646.png` | The upload-ready Header asset: 3840×1646 (21:9), PNG, no alpha. |
+| `app-store-brand-mark.svg` | The same brand mark (lantern, "SideQuest", "FOR THE PLOT") centered on a 3:2 canvas, without the tagline sentence. |
+| `app-store-brand-mark-3840x2560.png` | **The file to upload for both Header and Search Results** (3840×2560, PNG, no alpha). Apple's Search Results slot accepts only 5244×2950, 3840×2560 or 1920×1280, so the 3840×1646 file is refused there. |
 
 **Where the header goes:** App Store Connect → iOS App version → Product Page Information → **Header and Search Results** tab → **Header**. Apple's spec is at https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications
 
