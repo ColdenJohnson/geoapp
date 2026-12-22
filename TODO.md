@@ -31,7 +31,6 @@ Things deferred during the redesign. Add new items as they come up.
 - Volume-button shutter: check on a device at max and min volume, and that the volume is restored when you leave the camera.
 
 ## Housekeeping
-- Delete the QA Firebase accounts `voter@bevotes.example.test` and `sender@bevotes.example.test`, and their data in the test DB.
 - A backend agent printed the Firebase Auth project config, including the password-hash signer key, into its local session log while checking sign-in methods. Consider rotating that key.
 - Already there before the redesign: the sparse unique index on PhotoChallenge `(created_by, client_upload_id)` still covers docs where `client_upload_id` is null. Consider a partial index.
 - Requests made through `apiClient` have no network timeout.
