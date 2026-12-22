@@ -330,6 +330,14 @@ export default function usePhotoComments({
     });
   }, [applyCommentsUpdate, photoId, reconcileComments, settleComments, showToast]);
 
+  // A reported comment disappears for you at once (the server hides it on refresh too).
+  const hide = useCallback((comment) => {
+    const commentId = comment?._id ? String(comment._id) : null;
+    if (!commentId || !photoId) return;
+    applyCommentsUpdate(photoId, (current) => current.filter((item) => String(item?._id) !== commentId), { isDirty: false });
+    removeFeedComment(photoId, commentId);
+  }, [applyCommentsUpdate, photoId]);
+
   // Oldest first, so a conversation reads top to bottom.
   const ordered = useMemo(() => {
     if (!Array.isArray(comments) || comments.length <= 1) return comments;
@@ -343,5 +351,5 @@ export default function usePhotoComments({
     pendingLikeIdsRef.current.clear();
   }, []);
 
-  return { comments, ordered, hydrated, refreshing, refresh, submit, toggleLike, edit, remove, reset };
+  return { comments, ordered, hydrated, refreshing, refresh, submit, toggleLike, edit, remove, hide, reset };
 }

@@ -7,10 +7,15 @@ import { DOUBLE_TAP_MS } from '@/components/feed/FeedPhoto';
 import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
 
 jest.mock('@/lib/api', () => ({ addPhotoReaction: jest.fn(), deletePhotoReaction: jest.fn(), createPhotoComment: jest.fn() }));
+jest.mock('@/lib/social', () => ({
+  ...jest.requireActual('@/lib/social'),
+  reportWithReason: jest.fn((t, id, done) => done(true)),
+}));
 jest.mock('@/lib/actionSheet', () => ({ showActionSheet: jest.fn() }));
 jest.mock('@/lib/feedStore', () => ({
   reactToFeedItem: jest.fn(),
   commentOnFeedItem: jest.fn(),
+  removeFeedPhoto: jest.fn(),
 }));
 
 const item = {
@@ -89,6 +94,17 @@ describe('FeedCard social', () => {
     expect(queryByTestId('feed-photo-a')).toBeNull();
     fireEvent.press(getByTestId('feed-comment-row'));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FeedCard report', () => {
+  it('a successful report hides the photo from the feed', async () => {
+    const { getByLabelText } = setup();
+    require('@/lib/actionSheet').showActionSheet.mockClear();
+    fireEvent.press(getByLabelText('More'));
+    const report = require('@/lib/actionSheet').showActionSheet.mock.calls.at(-1)[0].find((a) => a?.label === 'Report');
+    report.onPress();
+    expect(require('@/lib/feedStore').removeFeedPhoto).toHaveBeenCalledWith('p1');
   });
 });
 

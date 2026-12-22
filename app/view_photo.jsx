@@ -42,7 +42,7 @@ import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { showActionSheet } from '@/lib/actionSheet';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
-import { setFeedPhotoReactions } from '@/lib/feedStore';
+import { removeFeedPhoto, setFeedPhotoReactions } from '@/lib/feedStore';
 import { goBackOrHome } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
 import { shareQuest } from '@/lib/shareQuest';
@@ -59,7 +59,7 @@ import { type } from '@/theme/typography';
 export { REACTION_EMOJIS } from '@/lib/social';
 
 export default function ViewPhotoScreen() {
-  useEffect(() => { console.log("NAVDBG photo mount"); return () => console.log("NAVDBG photo unmount"); }, []); // NAVDBG
+  useEffect(() => { fetch("http://localhost:9911/photo mount"); return () => fetch("http://localhost:9911/photo unmount"); }, []); // NAVDBG
   const { pinId: pinIdParam, photoId: photoIdParam, instant: instantParam, message: messageParam } = useLocalSearchParams();
   const pinId = firstParamValue(pinIdParam);
   const selectedPhotoId = firstParamValue(photoIdParam);
@@ -398,8 +398,15 @@ export default function ViewPhotoScreen() {
     showActionSheet([
       isMine ? { label: 'Edit', onPress: () => { setEditingComment(comment); composer.setText(comment.text || ''); } } : null,
       canDelete ? { label: 'Delete', destructive: true, onPress: () => comments.remove(comment) } : null,
+      !isMine ? {
+        label: 'Report',
+        onPress: () => reportWithReason('comment', comment._id, (ok) => {
+          if (ok) comments.hide(comment);
+          showToast(ok ? 'Reported' : 'Failed to report.', 2000);
+        }),
+      } : null,
     ]);
-  }, [comments, composer, isAdmin, selectedPhoto?.created_by, user?.uid]);
+  }, [comments, composer, isAdmin, selectedPhoto?.created_by, showToast, user?.uid]);
 
   // Long comments are clamped; tapping the text expands/collapses it.
   const toggleCommentExpanded = useCallback((commentId) => {
@@ -452,7 +459,12 @@ export default function ViewPhotoScreen() {
       { label: 'View quest', onPress: closePhotoDetail },
       { label: 'Share', onPress: () => { void shareQuest(pinId, questPrompt); } },
       isOthers && selectedPhotoCanComment
-        ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => showToast(ok ? 'Reported' : 'Failed to report.', 2000)) }
+        ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => {
+          if (!ok) { showToast('Failed to report.', 2000); return; }
+          removeFeedPhoto(selectedPhoto._id);
+          showToast('Reported', 2000);
+          closePhotoDetail();
+        }) }
         : null,
       selectedPhotoCanDelete ? { label: 'Delete', destructive: true, onPress: confirmDeleteSelectedPhoto } : null,
     ]);

@@ -10,7 +10,7 @@ import Chip from '@/components/ui/Chip';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
+import { commentOnFeedItem, reactToFeedItem, removeFeedPhoto } from '@/lib/feedStore';
 import { showActionSheet } from '@/lib/actionSheet';
 import { shareQuest } from '@/lib/shareQuest';
 import { DUCK, reportWithReason } from '@/lib/social';
@@ -71,7 +71,7 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
       item?.pin_id ? { label: 'View quest', onPress: () => onOpenQuest?.(item) } : null,
       item?.pin_id ? { label: 'Share', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
       canReact && !mine
-        ? { label: 'Report', onPress: () => reportWithReason('photo', photo._id, (ok) => onToast?.(ok ? 'Reported' : 'Failed to report.')) }
+        ? { label: 'Report', onPress: () => reportWithReason('photo', photo._id, (ok) => { if (ok) removeFeedPhoto(photo._id); onToast?.(ok ? 'Reported' : 'Failed to report.'); }) }
         : null,
     ]);
   }, [canReact, item, me?.uid, onOpenProfile, onOpenQuest, onToast, ownerUid, photo?._id]);
