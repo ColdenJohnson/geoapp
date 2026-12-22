@@ -14,6 +14,7 @@ const SELF_CHANGE_TOLERANCE = 0.02;
 const PARK_SETTLE_MS = 350;
 const PARK_ECHO_WINDOW_MS = 1500;
 const DEBOUNCE_MS = 450;
+const FIRST_PARK_DELAY_MS = 150;
 
 function isAppStateActive(state) {
   return state !== 'background' && state !== 'inactive';
@@ -108,10 +109,12 @@ export function useVolumeShutter(onPress) {
         }
       })
       .catch(() => {});
-    void park();
+    // The native hold needs a beat to put the hidden MPVolumeView in the window; parking before that flashes the HUD.
+    const firstParkTimer = globalThis.setTimeout(() => { void park(); }, FIRST_PARK_DELAY_MS);
 
     return () => {
       cancelled = true;
+      globalThis.clearTimeout(firstParkTimer);
       subscription?.remove?.();
       if (previousVolume !== null) {
         void setVolumeQuietly(previousVolume);

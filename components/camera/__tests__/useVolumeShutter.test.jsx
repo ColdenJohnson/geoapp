@@ -51,6 +51,15 @@ describe('volume-button shutter', () => {
     await waitFor(() => expect(VolumeManager.showNativeVolumeUI).toHaveBeenLastCalledWith({ enabled: true }), { timeout: 3000 });
   });
 
+  it('holds the HUD before the first park and never parks if the camera closes first', async () => {
+    const { unmount } = render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
+    expect(VolumeManager.showNativeVolumeUI).toHaveBeenCalledWith({ enabled: false });
+    expect(VolumeManager.setVolume).not.toHaveBeenCalledWith(MID_VOLUME, expect.anything());
+    unmount();
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 300));
+    expect(VolumeManager.setVolume).not.toHaveBeenCalledWith(MID_VOLUME, expect.anything());
+  });
+
   it('keeps the HUD suppressed when the camera reopens before the delayed re-enable', async () => {
     const first = render(<ChallengeCameraStage onPhotoCaptured={jest.fn()} />);
     await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false }));
@@ -127,7 +136,7 @@ describe('volume-button shutter', () => {
     VolumeManager.getVolume.mockReturnValue(new Promise(() => {}));
     const onPhotoCaptured = jest.fn();
     render(<ChallengeCameraStage onPhotoCaptured={onPhotoCaptured} />);
-    expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false });
+    await waitFor(() => expect(VolumeManager.setVolume).toHaveBeenCalledWith(MID_VOLUME, { showUI: false }));
     await markCameraReady();
     now += 1000;
 
