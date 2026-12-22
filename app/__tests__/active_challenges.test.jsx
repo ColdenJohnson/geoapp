@@ -16,7 +16,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(async () => {}),
   selectionAsync: jest.fn(async () => {}),
-  ImpactFeedbackStyle: { Light: 'light' },
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
 }));
 
 jest.mock('@/lib/uploadQueue', () => ({
@@ -33,24 +33,6 @@ jest.mock('@/lib/api', () => ({
 jest.mock('@/lib/apiClient', () => ({
   PUBLIC_BASE_URL: 'https://example.com',
   PUBLIC_WEB_URL: 'https://example.com',
-}));
-
-jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({
-    surface: '#f5f5f5',
-    bg: '#ffffff',
-    border: '#d0d0d0',
-    text: '#111111',
-    textMuted: '#666666',
-    primary: '#ff6b35',
-    primary_darkened: '#d94f1f',
-    primaryTextOn: '#ffffff',
-    danger: '#dc2626',
-  }),
-}));
-
-jest.mock('@/components/ui/TabBarBackground', () => ({
-  useBottomTabOverflow: () => 0,
 }));
 
 jest.mock('@/components/ui/PressHoldActionMenu', () => ({
@@ -95,6 +77,7 @@ const AsyncStorage = require('@react-native-async-storage/async-storage');
 const NetInfo = require('@react-native-community/netinfo');
 const Haptics = require('expo-haptics');
 const { router } = require('expo-router');
+const { __resetHapticsForTests } = require('@/lib/haptics');
 const { AuthContext } = require('@/hooks/AuthContext');
 const {
   default: ActiveChallengesScreen,
@@ -169,13 +152,14 @@ describe('ActiveChallengesScreen search', () => {
     await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
     expect(queryByText(/AB public quest/)).toBeTruthy();
 
+    fireEvent.press(getByTestId('quest-search-button'));
     const searchInput = getByTestId('quest-search-input');
     fireEvent.changeText(searchInput, 'ab');
 
     expect(queryByText(/Cat quest/)).toBeTruthy();
     expect(queryByText(/AB public quest/)).toBeTruthy();
 
-    fireEvent.press(getByTestId('quest-search-button'));
+    fireEvent(searchInput, 'submitEditing');
 
     await waitFor(() => expect(queryByText(/Cat quest/)).toBeNull());
     expect(queryByText(/AB public quest/)).toBeTruthy();
@@ -273,10 +257,13 @@ describe('ActiveChallengesScreen search', () => {
     await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
 
     Haptics.selectionAsync.mockClear();
+    __resetHapticsForTests();
 
     fireEvent.press(getByTestId('quest-card-share-button-quest-1'));
     await waitFor(() => expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1));
 
+    // lib/haptics drops anything within 120ms of the previous haptic.
+    __resetHapticsForTests();
     fireEvent.press(getByTestId('quest-card-save-button-quest-1'));
     await waitFor(() => expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2));
   });

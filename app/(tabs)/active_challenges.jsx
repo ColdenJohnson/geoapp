@@ -4,22 +4,14 @@ import {
   Animated,
   Keyboard,
   PanResponder,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
-  TextInput,
   TouchableWithoutFeedback,
   useWindowDimensions,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
-import { Image } from 'expo-image';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,13 +22,12 @@ import {
   saveQuest,
   unsaveQuest
 } from '@/lib/api';
+import { press, tap } from '@/lib/haptics';
 import { buildViewPhotoChallengeRoute } from '@/lib/navigation';
 import { useLocationPrompt } from '@/lib/locationConsent';
 import { setUploadSubmitResolver } from '@/lib/promiseStore';
 import { subscribeUploadQueue } from '@/lib/uploadQueue';
-import { readPinCommentsCache } from '@/lib/pinChallengeCache';
-import { getTopRankedPhotoComment } from '@/lib/photoCommentRanking';
-import { useBottomTabOverflow } from '@/components/ui/TabBarBackground';
+import { useTabBarInset } from '@/components/ui/tabBarMetrics';
 import { DailyPromptTab } from '@/components/dailyPrompt/DailyPromptTab';
 import {
   PressHoldActionMenu,
@@ -46,459 +37,58 @@ import {
 } from '@/components/ui/PressHoldActionMenu';
 import { Toast, useToast } from '@/components/ui/Toast';
 import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
-import { createFormStyles } from '@/components/ui/FormStyles';
+import QuestCardFace from '@/components/quests/QuestCardFace';
+import QuestHeader from '@/components/quests/QuestHeader';
+import SwipeBadges from '@/components/quests/SwipeBadges';
+import {
+  QUEST_FILTERS,
+  QUEST_SCOPES,
+  SESSION_CHALLENGE_CACHE,
+  SESSION_CHALLENGE_CANONICAL_CACHE,
+  SESSION_DEFERRED_CHALLENGE_PIN_IDS,
+  SESSION_SAVED_PIN_IDS,
+  STACK_DEPTH,
+  clearChallengeBanners,
+  isAdminUid,
+  isNewQuest,
+  isOfflineState,
+  mergeRefreshedChallengesWithSessionQueue,
+  moveDeferredChallengeToBack,
+  normalizeChallengePin,
+  overlayCachedTeaserComments,
+  prefetchChallengeTeaserPhotos,
+  readRankedQuestCache,
+  resetSessionChallengeCache,
+  writeRankedQuestCache,
+} from '@/components/quests/questModel';
+import Card from '@/components/ui/Card';
+import Chip from '@/components/ui/Chip';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { TutorialCallout } from '@/components/ui/TutorialCallout';
 import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
-import { spacing, radii } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
+
+// Re-exported for tests (the merge rules live with the rest of the deck data in questModel).
+export { mergeRefreshedChallengesWithSessionQueue };
 
 const CARD_ASPECT_RATIO = 3 / 4;
 const SWIPE_THRESHOLD = 110;
 const SWIPE_UP_THRESHOLD = 110;
-const STACK_DEPTH = 3;
 const LONG_PRESS_DELAY_MS = 380;
 const LONG_PRESS_CANCEL_DISTANCE = 8;
 const TAP_OPEN_MAX_DISTANCE = 8;
-const SESSION_CHALLENGE_CACHE = {
-  uid: null,
-  all: null,
-  saved: null,
-};
-const SESSION_CHALLENGE_CANONICAL_CACHE = {
-  uid: null,
-  all: null,
-};
-const SESSION_SAVED_PIN_IDS = new Set();
-const SESSION_DEFERRED_CHALLENGE_PIN_IDS = [];
-const rankedQuestCacheKey = (uid) => `ranked_quests_cache_${uid}`;
-const QUEST_IMAGE_PREFETCH_LIMIT = 6;
-const NEW_QUEST_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-const STORED_QUEST_TAGS = [
-  { id: 'common', label: 'Popular' },
-  { id: 'crazy', label: 'Crazy' },
-  { id: 'social', label: 'Social' },
-  { id: 'fitness', label: 'Fitness' },
-  { id: 'nature', label: 'Nature' },
-  { id: 'food', label: 'Food' },
-  { id: 'travel', label: 'Travel' },
-  { id: 'misc', label: 'Misc' },
-];
-const STORED_QUEST_TAG_SET = new Set(STORED_QUEST_TAGS.map((tag) => tag.id));
-const QUEST_TAG_LABEL_BY_ID = STORED_QUEST_TAGS.reduce((labels, tag) => {
-  labels[tag.id] = tag.label;
-  return labels;
-}, { new: 'New' });
-const QUEST_FILTERS = [
-  { id: 'all', label: 'All', type: 'all' },
-  { id: 'new', label: 'New', type: 'new' },
-  ...STORED_QUEST_TAGS.map((tag) => ({ ...tag, type: 'tag' })),
-];
-const QUEST_SCOPES = [
-  { id: 'friends', label: 'Friends' },
-  { id: 'explore', label: 'Explore' },
-  { id: 'daily', label: 'Daily' },
-];
-const ADMIN_UIDS = String(process.env.EXPO_PUBLIC_ADMIN_UIDS || process.env.EXPO_PUBLIC_ADMIN_UID || '')
-  .split(',')
-  .map((uid) => uid.trim())
-  .filter(Boolean);
-
-function resetSessionChallengeCache(uid) {
-  const normalizedUid = uid || null;
-  if (SESSION_CHALLENGE_CACHE.uid === normalizedUid) {
-    return;
-  }
-
-  SESSION_CHALLENGE_CACHE.uid = normalizedUid;
-  SESSION_CHALLENGE_CACHE.all = null;
-  SESSION_CHALLENGE_CACHE.saved = null;
-  SESSION_CHALLENGE_CANONICAL_CACHE.uid = normalizedUid;
-  SESSION_CHALLENGE_CANONICAL_CACHE.all = null;
-  SESSION_SAVED_PIN_IDS.clear();
-  SESSION_DEFERRED_CHALLENGE_PIN_IDS.length = 0;
-}
-
-function isOfflineState(state) {
-  return state?.isConnected === false || state?.isInternetReachable === false;
-}
-
-function isAdminUid(uid) {
-  return !!uid && ADMIN_UIDS.includes(uid);
-}
-
-function prefetchChallengeTeaserPhotos(challengeItems) {
-  if (!Array.isArray(challengeItems) || challengeItems.length === 0) {
-    return;
-  }
-
-  const teaserUrls = Array.from(new Set(
-    challengeItems
-      .map((challenge) => (typeof challenge?.teaserPhoto === 'string' ? challenge.teaserPhoto : null))
-      .filter(Boolean)
-  )).slice(0, QUEST_IMAGE_PREFETCH_LIMIT);
-
-  for (const url of teaserUrls) {
-    Image.prefetch(url).catch((error) => {
-      console.warn('Failed to prefetch quest teaser photo', error);
-    });
-  }
-}
-
-async function readRankedQuestCache(uid) {
-  if (!uid) {
-    return { challenges: null, hadCache: false };
-  }
-
-  try {
-    const raw = await AsyncStorage.getItem(rankedQuestCacheKey(uid));
-    if (!raw) {
-      return { challenges: null, hadCache: false };
-    }
-
-    const parsed = JSON.parse(raw);
-    const challenges = Array.isArray(parsed?.challenges)
-      ? parsed.challenges.map(normalizeCachedChallenge).filter(Boolean)
-      : null;
-    if (!challenges) {
-      return { challenges: null, hadCache: false };
-    }
-
-    return { challenges, hadCache: true };
-  } catch (error) {
-    console.warn('Failed to read ranked quests cache', error);
-    return { challenges: null, hadCache: false };
-  }
-}
-
-async function writeRankedQuestCache(uid, challenges) {
-  if (!uid || !Array.isArray(challenges)) {
-    return;
-  }
-
-  try {
-    await AsyncStorage.setItem(
-      rankedQuestCacheKey(uid),
-      JSON.stringify({
-        challenges,
-        fetchedAt: Date.now(),
-      })
-    );
-  } catch (error) {
-    console.warn('Failed to write ranked quests cache', error);
-  }
-}
-
-// A photo queued to a challenged quest completes its challenge (see lib/challengeCompletion.js).
-function clearChallengeBanners(items, pinIds) {
-  if (!Array.isArray(items) || !items.some((c) => c?.challengeBanner && pinIds.has(c.pinId))) return items;
-  return items.map((c) => (c?.challengeBanner && pinIds.has(c.pinId) ? { ...c, challengeBanner: null } : c));
-}
-
-function moveDeferredChallengeToBack(pinId) {
-  if (!pinId) return;
-  const existingIndex = SESSION_DEFERRED_CHALLENGE_PIN_IDS.indexOf(pinId);
-  if (existingIndex !== -1) {
-    SESSION_DEFERRED_CHALLENGE_PIN_IDS.splice(existingIndex, 1);
-  }
-  SESSION_DEFERRED_CHALLENGE_PIN_IDS.push(pinId);
-}
-
-export function mergeRefreshedChallengesWithSessionQueue(
-  currentChallenges,
-  freshChallenges,
-  deferredPinIds = []
-) {
-  if (!Array.isArray(freshChallenges) || freshChallenges.length === 0) {
-    return { challenges: [], deferredPinIds: [] };
-  }
-  if (!Array.isArray(currentChallenges) || currentChallenges.length === 0) {
-    return {
-      challenges: freshChallenges,
-      deferredPinIds: deferredPinIds.filter(Boolean),
-    };
-  }
-
-  const freshByPinId = new Map(
-    freshChallenges
-      .filter((challenge) => challenge?.pinId)
-      .map((challenge) => [challenge.pinId, challenge])
-  );
-  const preservedVisiblePinIds = [];
-  const preservedVisiblePinIdSet = new Set();
-
-  currentChallenges.slice(0, STACK_DEPTH).forEach((challenge) => {
-    const pinId = challenge?.pinId;
-    if (!pinId || preservedVisiblePinIdSet.has(pinId) || !freshByPinId.has(pinId)) {
-      return;
-    }
-    preservedVisiblePinIds.push(pinId);
-    preservedVisiblePinIdSet.add(pinId);
-  });
-
-  const nextDeferredPinIds = deferredPinIds.filter(
-    (pinId, index, array) => (
-      !!pinId &&
-      array.indexOf(pinId) === index &&
-      freshByPinId.has(pinId) &&
-      !preservedVisiblePinIdSet.has(pinId)
-    )
-  );
-  const excludedPinIds = new Set([...preservedVisiblePinIds, ...nextDeferredPinIds]);
-  const preservedVisibleChallenges = preservedVisiblePinIds.map((pinId) => (
-    currentChallenges.find((challenge) => challenge?.pinId === pinId) || freshByPinId.get(pinId)
-  )).filter(Boolean);
-  const upcomingChallenges = freshChallenges.filter((challenge) => !excludedPinIds.has(challenge?.pinId));
-  const deferredChallenges = nextDeferredPinIds
-    .map((pinId) => freshByPinId.get(pinId))
-    .filter(Boolean);
-
-  return {
-    challenges: [...preservedVisibleChallenges, ...upcomingChallenges, ...deferredChallenges],
-    deferredPinIds: nextDeferredPinIds,
-  };
-}
-
-// Moves the daily challenge to position 0 in the array without mutating it.
-function normalizeTeaserComment(comment) {
-  const text = typeof comment?.text === 'string' ? comment.text.trim() : '';
-  if (!text) return null;
-
-  const handle = typeof comment?.created_by_handle === 'string' ? comment.created_by_handle.trim() : '';
-  const creatorHandle = handle
-    ? (handle.startsWith('@') ? handle : `@${handle}`)
-    : null;
-
-  return {
-    _id: comment?._id ? String(comment._id) : null,
-    text,
-    creatorHandle,
-    likeCount: Number.isFinite(comment?.like_count) ? comment.like_count : 0,
-    createdAt: typeof comment?.createdAt === 'string' ? comment.createdAt : null,
-  };
-}
-
-function normalizeQuestTags(rawTags, context = 'quest') {
-  if (!Array.isArray(rawTags)) {
-    return [];
-  }
-
-  const normalizedTags = [];
-  const strippedTags = [];
-  const seenTags = new Set();
-  const seenStrippedTags = new Set();
-
-  rawTags.forEach((rawTag) => {
-    const normalized = typeof rawTag === 'string' ? rawTag.trim().toLowerCase() : '';
-    if (!normalized || !STORED_QUEST_TAG_SET.has(normalized)) {
-      const warningValue = normalized || String(rawTag);
-      if (!seenStrippedTags.has(warningValue)) {
-        strippedTags.push(warningValue);
-        seenStrippedTags.add(warningValue);
-      }
-      return;
-    }
-    if (!seenTags.has(normalized)) {
-      normalizedTags.push(normalized);
-      seenTags.add(normalized);
-    }
-  });
-
-  if (strippedTags.length) {
-    console.warn('[quest_tags] stripped unknown quest tags on client', {
-      context,
-      strippedTags,
-    });
-  }
-
-  return normalizedTags;
-}
-
-function parseQuestCreatedAtMs(createdAt) {
-  if (!createdAt) {
-    return 0;
-  }
-  if (createdAt instanceof Date) {
-    const timestamp = createdAt.getTime();
-    return Number.isFinite(timestamp) ? timestamp : 0;
-  }
-  const timestamp = Date.parse(createdAt);
-  return Number.isFinite(timestamp) ? timestamp : 0;
-}
-
-function isNewQuest(challenge, nowMs = Date.now()) {
-  return Number.isFinite(challenge?.createdAtMs)
-    && challenge.createdAtMs >= nowMs - NEW_QUEST_WINDOW_MS;
-}
-
-function getQuestDisplayTagIds(challenge, nowMs = Date.now()) {
-  const displayTags = [];
-  if (isNewQuest(challenge, nowMs)) {
-    displayTags.push('new');
-  }
-  if (Array.isArray(challenge?.tags)) {
-    challenge.tags.forEach((tag) => {
-      if (!displayTags.includes(tag)) {
-        displayTags.push(tag);
-      }
-    });
-  }
-  return displayTags;
-}
-
-function normalizeCachedChallenge(challenge) {
-  if (!challenge || typeof challenge !== 'object') {
-    return null;
-  }
-
-  const createdAtMs = Number.isFinite(challenge?.createdAtMs)
-    ? challenge.createdAtMs
-    : parseQuestCreatedAtMs(challenge?.createdAt);
-
-  return {
-    ...challenge,
-    tags: normalizeQuestTags(challenge?.tags, challenge?.pinId || 'cached quest'),
-    createdAt: challenge?.createdAt || null,
-    createdAtMs,
-  };
-}
-
-function formatFriendParticipationLabel(count) {
-  if (!Number.isFinite(count) || count <= 0) return null;
-  return count === 1 ? '1 friend' : `${count} friends`;
-}
-
-async function overlayCachedTeaserComments(challengeItems) {
-  if (!Array.isArray(challengeItems) || challengeItems.length === 0) {
-    return [];
-  }
-
-  const teaserPhotoIds = Array.from(new Set(
-    challengeItems
-      .map((challenge) => challenge?.teaserPhotoId)
-      .filter(Boolean)
-  ));
-  if (teaserPhotoIds.length === 0) {
-    return challengeItems;
-  }
-
-  const cacheEntries = await Promise.all(
-    teaserPhotoIds.map(async (photoId) => ([
-      photoId,
-      await readPinCommentsCache(photoId, { ttlMs: Number.MAX_SAFE_INTEGER }),
-    ]))
-  );
-
-  const topCommentByPhotoId = new Map();
-  for (const [photoId, cacheEntry] of cacheEntries) {
-    const cachedComments = Array.isArray(cacheEntry?.comments) ? cacheEntry.comments : [];
-    const cachedTopComment = normalizeTeaserComment(getTopRankedPhotoComment(cachedComments));
-    if (cachedTopComment) {
-      topCommentByPhotoId.set(photoId, cachedTopComment);
-      continue;
-    }
-    if (cacheEntry?.hadCache === true && cacheEntry?.isFresh === true) {
-      topCommentByPhotoId.set(photoId, null);
-    }
-  }
-
-  if (topCommentByPhotoId.size === 0) {
-    return challengeItems;
-  }
-
-  return challengeItems.map((challenge) => {
-    if (!challenge?.teaserPhotoId || !topCommentByPhotoId.has(challenge.teaserPhotoId)) {
-      return challenge;
-    }
-    return {
-      ...challenge,
-      teaserTopComment: topCommentByPhotoId.get(challenge.teaserPhotoId),
-    };
-  });
-}
-
-function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
-  const pinId = pin?._id ? String(pin._id) : `challenge-${index}`;
-  const prompt = typeof pin?.message === 'string' && pin.message.trim()
-    ? pin.message.trim()
-    : 'Untitled challenge';
-  const handle = typeof pin?.created_by_handle === 'string' && pin.created_by_handle.trim()
-    ? pin.created_by_handle.trim()
-    : 'anon';
-  const creatorName = typeof pin?.created_by_name === 'string' && pin.created_by_name.trim()
-    ? pin.created_by_name.trim()
-    : 'Anonymous';
-  const uploadsCount = Number.isFinite(pin?.photo_count) ? Math.max(0, pin.photo_count) : 0;
-  const teaserPhoto = typeof pin?.top_global_photo?.file_url === 'string' && pin.top_global_photo.file_url
-    ? pin.top_global_photo.file_url
-    : typeof pin?.most_recent_photo_url === 'string' && pin.most_recent_photo_url
-      ? pin.most_recent_photo_url
-    : null;
-  // Small thumbnail shown as a placeholder while the full teaser loads.
-  const teaserThumb = typeof pin?.top_global_photo?.thumb_url === 'string' && pin.top_global_photo.thumb_url
-    ? pin.top_global_photo.thumb_url
-    : null;
-  const teaserPhotoId = pin?.top_global_photo?.photo_id ? String(pin.top_global_photo.photo_id) : null;
-  const creatorHandleRaw = handle.startsWith('@') ? handle.slice(1) : handle;
-  const featuredHandle = typeof pin?.top_global_photo?.created_by_handle === 'string' && pin.top_global_photo.created_by_handle.trim()
-    ? pin.top_global_photo.created_by_handle.trim()
-    : handle;
-  const featuredPhotoHandleRaw = featuredHandle.startsWith('@') ? featuredHandle.slice(1) : featuredHandle;
-  const friendParticipantCount = Number.isFinite(pin?.friend_participant_count)
-    ? Math.max(0, pin.friend_participant_count)
-    : 0;
-  const isFriendPin = !!pin?.is_friend_pin;
-  const creatorUid = typeof pin?.created_by === 'string' && pin.created_by ? pin.created_by : null;
-  const teaserTopComment = teaserPhotoId
-    ? normalizeTeaserComment(pin?.top_global_photo?.top_comment)
-    : null;
-  const tags = normalizeQuestTags(pin?.tags, pinId);
-  const createdAtMs = parseQuestCreatedAtMs(pin?.createdAt);
-  const rawBanner = pin?.challenge_banner;
-  const challengeBanner = rawBanner && rawBanner.challenge_id
-    ? {
-        challengeId: String(rawBanner.challenge_id),
-        senderUid: typeof rawBanner.sender_uid === 'string' ? rawBanner.sender_uid : null,
-        senderHandle: typeof rawBanner.sender_handle === 'string' && rawBanner.sender_handle
-          ? rawBanner.sender_handle
-          : null,
-      }
-    : null;
-
-  return {
-    pinId,
-    prompt,
-    creatorHandle: `@${creatorHandleRaw}`,
-    creatorHandleRaw,
-    creatorUid,
-    featuredPhotoHandle: `@${featuredPhotoHandleRaw}`,
-    creatorName,
-    uploadsCount,
-    teaserPhoto,
-    teaserThumb,
-    teaserPhotoId,
-    teaserTopComment,
-    friendParticipantCount,
-    isFriendPin,
-    tags,
-    createdAt: pin?.createdAt || null,
-    createdAtMs,
-    isSaved,
-    challengeBanner,
-  };
-}
 
 export default function ActiveChallengesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const bottomTabOverflow = useBottomTabOverflow();
+  const tabBarInset = useTabBarInset();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { user, profile, stats, achievementCelebration, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const formStyles = useMemo(() => createFormStyles(colors), [colors]);
   const { message: toastMessage, show: showToast } = useToast(3000);
 
   const [challenges, setChallenges] = useState([]);
@@ -521,12 +111,10 @@ export default function ActiveChallengesScreen() {
   useEffect(() => {
     if (QUEST_SCOPES.some((scope) => scope.id === scopeParam)) setSelectedQuestScope(scopeParam);
   }, [scopeParam]);
-  const [scopeTabLayouts, setScopeTabLayouts] = useState({});
+  const [searchOpen, setSearchOpen] = useState(false);
   const [showSavedQueueHint, setShowSavedQueueHint] = useState(false);
   const [friendSelectorQuest, setFriendSelectorQuest] = useState(null);
   const cardPan = useRef(new Animated.ValueXY()).current;
-  const scopeIndicatorX = useRef(new Animated.Value(0)).current;
-  const scopeIndicatorWidth = useRef(new Animated.Value(0)).current;
   const scopeContentAnim = useRef(new Animated.Value(1)).current;
   const swipeAnimatingPinId = useRef(null);
   const longPressTimerRef = useRef(null);
@@ -534,7 +122,7 @@ export default function ActiveChallengesScreen() {
   const challengeOptionLayoutsRef = useRef({});
   const lastMenuTouchPointRef = useRef(null);
 
-  const stageWidth = stageSize.width || Math.max(windowWidth - spacing.sm * 2, 0);
+  const stageWidth = stageSize.width || Math.max(windowWidth - space.s4 * 2, 0);
   const stageHeight = stageSize.height || Math.max(windowHeight - 200, 0);
   const cardWidth = Math.max(
     180,
@@ -595,7 +183,7 @@ export default function ActiveChallengesScreen() {
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
-  const footerSafePadding = Math.max(0, insets.bottom + bottomTabOverflow);
+  const footerSafePadding = tabBarInset;
   const toastBottomOffset = footerSafePadding + 22;
   const swipeLocked = loading || isAnimating || uploadingPinId !== null;
   const interactionLocked = swipeLocked || challengeOptions !== null;
@@ -755,11 +343,11 @@ export default function ActiveChallengesScreen() {
   }, [resolveChallengeOptionAtPoint, setHighlightedChallengeOption]);
 
   const triggerMenuOpenHaptic = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    press();
   }, []);
 
   const triggerMenuSelectionHaptic = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
+    tap();
   }, []);
 
   const closeChallengeOptions = useCallback(() => {
@@ -968,25 +556,6 @@ export default function ActiveChallengesScreen() {
     closeChallengeOptions();
   }, [closeChallengeOptions, queueMode, selectedQuestScope]);
 
-  useEffect(() => {
-    const layout = scopeTabLayouts[selectedQuestScope];
-    if (!layout) return;
-    Animated.parallel([
-      Animated.spring(scopeIndicatorX, {
-        toValue: layout.x,
-        useNativeDriver: false,
-        damping: 18,
-        stiffness: 180,
-      }),
-      Animated.spring(scopeIndicatorWidth, {
-        toValue: layout.width,
-        useNativeDriver: false,
-        damping: 18,
-        stiffness: 180,
-      }),
-    ]).start();
-  }, [scopeIndicatorWidth, scopeIndicatorX, scopeTabLayouts, selectedQuestScope]);
-
   const handleQuestSearchInputChange = useCallback((value) => {
     setQuestSearchInput(value);
     if (!normalizeQuestSearchText(value)) {
@@ -1006,7 +575,7 @@ export default function ActiveChallengesScreen() {
 
   const handleQuestScopePress = useCallback((scopeId) => {
     if (!scopeId || scopeId === selectedQuestScope) return;
-    Haptics.selectionAsync().catch(() => {});
+    tap();
     Animated.timing(scopeContentAnim, {
       toValue: 0,
       duration: 120,
@@ -1021,14 +590,13 @@ export default function ActiveChallengesScreen() {
     });
   }, [scopeContentAnim, selectedQuestScope]);
 
-  const handleScopeTabLayout = useCallback((scopeId, event) => {
-    const { x, width } = event.nativeEvent.layout;
-    setScopeTabLayouts((prev) => {
-      const existing = prev[scopeId];
-      if (existing && existing.x === x && existing.width === width) {
-        return prev;
+  const handleToggleSearch = useCallback(() => {
+    setSearchOpen((open) => {
+      if (open) {
+        setQuestSearchInput('');
+        setForceQuestSearch(false);
       }
-      return { ...prev, [scopeId]: { x, width } };
+      return !open;
     });
   }, []);
 
@@ -1163,7 +731,6 @@ export default function ActiveChallengesScreen() {
   const handleShareChallenge = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
-    Haptics.selectionAsync().catch(() => {});
     const shareUrl = `${PUBLIC_WEB_URL}/view_photochallenge/${encodeURIComponent(challenge.pinId)}`;
     const message = challenge?.prompt
       ? `Check out this SideQuest quest: "${challenge.prompt}"`
@@ -1184,7 +751,6 @@ export default function ActiveChallengesScreen() {
   const handleOpenFriendSelector = useCallback((challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
-    Haptics.selectionAsync().catch(() => {});
     setFriendSelectorQuest(challenge);
   }, [dismissQuestTutorial]);
 
@@ -1195,7 +761,6 @@ export default function ActiveChallengesScreen() {
   const handleDeclineChallenge = useCallback(async (challenge) => {
     const challengeId = challenge?.challengeBanner?.challengeId;
     if (!challengeId || !challenge?.pinId) return;
-    Haptics.selectionAsync().catch(() => {});
     const result = await declineQuestChallenge(challengeId);
     if (!result?.success) {
       showToast('Failed to decline challenge', 2500);
@@ -1220,7 +785,6 @@ export default function ActiveChallengesScreen() {
   const handleSaveChallenge = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
-    Haptics.selectionAsync().catch(() => {});
     const result = await saveQuest(challenge.pinId);
     if (!result?.success) {
       showToast('Save failed', 2500);
@@ -1238,7 +802,6 @@ export default function ActiveChallengesScreen() {
   const toggleChallengeSavedState = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
     dismissQuestTutorial();
-    Haptics.selectionAsync().catch(() => {});
 
     if (challenge.isSaved) {
       const result = await unsaveQuest(challenge.pinId);
@@ -1499,7 +1062,6 @@ export default function ActiveChallengesScreen() {
   const renderChallengeCard = useCallback((challenge, stackIndex) => {
     const isTop = stackIndex === 0;
     const isSecond = stackIndex === 1;
-    const isContextCard = challengeOptions?.challenge?.pinId === challenge.pinId;
     const tracksPan = challenge.pinId === panTargetPinId;
     const stackScale = 1 - stackIndex * 0.05;
     const stackOffsetY = stackIndex * 12;
@@ -1513,255 +1075,50 @@ export default function ActiveChallengesScreen() {
       : isSecond
         ? [{ scale: nextCardScale }, { translateY: nextCardTranslateY }, { rotate: nextCardRotate }]
         : baseTransforms;
-    const cardSaveIconName = challenge.isSaved ? 'bookmark' : 'bookmark-border';
-    const friendParticipationLabel = formatFriendParticipationLabel(challenge.friendParticipantCount);
-    const teaserComment = challenge.teaserTopComment;
-    const showsBottomTeaser = !!friendParticipationLabel || !!teaserComment?.text;
-    const challengeTags = getQuestDisplayTagIds(challenge);
 
     return (
       <Animated.View
         key={challenge.pinId}
-        style={[
-          styles.cardShell,
-          isContextCard ? styles.cardShellContextActive : null,
-          {
-            width: cardWidth,
-            aspectRatio: CARD_ASPECT_RATIO,
-            zIndex: STACK_DEPTH - stackIndex,
-            opacity: tracksPan && !isTop ? 0 : 1, // this is not actually necessary to make no flashing but am leaving it in as added gate: as long as the 2nd card is 'activated' by movement ahead of time it's ok.
-            transform: transforms,
-          },
-        ]}
+        style={{
+          position: 'absolute',
+          width: cardWidth,
+          aspectRatio: CARD_ASPECT_RATIO,
+          borderRadius: radii.card,
+          overflow: 'hidden',
+          backgroundColor: colors.surface,
+          zIndex: STACK_DEPTH - stackIndex,
+          opacity: tracksPan && !isTop ? 0 : 1, // this is not actually necessary to make no flashing but am leaving it in as added gate: as long as the 2nd card is 'activated' by movement ahead of time it's ok.
+          transform: transforms,
+        }}
         {...(isTop && !interactionLocked ? panResponder.panHandlers : {})}
       >
+        <QuestCardFace
+          challenge={challenge}
+          active={isTop && !interactionLocked}
+          onShare={handleShareChallenge}
+          onToggleSave={toggleChallengeSavedState}
+          onSend={handleOpenFriendSelector}
+          onDecline={handleDeclineChallenge}
+          onJoin={beginUploadForChallenge}
+          onViewPhotos={handleViewPhotos}
+        />
         {isTop && tracksPan ? (
-          <>
-            <Animated.View style={[styles.selectBadge, { opacity: selectOpacity }]}>
-              <Text style={styles.selectBadgeText}>ADD PHOTO</Text>
-            </Animated.View>
-            <Animated.View style={[styles.skipBadge, { opacity: skipOpacity }]}>
-              <Text style={styles.skipBadgeText}>SKIP</Text>
-            </Animated.View>
-            <Animated.View style={[styles.saveBadge, { opacity: saveOpacity }]}>
-              <Text style={styles.saveBadgeText}>{queueMode === 'saved' ? 'REMOVE' : 'SAVE'}</Text>
-            </Animated.View>
-          </>
+          <SwipeBadges
+            joinOpacity={selectOpacity}
+            skipOpacity={skipOpacity}
+            saveOpacity={saveOpacity}
+            saveLabel={queueMode === 'saved' ? 'Remove' : 'Save'}
+          />
         ) : null}
-
-        <View style={styles.cardInner}>
-          {challenge.teaserPhoto ? (
-            <Image
-              source={{ uri: challenge.teaserPhoto }}
-              placeholder={challenge.teaserThumb ? { uri: challenge.teaserThumb } : undefined}
-              placeholderContentFit="cover"
-              style={styles.cardImage}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              recyclingKey={challenge.pinId}
-              transition={120}
-            />
-          ) : (
-            <View style={[styles.cardImage, styles.cardImageFallback]}>
-              <MaterialIcons name="image" size={44} color="rgba(255,255,255,0.76)" />
-            </View>
-          )}
-
-          <View style={styles.dimLayer} pointerEvents="none" />
-          <View style={styles.topMeta}>
-            <View style={styles.cardTagRail}>
-              {challenge.challengeBanner ? (
-                <View style={styles.challengeBannerContent}>
-                  <Pressable
-                    style={[
-                      styles.cardIconButton,
-                      !isTop && styles.cardIconButtonInactive,
-                    ]}
-                    onPress={(event) => {
-                      event?.stopPropagation?.();
-                      handleDeclineChallenge(challenge);
-                    }}
-                    onPressIn={(event) => {
-                      event?.stopPropagation?.();
-                    }}
-                    disabled={!isTop || interactionLocked}
-                    hitSlop={8}
-                    accessibilityLabel="Decline challenge"
-                    testID={`quest-card-decline-button-${challenge.pinId}`}
-                  >
-                    <MaterialIcons name="close" size={18} color="#FFFFFF" />
-                  </Pressable>
-                  <Text style={styles.challengeBannerLabel} numberOfLines={1}>
-                    {`challenged by @${challenge.challengeBanner.senderHandle || 'friend'}`}
-                  </Text>
-                </View>
-              ) : challengeTags.length ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.cardTagList}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {challengeTags.map((tag) => (
-                    <View
-                      key={tag}
-                      style={styles.cardTagChip}
-                      testID={`quest-card-tag-${challenge.pinId}-${tag}`}
-                    >
-                      <Text style={styles.cardTagChipText}>
-                        {QUEST_TAG_LABEL_BY_ID[tag] || tag}
-                      </Text>
-                    </View>
-                  ))}
-                </ScrollView>
-              ) : null}
-            </View>
-            <View style={styles.cardActionRow}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.cardIconButton,
-                  !isTop && styles.cardIconButtonInactive,
-                  pressed && isTop ? styles.cardIconButtonPressed : null,
-                ]}
-                onPress={(event) => {
-                  event?.stopPropagation?.();
-                  handleShareChallenge(challenge);
-                }}
-                onPressIn={(event) => {
-                  event?.stopPropagation?.();
-                }}
-                disabled={!isTop || interactionLocked}
-                hitSlop={8}
-                accessibilityLabel="Share quest"
-                testID={`quest-card-share-button-${challenge.pinId}`}
-              >
-                <MaterialIcons name="share" size={18} color="#FFFFFF" />
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.cardIconButton,
-                  !isTop && styles.cardIconButtonInactive,
-                  pressed && isTop ? styles.cardIconButtonPressed : null,
-                ]}
-                onPress={(event) => {
-                  event?.stopPropagation?.();
-                  toggleChallengeSavedState(challenge);
-                }}
-                onPressIn={(event) => {
-                  event?.stopPropagation?.();
-                }}
-                disabled={!isTop || interactionLocked}
-                hitSlop={8}
-                accessibilityLabel="Save quest"
-                testID={`quest-card-save-button-${challenge.pinId}`}
-              >
-                <MaterialIcons name={cardSaveIconName} size={20} color="#FFFFFF" />
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.cardIconButton,
-                  !isTop && styles.cardIconButtonInactive,
-                  pressed && isTop ? styles.cardIconButtonPressed : null,
-                ]}
-                onPress={(event) => {
-                  event?.stopPropagation?.();
-                  handleOpenFriendSelector(challenge);
-                }}
-                onPressIn={(event) => {
-                  event?.stopPropagation?.();
-                }}
-                disabled={!isTop || interactionLocked}
-                hitSlop={8}
-                accessibilityLabel="Challenge a friend"
-                testID={`quest-card-send-button-${challenge.pinId}`}
-              >
-                <MaterialIcons name="send" size={18} color="#FFFFFF" />
-              </Pressable>
-            </View>
-          </View>
-
-          {challenge.challengeBanner && challengeTags.length ? (
-            <View style={styles.challengeBannerRow}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.cardTagList}
-                keyboardShouldPersistTaps="handled"
-              >
-                {challengeTags.map((tag) => (
-                  <View
-                    key={tag}
-                    style={styles.cardTagChip}
-                    testID={`quest-card-tag-${challenge.pinId}-${tag}`}
-                  >
-                    <Text style={styles.cardTagChipText}>
-                      {QUEST_TAG_LABEL_BY_ID[tag] || tag}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          <View style={[styles.promptBlock, challenge.challengeBanner && styles.promptBlockShifted]}>
-            <Text style={styles.promptText} numberOfLines={4}>
-              "{challenge.prompt}"
-            </Text>
-          </View>
-
-          {showsBottomTeaser ? (
-            <View style={styles.bottomTeaser}>
-              {friendParticipationLabel ? (
-                <View style={styles.bottomTeaserRow}>
-                  <Text style={styles.bottomTeaserLabel} numberOfLines={1}>
-                    {friendParticipationLabel}
-                  </Text>
-                </View>
-              ) : null}
-              {teaserComment?.text ? (
-                <View style={styles.bottomTeaserRow}>
-                  <Text style={styles.bottomTeaserComment} numberOfLines={2}>
-                    {teaserComment.creatorHandle ? (
-                      <Text style={styles.bottomTeaserHandle}>{teaserComment.creatorHandle} </Text>
-                    ) : null}
-                    {teaserComment.text}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.bottomPhotoCount,
-              pressed && isTop ? styles.bottomPhotoCountPressed : null,
-              !isTop && styles.cardIconButtonInactive,
-            ]}
-            onPress={(event) => {
-              event?.stopPropagation?.();
-              handleViewPhotos(challenge);
-            }}
-            onPressIn={(event) => {
-              event?.stopPropagation?.();
-            }}
-            disabled={!isTop || interactionLocked}
-            hitSlop={8}
-            accessibilityLabel="View quest photos"
-            testID={`quest-card-view-photos-button-${challenge.pinId}`}
-          >
-            <View style={styles.photoCountChip}>
-              <MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
-              <Text style={styles.photoCountText}>{challenge.uploadsCount}</Text>
-            </View>
-          </Pressable>
-        </View>
       </Animated.View>
     );
   }, [
+    beginUploadForChallenge,
     cardPan.x,
     cardPan.y,
     cardRotate,
     cardWidth,
+    colors.surface,
     panTargetPinId,
     nextCardScale,
     nextCardTranslateY,
@@ -1770,9 +1127,7 @@ export default function ActiveChallengesScreen() {
     selectOpacity,
     skipOpacity,
     saveOpacity,
-    challengeOptions,
     queueMode,
-    styles,
     handleDeclineChallenge,
     handleOpenFriendSelector,
     handleViewPhotos,
@@ -1781,205 +1136,77 @@ export default function ActiveChallengesScreen() {
     toggleChallengeSavedState,
   ]);
 
+  const emptyMessage = questSearchEnabled && challenges.length > 0
+    ? 'No quests found for that search.'
+    : hasActiveQuestFilter && challenges.length > 0
+      ? 'No quests found for that filter.'
+      : selectedQuestScope === 'friends'
+        ? 'No quests from friends yet.'
+        : queueMode === 'saved'
+          ? 'No saved challenges yet.'
+          : 'No non-geo challenges yet.';
+
   return (
     <>
     <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-      <SafeAreaView style={styles.safe}>
-        <View style={[styles.container, { paddingTop: spacing.sm, paddingBottom: footerSafePadding + spacing.md }]}>
-          {showOfflineBanner || showRefreshingBanner ? (
-            <View pointerEvents="none" style={styles.statusBannerOverlay}>
-              {showOfflineBanner ? (
-                <View style={[styles.statusBanner, styles.statusBannerOffline]}>
-                  <MaterialIcons name="cloud-off" size={16} color={colors.danger} />
-                  <Text style={styles.statusBannerText}>
-                    Offline mode. Quests may be outdated.
-                  </Text>
-                </View>
-              ) : null}
-              {showRefreshingBanner ? (
-                <View style={styles.statusBanner}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.statusBannerText}>
-                    Updating quests…
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+      <View style={[styles.screen, { backgroundColor: colors.canvas, paddingTop: insets.top + space.s2 }]}>
+        <QuestHeader
+          scope={selectedQuestScope}
+          onScopeChange={handleQuestScopePress}
+          searchOpen={searchOpen}
+          onToggleSearch={handleToggleSearch}
+          searchValue={questSearchInput}
+          onSearchChange={handleQuestSearchInputChange}
+          onSearchSubmit={handleQuestSearchSubmit}
+          savedMode={queueMode === 'saved'}
+          savedHint={showSavedQueueHint}
+          onToggleSaved={handleQueueModeToggle}
+          controlsDisabled={interactionLocked}
+          onRefresh={() => loadChallenges({
+            showSpinner: challenges.length === 0,
+            mode: queueMode,
+            force: true,
+          })}
+          refreshDisabled={loading || refreshing}
+          showAdmin={showAdminQuestTools}
+          onOpenAdminTags={() => router.push('/admin/quest-tags')}
+          onOpenAdminDaily={() => router.push('/admin/daily-prompt')}
+          filter={selectedQuestFilter}
+          onFilterChange={handleQuestFilterPress}
+        />
 
-          <View style={[styles.scopeTabRow, { width: cardWidth }]}>
-            {QUEST_SCOPES.map((scope) => {
-              const selected = scope.id === selectedQuestScope;
-              return (
-                <Pressable
-                  key={scope.id}
-                  style={styles.scopeTab}
-                  onLayout={(event) => handleScopeTabLayout(scope.id, event)}
-                  onPress={() => handleQuestScopePress(scope.id)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Show ${scope.label} quests`}
-                  testID={`quest-scope-${scope.id}`}
-                >
-                  <Text style={[styles.scopeTabText, selected && styles.scopeTabTextSelected]}>
-                    {scope.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.scopeTabIndicator,
-                { transform: [{ translateX: scopeIndicatorX }], width: scopeIndicatorWidth },
-              ]}
-            />
-          </View>
-
-          {selectedQuestScope === 'daily' ? (
+        {selectedQuestScope === 'daily' ? (
+          <View style={{ flex: 1, paddingBottom: tabBarInset }}>
             <DailyPromptTab />
-          ) : (
-          <>
-          <View style={styles.headerRow}>
-            {selectedQuestScope !== 'friends' ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={[styles.questFilterScroller, { width: cardWidth }]}
-                contentContainerStyle={styles.questFilterContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                {QUEST_FILTERS.map((filter) => {
-                  const selected = filter.id === selectedQuestFilter;
-                  return (
-                    <Pressable
-                      key={filter.id}
-                      style={({ pressed }) => [
-                        styles.questFilterChip,
-                        selected && styles.questFilterChipSelected,
-                        pressed && !selected ? styles.questFilterChipPressed : null,
-                      ]}
-                      onPress={() => handleQuestFilterPress(filter.id)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Filter quests by ${filter.label}`}
-                      testID={`quest-filter-${filter.id}`}
-                    >
-                      <Text style={[
-                        styles.questFilterChipText,
-                        selected && styles.questFilterChipTextSelected,
-                      ]}>
-                        {filter.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            ) : null}
-            <View style={[styles.headerControlsRow, { width: cardWidth }]}>
-              <View style={styles.headerActions}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    queueMode === 'saved' && styles.iconButtonSavedActive,
-                    { opacity: pressed || interactionLocked ? 0.55 : 1 },
-                  ]}
-                  onPress={handleQueueModeToggle}
-                  disabled={interactionLocked}
-                  accessibilityLabel={queueMode === 'saved' ? 'Show all quests' : 'Show saved quests'}
-                  testID="quest-saved-queue-button"
-                >
-                  <MaterialIcons
-                    name={queueMode === 'saved' ? 'bookmark' : 'bookmark-border'}
-                    size={22}
-                    color={queueMode === 'saved' ? '#FFFFFF' : colors.text}
-                  />
-                  {showSavedQueueHint ? (
-                    <View
-                      pointerEvents="none"
-                      style={styles.savedQueueHintDot}
-                      testID="quest-saved-queue-dot"
-                    />
-                  ) : null}
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.iconButton, { opacity: pressed || loading || refreshing ? 0.55 : 1 }]}
-                  onPress={() => loadChallenges({
-                    showSpinner: challenges.length === 0,
-                    mode: queueMode,
-                    force: true,
-                  })}
-                  disabled={loading || refreshing}
-                  accessibilityLabel="Refresh quests"
-                  testID="quest-refresh-button"
-                >
-                  <MaterialIcons name="refresh" size={22} color={colors.text} />
-                </Pressable>
-                {showAdminQuestTools ? (
-                  <>
-                    <Pressable
-                      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
-                      onPress={() => router.push('/admin/quest-tags')}
-                      accessibilityLabel="Open admin quest tagging"
-                      testID="quest-admin-tags-button"
-                    >
-                      <MaterialIcons name="admin-panel-settings" size={22} color={colors.text} />
-                    </Pressable>
-                    <Pressable
-                      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.55 : 1 }]}
-                      onPress={() => router.push('/admin/daily-prompt')}
-                      accessibilityLabel="Open daily prompt admin"
-                      testID="quest-admin-daily-button"
-                    >
-                      <MaterialIcons name="today" size={22} color={colors.text} />
-                    </Pressable>
-                  </>
-                ) : null}
-              </View>
-              <View style={styles.headerSearchRow}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    { opacity: pressed || !normalizedQuestSearchInput ? 0.55 : 1 },
-                  ]}
-                  onPress={handleQuestSearchSubmit}
-                  disabled={!normalizedQuestSearchInput}
-                  accessibilityLabel="Search quests"
-                  testID="quest-search-button"
-                >
-                  <MaterialIcons name="search" size={22} color={colors.text} />
-                </Pressable>
-                <TextInput
-                  style={[formStyles.input, styles.headerSearchInput, styles.headerSearchInputMinimal]}
-                  placeholder="Search quests"
-                  value={questSearchInput}
-                  onChangeText={handleQuestSearchInputChange}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="search"
-                  onSubmitEditing={handleQuestSearchSubmit}
-                  placeholderTextColor={colors.textMuted}
-                  selectionColor={colors.primary}
-                  cursorColor={colors.text}
-                  testID="quest-search-input"
-                />
-              </View>
-            </View>
           </View>
-
+        ) : (
+          <>
           {queueMode === 'saved' ? (
-            <View style={styles.savedModeBanner} pointerEvents="none">
-              <MaterialIcons name="bookmark" size={14} color={colors.primary} />
-              <Text style={styles.savedModeBannerText}>
-                Saved only — tap bookmark for all
-              </Text>
-            </View>
+            <Chip label="Saved" icon="bookmark.fill" style={{ alignSelf: 'center' }} />
           ) : null}
 
-          <View style={styles.stackStage} onLayout={handleStageLayout}>
+          <View
+            style={[styles.stage, { paddingBottom: tabBarInset + space.s2 }]}
+            onLayout={handleStageLayout}
+          >
+            {showOfflineBanner || showRefreshingBanner ? (
+              <View pointerEvents="none" style={styles.statusBannerOverlay}>
+                <View style={[styles.statusBanner, { backgroundColor: colors.surface }]}>
+                  {showOfflineBanner ? (
+                    <IconSymbol name="icloud.slash" size={14} color={colors.danger} weight="semibold" />
+                  ) : (
+                    <ActivityIndicator size="small" color={colors.textMuted} />
+                  )}
+                  <Text style={[type.meta, { color: colors.textMuted }]}>
+                    {showOfflineBanner ? 'Offline mode. Quests may be outdated.' : 'Updating quests…'}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
             <Animated.View
               style={[
-                styles.stackStageContent,
+                styles.stageContent,
                 {
                   opacity: scopeContentAnim,
                   transform: [{
@@ -2003,25 +1230,12 @@ export default function ActiveChallengesScreen() {
               />
             ) : null}
             {loading ? (
-              <View style={styles.centeredState}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.stateText}>Loading active challenges…</Text>
-              </View>
+              <ActivityIndicator size="large" color={colors.textMuted} />
             ) : stack.length === 0 ? (
-              <View style={styles.centeredState}>
-                <MaterialIcons name="explore-off" size={32} color={colors.textMuted} />
-                <Text style={styles.stateText}>
-                  {questSearchEnabled && challenges.length > 0
-                    ? 'No quests found for that search.'
-                    : hasActiveQuestFilter && challenges.length > 0
-                      ? 'No quests found for that filter.'
-                      : selectedQuestScope === 'friends'
-                        ? 'No quests from friends yet.'
-                        : queueMode === 'saved'
-                          ? 'No saved challenges yet.'
-                          : 'No non-geo challenges yet.'}
-                </Text>
-              </View>
+              <Card radius="card" padded style={styles.emptyState}>
+                <IconSymbol name="magnifyingglass" size={28} color={colors.textMuted} weight="semibold" />
+                <Text style={[type.body, { color: colors.textMuted, textAlign: 'center' }]}>{emptyMessage}</Text>
+              </Card>
             ) : (
               stack
                 .slice()
@@ -2049,11 +1263,10 @@ export default function ActiveChallengesScreen() {
             onOptionPress={handleChallengeMenuSelection}
           />
           </>
-          )}
+        )}
 
-          <Toast message={toastMessage} bottomOffset={toastBottomOffset} />
-        </View>
-      </SafeAreaView>
+        <Toast message={toastMessage} bottomOffset={toastBottomOffset} />
+      </View>
     </TouchableWithoutFeedback>
 
       <FriendPickerSheet
@@ -2067,486 +1280,51 @@ export default function ActiveChallengesScreen() {
   );
 }
 
-function createStyles(colors) {
-  return StyleSheet.create({
-    safe: {
-      flex: 1,
-      backgroundColor: colors.surface,
-    },
-    container: {
-      flex: 1,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.md,
-    },
-    headerRow: {
-      alignItems: 'center',
-      marginBottom: spacing.sm,
-      gap: spacing.xs,
-    },
-    questFilterScroller: {
-      alignSelf: 'center',
-      flexGrow: 0,
-    },
-    questFilterContent: {
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: 2,
-      paddingRight: spacing.md,
-    },
-    questFilterChip: {
-      minHeight: 32,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    questFilterChipSelected: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
-    },
-    questFilterChipPressed: {
-      opacity: 0.78,
-    },
-    questFilterChipText: {
-      ...textStyles.buttonSmall,
-      color: colors.primary,
-      letterSpacing: 0.2,
-    },
-    questFilterChipTextSelected: {
-      color: colors.primaryTextOn || '#FFFFFF',
-    },
-    iconButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.bg,
-      position: 'relative',
-      overflow: 'visible',
-    },
-    iconButtonSavedActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    savedModeBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 5,
-      paddingVertical: 6,
-      paddingHorizontal: spacing.md,
-    },
-    savedModeBannerText: {
-      ...textStyles.bodyXsStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-    },
-    savedQueueHintDot: {
-      position: 'absolute',
-      top: 9,
-      right: 9,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: colors.primary,
-    },
-    headerTextBlock: {
-      flex: 1,
-      minWidth: 0,
-    },
-    headerControlsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    headerTitle: {
-      alignSelf: 'flex-start',
-      ...textStyles.headingLg,
-      color: colors.primary,
-    },
-    statusBannerOverlay: {
-      position: 'absolute',
-      top: spacing.sm,
-      left: spacing.md,
-      right: spacing.md,
-      zIndex: 30,
-    },
-    statusBanner: {
-      alignSelf: 'stretch',
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-    },
-    statusBannerOffline: {
-      backgroundColor: 'rgba(220,38,38,0.08)',
-      borderColor: 'rgba(220,38,38,0.18)',
-    },
-    statusBannerText: {
-      ...textStyles.bodyXsStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-    },
-    headerSearchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flex: 1,
-      gap: spacing.sm,
-      minWidth: 0,
-    },
-    headerSearchInput: {
-      flex: 1,
-      height: 44,
-      borderRadius: 16,
-      paddingVertical: 0,
-    },
-    headerSearchInputMinimal: {
-      borderWidth: 0,
-      backgroundColor: 'transparent',
-      paddingHorizontal: 0,
-    },
-    headerToggleButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 2,
-    },
-    headerToggleText: {
-      ...textStyles.buttonCaps,
-      letterSpacing: 0.8,
-      color: colors.primary,
-    },
-    stackStage: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      position: 'relative',
-    },
-    stackStageContent: {
-      flex: 1,
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      position: 'relative',
-    },
-    scopeTabRow: {
-      alignSelf: 'center',
-      flexDirection: 'row',
-      position: 'relative',
-      marginBottom: spacing.xs,
-    },
-    scopeTab: {
-      flex: 1,
-      alignItems: 'center',
-      paddingVertical: spacing.xs,
-    },
-    scopeTabText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      letterSpacing: 0.3,
-    },
-    scopeTabTextSelected: {
-      color: colors.primary,
-    },
-    scopeTabIndicator: {
-      position: 'absolute',
-      bottom: 0,
-      height: 3,
-      borderRadius: radii.pill,
-      backgroundColor: colors.primary,
-    },
-    questTutorialWrap: {
-      position: 'absolute',
-      bottom: spacing.lg,
-      alignItems: 'center',
-      zIndex: 25,
-    },
-    questTutorialBubble: {
-      alignSelf: 'center',
-    },
-    centeredState: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-    },
-    stateText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-    },
-    cardShell: {
-      position: 'absolute',
-      borderRadius: 40,
-      overflow: 'hidden',
-      backgroundColor: '#D9D0C9',
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 16 },
-      shadowOpacity: 0.16,
-      shadowRadius: 24,
-      elevation: 14,
-    },
-    cardShellContextActive: {
-      borderColor: 'rgba(255,107,53,0.38)',
-      shadowOpacity: 0.22,
-      shadowRadius: 28,
-      elevation: 18,
-    },
-    cardInner: {
-      flex: 1,
-      position: 'relative',
-      backgroundColor: '#D9D0C9',
-    },
-    cardImage: {
-      ...StyleSheet.absoluteFillObject,
-    },
-    cardImageFallback: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary_darkened || colors.primary,
-    },
-    dimLayer: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: 'rgba(0, 0, 0, 0.26)',
-    },
-    topMeta: {
-      position: 'absolute',
-      top: 18,
-      left: 16,
-      right: 16,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    cardTagRail: {
-      flex: 1,
-      minWidth: 0,
-      marginRight: spacing.xs,
-    },
-    cardTagList: {
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingRight: spacing.xs,
-    },
-    cardTagChip: {
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(0,0,0,0.25)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    cardTagChipText: {
-      ...textStyles.eyebrow,
-      color: colors.primary,
-      textTransform: 'uppercase',
-      letterSpacing: 1.1,
-    },
-    creatorChip: {
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(255,255,255,0.92)',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      maxWidth: 170,
-    },
-    creatorChipText: {
-      ...textStyles.eyebrow,
-      color: colors.primary,
-      letterSpacing: 0.4,
-    },
-    handleChip: {
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(0,0,0,0.25)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      maxWidth: 160,
-    },
-    handleChipText: {
-      ...textStyles.eyebrow,
-      color: colors.primary,
-      textTransform: 'uppercase',
-      letterSpacing: 1.1,
-    },
-    cardIconButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: 'rgba(0,0,0,0.25)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    cardActionRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    challengeBannerContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      flex: 1,
-      minWidth: 0,
-    },
-    challengeBannerLabel: {
-      ...textStyles.eyebrow,
-      color: '#FFFFFF',
-      textTransform: 'uppercase',
-      letterSpacing: 0.8,
-      flex: 1,
-      flexShrink: 1,
-    },
-    challengeBannerRow: {
-      position: 'absolute',
-      top: 62,
-      left: 16,
-      right: 16,
-    },
-    promptBlockShifted: {
-      top: 106,
-    },
-    cardIconButtonInactive: {
-      opacity: 0.72,
-    },
-    cardIconButtonPressed: {
-      backgroundColor: 'rgba(0,0,0,0.38)',
-    },
-    photoCountChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(0,0,0,0.25)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      maxWidth: 96,
-    },
-    photoCountText: {
-      ...textStyles.chip,
-      color: '#FFFFFF',
-    },
-    promptBlock: {
-      position: 'absolute',
-      left: 16,
-      right: 16,
-      top: 70,
-    },
-    promptText: {
-      ...textStyles.heading,
-      color: '#FFFFFF',
-      lineHeight: 28,
-    },
-    bottomTeaser: {
-      position: 'absolute',
-      left: 22,
-      right: 16,
-      bottom: 20,
-      gap: 4,
-    },
-    bottomPhotoCount: {
-      position: 'absolute',
-      right: 16,
-      bottom: 20,
-      alignItems: 'flex-end',
-    },
-    bottomPhotoCountPressed: {
-      opacity: 0.72,
-    },
-    bottomTeaserRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      width: '100%',
-    },
-    bottomTeaserLabel: {
-      ...textStyles.bodySmallBold,
-      flex: 1,
-      color: '#FFFFFF',
-      lineHeight: 17,
-    },
-    bottomTeaserComment: {
-      ...textStyles.bodySmallStrong,
-      flex: 1,
-      color: '#FFFFFF',
-      lineHeight: 17,
-    },
-    bottomTeaserHandle: {
-      ...textStyles.bodySmallBold,
-      color: colors.primary,
-    },
-    selectBadge: {
-      position: 'absolute',
-      top: 26,
-      left: 20,
-      zIndex: 12,
-      backgroundColor: colors.primary,
-      borderRadius: radii.pill,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      transform: [{ rotate: '-14deg' }],
-    },
-    selectBadgeText: {
-      ...textStyles.buttonCaps,
-      color: '#FFFFFF',
-      letterSpacing: 0.6,
-    },
-    skipBadge: {
-      position: 'absolute',
-      top: 26,
-      right: 20,
-      zIndex: 12,
-      borderWidth: 3,
-      borderColor: 'rgba(255,255,255,0.75)',
-      borderRadius: radii.pill,
-      paddingHorizontal: 14,
-      paddingVertical: 6,
-      transform: [{ rotate: '14deg' }],
-    },
-    skipBadgeText: {
-      ...textStyles.buttonCaps,
-      color: '#FFFFFF',
-      letterSpacing: 0.6,
-    },
-    saveBadge: {
-      position: 'absolute',
-      top: 28,
-      alignSelf: 'center',
-      zIndex: 12,
-      borderRadius: radii.pill,
-      borderWidth: 3,
-      borderColor: 'rgba(255,255,255,0.82)',
-      backgroundColor: 'rgba(0,0,0,0.38)',
-      paddingHorizontal: 14,
-      paddingVertical: 6,
-    },
-    saveBadgeText: {
-      ...textStyles.buttonCaps,
-      color: '#FFFFFF',
-      letterSpacing: 0.6,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  stage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.s4,
+    position: 'relative',
+  },
+  stageContent: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  statusBannerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: space.s4,
+    right: space.s4,
+    alignItems: 'center',
+    zIndex: 30,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s2,
+    paddingHorizontal: space.s4,
+    height: 32,
+    borderRadius: radii.full,
+  },
+  questTutorialWrap: {
+    position: 'absolute',
+    bottom: space.s4,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  questTutorialBubble: {
+    alignSelf: 'center',
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: space.s3,
+    paddingVertical: space.s8,
+    paddingHorizontal: space.s6,
+  },
+});
