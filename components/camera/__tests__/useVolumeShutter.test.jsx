@@ -5,7 +5,7 @@ import { VolumeManager } from 'react-native-volume-manager';
 import { useIsFocused } from '@react-navigation/native';
 
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
-import { MID_VOLUME } from '@/components/camera/useVolumeShutter';
+import { MID_VOLUME, cancelPendingHudReenable } from '@/components/camera/useVolumeShutter';
 
 const cameraModule = require('react-native-vision-camera');
 
@@ -30,6 +30,9 @@ describe('volume-button shutter', () => {
     now = 10_000;
     nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
   });
+
+  // The last test's auto-unmount schedules a real 1.5s re-enable; drop it so the worker exits cleanly.
+  afterAll(cancelPendingHudReenable);
 
   afterEach(() => {
     nowSpy.mockRestore();

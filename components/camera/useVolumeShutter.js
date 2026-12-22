@@ -40,6 +40,12 @@ function releaseNativeHudSoon() {
   }, HUD_REENABLE_DELAY_MS);
 }
 
+// Test hook: drop a pending re-enable so no real timer outlives a test.
+export function cancelPendingHudReenable() {
+  globalThis.clearTimeout(hudReenableTimer);
+  hudReenableTimer = null;
+}
+
 function setVolumeQuietly(value) {
   return Promise.resolve(VolumeManager.setVolume(value, { showUI: false })).catch(() => {});
 }
