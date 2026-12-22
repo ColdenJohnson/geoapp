@@ -32,10 +32,12 @@ describe('DuelDeck prompts', () => {
     expect(screen.getByTestId('duel-preview-prompt').props.children).toBe(LONG);
   });
 
-  it('thumbs open a full preview of that photo with its prompt', () => {
+  it('has no corner labels and no tap preview on thumbs (hold-to-reveal only)', () => {
     const screen = render(<DuelDeck pair={[photo('a', 'One'), photo('b', 'Two')]} onVote={jest.fn()} />);
+    expect(screen.queryByText('A')).toBeNull();
+    expect(screen.queryByText('B')).toBeNull();
     fireEvent.press(screen.getByTestId('duel-thumb-1'));
-    expect(screen.getByTestId('duel-preview-prompt').props.children).toBe('Two');
+    expect(screen.queryByTestId('duel-preview-prompt')).toBeNull();
   });
 
   it('renders nothing without two photos', () => {

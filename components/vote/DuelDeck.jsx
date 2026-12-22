@@ -1,6 +1,7 @@
 // Split Reveal vote deck (docs/DESIGN_V2.md "Vote"). Two cover-cropped halves split by a draggable divider.
 // One swipe anywhere on the split moves the divider; the photo that grows wins when you let go past the
-// threshold (distance or a quick flick). Thumbs under the split show both photos whole; tap for a preview.
+// threshold (distance or a quick flick). Thumbs under the split show both photos whole; press and hold one to
+// animate the split to that photo (same shared values as a full swipe), release to spring back. Never votes.
 // Used by the Vote tab and /vote_now.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -32,7 +33,9 @@ const ON_PHOTO = '#FFFFFF';
 const PHOTO_INK = '#1A1A1A';
 
 const EXPAND_MS = 100;
-const SWAP_MS = 190;
+const SWAP_MS = 260; // short beat on the chosen photo before the next pair
+const HOLD_MS = 150;
+const REVEAL_MS = 180;
 // The pan only activates after a clear horizontal move, and gives up on vertical ones (scrolling, diagonal slips).
 const ACTIVE_X = 12;
 const FAIL_Y = 15;
@@ -40,7 +43,7 @@ const HANDLE_SIZE = 44;
 const PROMPT_INSET = 10;
 const THUMB_W = 54;
 const THUMB_H = 72;
-const LABELS = ['A', 'B'];
+const BADGE_SIZE = 64;
 const SPRING_BACK = { damping: 20, stiffness: 260, mass: 0.8 };
 
 export default function DuelDeck({ pair, onVote, disabled = false, holdResult = false, style }) {
@@ -50,7 +53,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [photos, setPhotos] = useState(incoming);
-  const [overlay, setOverlay] = useState(null); // { kind: 'photo' | 'prompt', index }
+  const [overlay, setOverlay] = useState(null); // { index } of the prompt shown in full
   const photosRef = useRef(photos);
   const pendingRef = useRef(null);
   const dismissingRef = useRef(false);
@@ -60,6 +63,9 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const committing = useSharedValue(false);
   const progress = useSharedValue(0);
   const armed = useSharedValue(false);
+  const winnerSide = useSharedValue(-1);
+  const holding = useSharedValue(false); // a thumb is held: the pan must not fight it
+  const panning = useSharedValue(false); // the pan is live: a thumb hold must not fight it
   const deckW = useSharedValue(Math.max(1, windowWidth - space.s4 * 2));
 
   useEffect(() => {
@@ -80,9 +86,10 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
     progress.value = 0;
     committing.value = false;
     armed.value = false;
+    winnerSide.value = -1;
     dismissingRef.current = false;
     votedRef.current = false;
-  }, [dividerX, progress, committing, armed]);
+  }, [dividerX, progress, committing, armed, winnerSide]);
 
   // Reset before the next pair paints so the old pair never flashes back at rest.
   useLayoutEffect(() => {
@@ -116,8 +123,11 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
     .enabled(canVote)
     .activeOffsetX([-ACTIVE_X, ACTIVE_X])
     .failOffsetY([-FAIL_Y, FAIL_Y])
+    .onStart(() => {
+      if (!holding.value) panning.value = true;
+    })
     .onUpdate((event) => {
-      if (committing.value) return;
+      if (committing.value || holding.value) return;
       const half = deckW.value / 2;
       const offset = clampOffset(event.translationX, half);
       dividerX.value = offset;
@@ -128,7 +138,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
       }
     })
     .onEnd((event) => {
-      if (committing.value) return;
+      if (committing.value || holding.value) return;
       const half = deckW.value / 2;
       const winner = resolveSplitVote(dividerX.value, event.velocityX, half);
       if (winner === null) {
@@ -137,6 +147,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
         return;
       }
       committing.value = true;
+      winnerSide.value = winner;
       dividerX.value = withTiming(winner === 0 ? half : -half, { duration: EXPAND_MS });
       progress.value = withTiming(1, { duration: SWAP_MS }, (finished) => {
         if (finished) runOnJS(finalize)();
@@ -144,7 +155,8 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
       runOnJS(submit)(winner);
     })
     .onFinalize((_event, success) => {
-      if (!success && !committing.value) dividerX.value = withSpring(0, SPRING_BACK);
+      panning.value = false;
+      if (!success && !committing.value && !holding.value) dividerX.value = withSpring(0, SPRING_BACK);
     });
 
   const onSplitLayout = useCallback(
@@ -177,7 +189,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
       {shared ? (
         <PressableScale
           style={styles.sharedChip}
-          onPress={() => setOverlay({ kind: 'prompt', index: 0 })}
+          onPress={() => setOverlay({ index: 0 })}
           accessibilityLabel={`Quest: ${shared}`}
           testID="duel-prompt-shared"
         >
@@ -195,9 +207,11 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
               prompt={shared ? '' : prompts[index]}
               dividerX={dividerX}
               deckW={deckW}
+              winnerSide={winnerSide}
+              progress={progress}
               colors={colors}
               styles={styles}
-              onPromptPress={() => setOverlay({ kind: 'prompt', index })}
+              onPromptPress={() => setOverlay({ index })}
             />
           ))}
           <Animated.View style={[styles.divider, dividerStyle]} pointerEvents="none">
@@ -217,28 +231,22 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
             photo={photos[index]}
             dividerX={dividerX}
             deckW={deckW}
+            enabled={canVote}
+            holding={holding}
+            panning={panning}
+            committing={committing}
+            armTick={armTick}
             colors={colors}
             styles={styles}
-            onPress={() => setOverlay({ kind: 'photo', index })}
           />
         ))}
       </View>
 
       <Modal visible={!!overlay} transparent animationType="fade" onRequestClose={() => setOverlay(null)}>
         <Pressable style={styles.overlay} onPress={() => setOverlay(null)} testID="duel-preview">
-          {overlay?.kind === 'photo' ? (
-            <Image
-              source={{ uri: photos[overlay.index]?.file_url }}
-              placeholder={photos[overlay.index]?.thumb_url ? { uri: photos[overlay.index].thumb_url } : undefined}
-              placeholderContentFit="contain"
-              style={styles.previewImage}
-              contentFit="contain"
-              cachePolicy="memory-disk"
-            />
-          ) : null}
           {overlay ? (
-            <Text style={[overlay.kind === 'prompt' ? type.displayM : type.title, styles.previewPrompt]} testID="duel-preview-prompt">
-              {(overlay.kind === 'prompt' && shared) || prompts[overlay.index]}
+            <Text style={[type.displayM, styles.previewPrompt]} testID="duel-preview-prompt">
+              {shared || prompts[overlay.index]}
             </Text>
           ) : null}
         </Pressable>
@@ -249,7 +257,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
 
 // One half of the split. The photo frame is always full width and slides so the visible crop stays centered
 // on the pane as it resizes; the prompt plate is a fixed half-width block so text never reflows mid-drag.
-function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptPress }) {
+function Half({ index, photo, prompt, dividerX, deckW, winnerSide, progress, colors, styles, onPromptPress }) {
   const isLeft = index === 0;
   const growSign = isLeft ? 1 : -1;
 
@@ -269,13 +277,10 @@ function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptP
     const grow = Math.max(0, dividerX.value * growSign);
     return { opacity: commitProgress(grow, deckW.value / 2) };
   });
-  const labelStyle = useAnimatedStyle(() => {
-    const grow = Math.max(0, dividerX.value * growSign);
-    const p = commitProgress(grow, deckW.value / 2);
-    return {
-      transform: [{ scale: 1 + 0.2 * p }],
-      backgroundColor: p >= 1 ? colors.accent : colors.overlay,
-    };
+  // Chosen beat: the winner gets a check badge that pops in while the loser has slid away.
+  const badgeStyle = useAnimatedStyle(() => {
+    const p = winnerSide.value === index ? Math.min(1, progress.value * 2.5) : 0;
+    return { opacity: p, transform: [{ scale: 0.6 + 0.4 * p }] };
   });
   const plateStyle = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(1, Math.abs(dividerX.value) / (deckW.value / 2)),
@@ -297,11 +302,8 @@ function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptP
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shadeStyle]} pointerEvents="none" />
       <Animated.View style={[StyleSheet.absoluteFill, styles.edge, edgeStyle]} pointerEvents="none" />
-      <Animated.View
-        style={[styles.label, isLeft ? styles.labelLeft : styles.labelRight, labelStyle]}
-        pointerEvents="none"
-      >
-        <Text style={styles.labelText}>{LABELS[index]}</Text>
+      <Animated.View style={[styles.badge, badgeStyle]} pointerEvents="none" testID={`duel-chosen-${index}`}>
+        <MaterialIcons name="check" size={BADGE_SIZE * 0.6} color={colors.accentTextOn} />
       </Animated.View>
       {prompt ? (
         <Animated.View
@@ -312,7 +314,7 @@ function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptP
             style={styles.plate}
             onPress={onPromptPress}
             accessibilityRole="button"
-            accessibilityLabel={`Photo ${LABELS[index]} quest: ${prompt}`}
+            accessibilityLabel={`${isLeft ? 'Left' : 'Right'} photo quest: ${prompt}`}
             testID={`duel-prompt-${index}`}
           >
             <Text style={styles.plateText} numberOfLines={3}>{prompt}</Text>
@@ -323,8 +325,24 @@ function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptP
   );
 }
 
-function Thumb({ index, photo, dividerX, deckW, colors, styles, onPress }) {
+// Press and hold: the split animates to this photo on the UI thread, release springs it back. Never votes.
+function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, committing, armTick, colors, styles }) {
   const growSign = index === 0 ? 1 : -1;
+  const hold = Gesture.LongPress()
+    .enabled(enabled)
+    .minDuration(HOLD_MS)
+    .maxDistance(40)
+    .onStart(() => {
+      if (committing.value || panning.value) return;
+      holding.value = true;
+      dividerX.value = withTiming(growSign * (deckW.value / 2), { duration: REVEAL_MS });
+      runOnJS(armTick)();
+    })
+    .onFinalize(() => {
+      if (!holding.value) return;
+      holding.value = false;
+      if (!committing.value) dividerX.value = withSpring(0, SPRING_BACK);
+    });
   const thumbStyle = useAnimatedStyle(() => {
     const grow = Math.max(0, dividerX.value * growSign);
     return { transform: [{ scale: 1 + 0.1 * commitProgress(grow, deckW.value / 2) }] };
@@ -333,13 +351,12 @@ function Thumb({ index, photo, dividerX, deckW, colors, styles, onPress }) {
     opacity: dividerX.value * growSign > 6 ? 1 : 0,
   }));
   return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityLabel={`Preview photo ${LABELS[index]}`}
-      testID={`duel-thumb-${index}`}
-      scaleTo={0.94}
-    >
-      <Animated.View style={[styles.thumb, thumbStyle]}>
+    <GestureDetector gesture={hold}>
+      <Animated.View
+        style={[styles.thumb, thumbStyle]}
+        accessibilityLabel={`Hold to preview ${index === 0 ? 'left' : 'right'} photo`}
+        testID={`duel-thumb-${index}`}
+      >
         <Image
           source={{ uri: photo?.file_url }}
           placeholder={photo?.thumb_url ? { uri: photo.thumb_url } : undefined}
@@ -350,7 +367,7 @@ function Thumb({ index, photo, dividerX, deckW, colors, styles, onPress }) {
         />
         <Animated.View style={[StyleSheet.absoluteFill, styles.thumbRing, { borderColor: colors.accent }, ringStyle]} />
       </Animated.View>
-    </PressableScale>
+    </GestureDetector>
   );
 }
 
@@ -378,18 +395,18 @@ function createStyles(colors) {
     frame: { position: 'absolute', top: 0, bottom: 0 },
     shade: { backgroundColor: colors.scrim },
     edge: { borderWidth: 3, borderColor: colors.accent },
-    label: {
+    badge: {
       position: 'absolute',
-      top: space.s3,
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      alignSelf: 'center',
+      top: '50%',
+      marginTop: -BADGE_SIZE / 2,
+      width: BADGE_SIZE,
+      height: BADGE_SIZE,
+      borderRadius: BADGE_SIZE / 2,
+      backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    labelLeft: { left: PROMPT_INSET },
-    labelRight: { right: PROMPT_INSET },
-    labelText: { ...type.label, fontSize: 13, color: ON_PHOTO },
     plateSlot: { position: 'absolute', bottom: space.s3 },
     plateLeft: { left: PROMPT_INSET },
     plateRight: { right: PROMPT_INSET },
@@ -443,7 +460,6 @@ function createStyles(colors) {
       paddingHorizontal: space.s6,
       gap: space.s4,
     },
-    previewImage: { width: '100%', flex: 1, maxHeight: '80%' },
     previewPrompt: { color: colors.text, textAlign: 'center' },
   });
 }
