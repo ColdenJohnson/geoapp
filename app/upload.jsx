@@ -18,7 +18,7 @@ import {
   removeCaptureDraft,
   saveCaptureDraft,
 } from '@/lib/captureDrafts';
-import { isPendingPinId } from '@/lib/optimisticPins';
+import { isPendingPinId, resolvePinId } from '@/lib/optimisticPins';
 import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 
 export default function Upload({ initialUri = null }) {
@@ -193,7 +193,9 @@ export default function Upload({ initialUri = null }) {
         // second copy, so back from the quest still returns to where the user came from (feed, tab, ...).
         const routes = navigation?.getState?.()?.routes;
         const beneath = Array.isArray(routes) ? routes[routes.length - 2] : null;
-        if (beneath?.name === 'view_photochallenge' && String(beneath.params?.pinId ?? '') === pinId) {
+        // The quest beneath may still carry a placeholder id that has since resolved, and may be the deep-link route.
+        const isQuestRoute = beneath?.name === 'view_photochallenge' || beneath?.name === 'view_photochallenge/[pinId]';
+        if (isQuestRoute && resolvePinId(String(beneath.params?.pinId ?? '')) === resolvePinId(pinId)) {
           navigation.dispatch({ ...CommonActions.setParams({ justUploaded: '1' }), source: beneath.key });
           router.back();
         } else {

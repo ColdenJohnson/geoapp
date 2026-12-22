@@ -160,6 +160,37 @@ describe('Upload screen', () => {
     delete navigation.getState;
   });
 
+  it.each([
+    ['the deep-link quest route', 'view_photochallenge/[pinId]', () => 'pin-123'],
+    ['a quest still carrying its resolved placeholder id', 'view_photochallenge', () => {
+      const { pendingPinIdFor, recordResolvedPin } = require('@/lib/optimisticPins');
+      recordResolvedPin('q-new', 'pin-123');
+      return pendingPinIdFor('q-new');
+    }],
+  ])('pops back to the quest beneath instead of stacking another: %s', async (_label, routeName, beneathPinId) => {
+    enqueueAddPhotoUpload.mockResolvedValue({ id: 'queue-2' });
+    expoRouter.useLocalSearchParams.mockReturnValue({ pinId: 'pin-123', prompt: 'Quest prompt' });
+    const navigation = expoRouter.useNavigation();
+    navigation.dispatch = jest.fn();
+    const beneathId = beneathPinId();
+    navigation.getState = () => ({
+      routes: [
+        { key: 'feed', name: '(tabs)' },
+        { key: 'quest-1', name: routeName, params: { pinId: beneathId } },
+        { key: 'upload-1', name: 'upload' },
+      ],
+    });
+
+    const { getByText } = render(<Upload initialUri="file://mock.jpg" />);
+    fireEvent.press(getByText('Upload'));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/vote_now', params: { pinId: 'pin-123' } }));
+    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    delete navigation.dispatch;
+    delete navigation.getState;
+  });
+
   it('marks the draft open while previewing and alerts instead of enqueueing a missing file', async () => {
     const drafts = require('@/lib/captureDrafts');
     const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
