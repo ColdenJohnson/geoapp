@@ -47,4 +47,3 @@ Things deferred during the redesign. Add new items as they come up.
 - A backend agent printed the Firebase Auth project config, including the password-hash signer key, into its local session log while checking sign-in methods. Consider rotating that key.
 - Already there before the redesign: the sparse unique index on PhotoChallenge `(created_by, client_upload_id)` still covers docs where `client_upload_id` is null. Consider a partial index.
 - Requests made through `apiClient` have no network timeout.
-- Before an App Store publish, switch `geoapp/.env.local` back to prod (see CLAUDE.md).
