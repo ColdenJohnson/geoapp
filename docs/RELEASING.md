@@ -45,6 +45,7 @@ The whole release from start to finish. Claude can do every step. The user only 
       - `POST /v1/reviewSubmissions` with platform `IOS` and the app
       - `POST /v1/reviewSubmissionItems` with the appStoreVersion
       - `PATCH /v1/reviewSubmissions/<id>` with `submitted: true`
+   - **Screenshots:** they go on the version page (Previews and Screenshots), not in "Asset Library", which takes promotional assets of other sizes. iPhone 6.5" is 1284×2778. To replace a set, in order, run `python3 ~/.appstoreconnect/asc_screenshots.py <appScreenshotSet id> a.png b.png ...`. List the sets with `GET /v1/appStoreVersionLocalizations/<id>/appScreenshotSets`.
    - **To pull a version from review:** `PATCH /v1/reviewSubmissions/<id>` with `canceled: true`.
 6. **After submitting, nothing manual is needed.** The version's `releaseType` decides whether it goes live as soon as it's approved. Check review status with `GET /v1/apps/6753264647/appStoreVersions?limit=1`.
 
