@@ -1,7 +1,8 @@
 // Split Reveal vote deck (docs/DESIGN_V2.md "Vote"). Two cover-cropped halves split by a draggable divider.
 // One swipe anywhere on the split moves the divider; the photo that grows wins when you let go past the
 // threshold (distance or a quick flick). Thumbs under the split show both photos whole; press and hold one to
-// animate the split to that photo (same shared values as a full swipe), release to spring back. Never votes.
+// animate the split to that photo (same shared values as a full swipe), release to spring back (no vote) --
+// unless the same finger keeps going toward the other side: hold left + swipe right votes left (and vice versa).
 // Used by the Vote tab and /vote_now.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -24,6 +25,7 @@ import { type } from '@/theme/typography';
 import {
   clampOffset,
   commitProgress,
+  isHoldSwipe,
   pairPrompts,
   resolveSplitVote,
 } from './splitVote';
@@ -120,6 +122,19 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
 
   const canVote = photos.length >= 2 && !disabled;
 
+  // Check-mark commit animation + vote, shared by the split swipe and the hold-then-swipe (UI thread).
+  const commit = (winner) => {
+    'worklet';
+    const half = deckW.value / 2;
+    committing.value = true;
+    winnerSide.value = winner;
+    dividerX.value = withTiming(winner === 0 ? half : -half, { duration: EXPAND_MS });
+    progress.value = withTiming(1, { duration: SWAP_MS }, (finished) => {
+      if (finished) runOnJS(finalize)();
+    });
+    runOnJS(submit)(winner);
+  };
+
   const pan = Gesture.Pan()
     .enabled(canVote)
     .activeOffsetX([-ACTIVE_X, ACTIVE_X])
@@ -148,13 +163,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
         armed.value = false;
         return;
       }
-      committing.value = true;
-      winnerSide.value = winner;
-      dividerX.value = withTiming(winner === 0 ? half : -half, { duration: EXPAND_MS });
-      progress.value = withTiming(1, { duration: SWAP_MS }, (finished) => {
-        if (finished) runOnJS(finalize)();
-      });
-      runOnJS(submit)(winner);
+      commit(winner);
     })
     .onFinalize((_event, success) => {
       panning.value = false;
@@ -239,6 +248,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
             holding={holding}
             panning={panning}
             committing={committing}
+            commit={commit}
             armTick={armTick}
             colors={colors}
             styles={styles}
@@ -329,18 +339,22 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, progress, col
   );
 }
 
-// Press and hold: the split animates to this photo on the UI thread, release springs it back. Never votes.
-function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, committing, armTick, colors, styles }) {
+// Press and hold: the split animates to this photo on the UI thread, release springs it back (no vote).
+// One continuous Pan (active after the hold): the same finger sliding clearly toward the other side votes for this photo.
+function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, committing, commit, armTick, colors, styles }) {
   const growSign = index === 0 ? 1 : -1;
-  const hold = Gesture.LongPress()
+  const hold = Gesture.Pan()
     .enabled(enabled)
-    .minDuration(HOLD_MS)
-    .maxDistance(40)
+    .activateAfterLongPress(HOLD_MS)
     .onStart(() => {
       if (committing.value || panning.value) return;
       holding.value = true;
       dividerX.value = withTiming(growSign * (deckW.value / 2), { duration: REVEAL_MS });
       runOnJS(armTick)();
+    })
+    .onUpdate((event) => {
+      if (!holding.value || committing.value) return;
+      if (isHoldSwipe(index, event.translationX, event.translationY, event.velocityX)) commit(index);
     })
     .onFinalize(() => {
       if (!holding.value) return;
