@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Haptics from 'expo-haptics';
 import { usePathname } from 'expo-router';
 
 import { usePalette } from '@/hooks/usePalette';
@@ -14,6 +15,8 @@ const FOREGROUND_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // Soft "new version on the App Store" prompt. Checks a few seconds after launch and on
 // foreground (at most daily). `enabled` = false defers showing (gates, other modals);
 // it is also never shown over the full-screen /vote_now modal.
+const LATER_FEEDBACK_MS = 140;
+
 export default function UpdatePrompt({ enabled = true }) {
   const colors = usePalette();
   const pathname = usePathname();
@@ -47,8 +50,15 @@ export default function UpdatePrompt({ enabled = true }) {
   }, [storeVersion]);
 
   const handleUpdate = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     Linking.openURL(APP_STORE_URL).catch(() => {});
     close();
+  }, [close]);
+
+  // Let the pressed highlight register for a beat before the prompt fades out.
+  const handleLater = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    globalThis.setTimeout(close, LATER_FEEDBACK_MS);
   }, [close]);
 
   const visible = Boolean(storeVersion && enabled && pathname !== '/vote_now');
@@ -64,9 +74,6 @@ export default function UpdatePrompt({ enabled = true }) {
           </View>
           <Text style={[styles.eyebrow, { color: colors.textMuted }]}>Update available</Text>
           <Text style={[styles.title, { color: colors.text }]}>A new version of SideQuest is ready</Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            Grab the latest fixes and features.
-          </Text>
           <Pressable
             accessibilityRole="button"
             style={({ pressed }) => [styles.button, { backgroundColor: colors.primary }, pressed && styles.pressed]}
@@ -77,8 +84,8 @@ export default function UpdatePrompt({ enabled = true }) {
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
-            style={({ pressed }) => [styles.laterButton, pressed && styles.pressed]}
-            onPress={close}
+            style={({ pressed }) => [styles.laterButton, pressed && { backgroundColor: colors.border }]}
+            onPress={handleLater}
           >
             <Text style={[styles.laterText, { color: colors.textMuted }]}>Later</Text>
           </Pressable>
@@ -121,11 +128,6 @@ const styles = StyleSheet.create({
   title: {
     ...textStyles.heading,
     textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  body: {
-    ...textStyles.body,
-    textAlign: 'center',
     marginBottom: spacing.xl,
   },
   button: {
@@ -140,6 +142,7 @@ const styles = StyleSheet.create({
     ...textStyles.button,
   },
   laterButton: {
+    borderRadius: radii.pill,
     marginTop: spacing.xs,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,

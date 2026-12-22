@@ -2,6 +2,7 @@
 import React from 'react';
 import { Linking } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -50,6 +51,7 @@ it('Update opens the App Store app and records the dismissal', async () => {
   const { getByText, queryByText } = await renderAndCheck();
   expect(getByText('A new version of SideQuest is ready')).toBeTruthy();
   fireEvent.press(getByText('Update'));
+  expect(Haptics.impactAsync).toHaveBeenCalled();
   expect(Linking.openURL).toHaveBeenCalledWith('itms-apps://apps.apple.com/app/id6753264647');
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('app_update_prompt_v1', expect.stringContaining('"version":"1.4.0"'));
   expect(queryByText('Update')).toBeNull();
@@ -58,6 +60,12 @@ it('Update opens the App Store app and records the dismissal', async () => {
 it('Later hides the prompt and persists the dismissal', async () => {
   const { getByText, queryByText } = await renderAndCheck();
   fireEvent.press(getByText('Later'));
+  // The pressed highlight shows briefly before the prompt closes.
+  expect(getByText('Later')).toBeTruthy();
+  expect(Haptics.selectionAsync).toHaveBeenCalled();
+  await act(async () => {
+    jest.advanceTimersByTime(200);
+  });
   expect(Linking.openURL).not.toHaveBeenCalled();
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('app_update_prompt_v1', expect.stringContaining('"version":"1.4.0"'));
   expect(queryByText('Later')).toBeNull();
