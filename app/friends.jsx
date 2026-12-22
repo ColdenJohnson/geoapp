@@ -1,20 +1,17 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   Share,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthContext } from '@/hooks/AuthContext';
 import {
@@ -27,15 +24,20 @@ import {
 } from '@/lib/api';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { removeFeedSuggestion, useFeed } from '@/lib/feedStore';
-import { goBackOrHome } from '@/lib/navigation';
+import { success } from '@/lib/haptics';
 import { useContactsFlow } from '@/components/friends/useContactsFlow';
 import ConsentModal from '@/components/friends/ConsentModal';
 import ContactsSheet from '@/components/friends/ContactsSheet';
 import UserRow from '@/components/friends/UserRow';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
+import { GroupedList } from '@/components/ui/GroupedList';
+import IconButton from '@/components/ui/IconButton';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import ScreenHeader from '@/components/ui/ScreenHeader';
 import { usePalette } from '@/hooks/usePalette';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 function normalizeHandleQuery(value) {
   return typeof value === 'string' ? value.trim().replace(/^@+/, '') : '';
@@ -49,18 +51,31 @@ function filterFriends(friends, query) {
   return sorted.filter((f) => [f.handle, f.display_name].some((v) => typeof v === 'string' && v.toLowerCase().includes(q)));
 }
 
-function SectionLabel({ icon, label, count, styles, colors }) {
+function SectionLabel({ label, count, colors }) {
   return (
-    <View style={styles.sectionLabel}>
-      <MaterialIcons name={icon} size={15} color={colors.primary} />
-      <Text style={styles.sectionLabelText}>{label}</Text>
-      {count ? <Text style={styles.sectionCount}>{count}</Text> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s2, paddingHorizontal: space.s5, marginBottom: space.s2 }}>
+      <Text style={[type.title, { color: colors.text }]}>{label}</Text>
+      {count ? <Text style={[type.meta, { color: colors.textMuted }]}>{count}</Text> : null}
+    </View>
+  );
+}
+
+function EmptyState({ icon, title, hint, action, colors }) {
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: space.s10, paddingHorizontal: space.s8, gap: space.s2 }}>
+      <View style={{ width: 72, height: 72, borderRadius: radii.full, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: space.s2 }}>
+        <IconSymbol name={icon} size={30} color={colors.textMuted} weight="medium" />
+      </View>
+      <Text style={[type.title, { color: colors.text, textAlign: 'center' }]}>{title}</Text>
+      {hint ? <Text style={[type.body, { color: colors.textMuted, textAlign: 'center' }]}>{hint}</Text> : null}
+      {action}
     </View>
   );
 }
 
 // Friends hub: add by handle, requests, contacts, suggestions, and the friends list.
-// Route /friends is also a push-notification target.
+// Route /friends is also a push-notification target. Params: `handle` prefills the search, `section=requests`
+// scrolls to the incoming requests.
 export default function FriendsHubScreen() {
   const {
     user,
@@ -71,10 +86,13 @@ export default function FriendsHubScreen() {
     applyUploadResult,
   } = useContext(AuthContext);
   const feed = useFeed();
-  const { handle: handleParam } = useLocalSearchParams();
+  const { handle: handleParam, section: sectionParam } = useLocalSearchParams();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const listRef = useRef(null);
+  const requestsYRef = useRef(null);
+  const scrolledToSectionRef = useRef(false);
   const [query, setQuery] = useState(() => normalizeHandleQuery(Array.isArray(handleParam) ? handleParam[0] : handleParam));
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -155,7 +173,7 @@ export default function FriendsHubScreen() {
       Alert.alert('Friend request', resp?.error || 'Could not send request.');
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    success();
     await (resp?.status === 'accepted' ? refreshAll() : refreshFriendRequests({ force: true }));
   }), [refreshAll, refreshFriendRequests, runAction]);
 
@@ -165,7 +183,7 @@ export default function FriendsHubScreen() {
       Alert.alert('Friend request', resp?.error || 'Could not accept.');
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    success();
     void applyUploadResult?.(resp);
     await refreshAll();
   }), [applyUploadResult, refreshAll, runAction]);
@@ -205,114 +223,135 @@ export default function FriendsHubScreen() {
     setRefreshing(false);
   }, [refreshAll]);
 
+  const section = Array.isArray(sectionParam) ? sectionParam[0] : sectionParam;
+  const scrollToRequests = useCallback((y) => {
+    if (section !== 'requests' || scrolledToSectionRef.current) return;
+    scrolledToSectionRef.current = true;
+    listRef.current?.scrollToOffset({ offset: Math.max(0, y - insets.top - space.s4), animated: true });
+  }, [section, insets.top]);
+
+  const renderPills = (request, actions) => actions.map((a) => ({ ...a, disabled: busyUids[request.uid] || a.disabled }));
+  const hasQuery = normalizedQuery.length > 0;
+  const nothingFound = normalizedQuery.length >= 3 && !searching && !addResults.length && !visibleFriends.length;
+
   const header = (
     <View>
-      <View style={styles.topBar}>
-        <Pressable onPress={() => goBackOrHome(router)} hitSlop={10} accessibilityLabel="Back">
-          <MaterialIcons name="arrow-back-ios-new" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={styles.title}>Friends</Text>
-        <Pressable onPress={shareInvite} hitSlop={10} accessibilityLabel="Invite friends" testID="hub-invite">
-          <MaterialIcons name="ios-share" size={22} color={colors.text} />
-        </Pressable>
-      </View>
+      <ScreenHeader
+        title="Friends"
+        back
+        safeArea
+        right={(
+          <>
+            <IconButton
+              name="person.crop.circle.badge.plus"
+              onPress={contacts.open}
+              disabled={contacts.busy || contacts.loading}
+              accessibilityLabel="Add from contacts"
+              testID="hub-contacts"
+            />
+            <IconButton name="square.and.arrow.up" onPress={shareInvite} accessibilityLabel="Invite friends" testID="hub-invite" />
+          </>
+        )}
+      />
 
-      <View style={styles.searchRow}>
-        <View style={styles.search}>
-          <MaterialIcons name="search" size={18} color={colors.textMuted} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search or add by handle"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            style={styles.searchInput}
-            selectionColor={colors.primary}
-            testID="friends-search-input"
-          />
-          {searching ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
-          {query && !searching ? (
-            <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-              <MaterialIcons name="close" size={16} color={colors.textMuted} />
-            </Pressable>
-          ) : null}
-        </View>
-        <Pressable
-          onPress={contacts.open}
-          disabled={contacts.busy || contacts.loading}
-          style={({ pressed }) => [styles.contactsButton, pressed && styles.pressed]}
-          accessibilityLabel="Add from contacts"
-          testID="hub-contacts"
-        >
-          {contacts.busy ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <MaterialIcons name="contacts" size={20} color={colors.primary} />
-          )}
-        </Pressable>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s2,
+          height: 48,
+          marginHorizontal: space.s5,
+          marginBottom: space.s5,
+          paddingHorizontal: space.s4,
+          borderRadius: radii.full,
+          backgroundColor: colors.surface,
+        }}
+      >
+        <IconSymbol name="magnifyingglass" size={16} color={colors.textMuted} weight="medium" />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search or add by handle"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          style={[type.body, { flex: 1, color: colors.text, paddingVertical: 0 }]}
+          selectionColor={colors.accent}
+          testID="friends-search-input"
+        />
+        {searching ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {query && !searching ? (
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Clear search">
+            <IconSymbol name="xmark.circle.fill" size={18} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
 
       {addResults.length ? (
         <View style={styles.section}>
-          <SectionLabel icon="person-add" label="Add" styles={styles} colors={colors} />
-          {addResults.map((result) => {
-            const pending = !!pendingAddUids[result.uid];
-            return (
-              <UserRow
-                key={`add-${result.uid}`}
-                user={result}
-                onPress={openProfile}
-                testID={`hub-add-${result.uid}`}
-                actions={[{
-                  icon: pending ? 'check' : 'person-add',
-                  label: pending ? 'Request sent' : 'Add friend',
-                  primary: !pending,
-                  disabled: pending || busyUids[result.uid],
-                  onPress: () => addFriend(result.uid),
-                  testID: `hub-add-button-${result.uid}`,
-                }]}
-              />
-            );
-          })}
+          <SectionLabel label="Add" colors={colors} />
+          <GroupedList style={styles.group}>
+            {addResults.map((result) => {
+              const pending = !!pendingAddUids[result.uid];
+              return (
+                <UserRow
+                  key={`add-${result.uid}`}
+                  user={result}
+                  onPress={openProfile}
+                  testID={`hub-add-${result.uid}`}
+                  actions={renderPills(result, [{
+                    label: pending ? 'Sent' : 'Add',
+                    primary: !pending,
+                    disabled: pending,
+                    onPress: () => addFriend(result.uid),
+                    testID: `hub-add-button-${result.uid}`,
+                  }])}
+                />
+              );
+            })}
+          </GroupedList>
         </View>
       ) : null}
 
       {incoming.length ? (
-        <View style={styles.section}>
-          <SectionLabel icon="inbox" label="Requests" count={incoming.length} styles={styles} colors={colors} />
-          {incoming.map((request) => (
-            <UserRow
-              key={`in-${request.uid}`}
-              user={request}
-              onPress={openProfile}
-              testID={`hub-incoming-${request.uid}`}
-              actions={[
-                { icon: 'close', label: 'Decline', disabled: busyUids[request.uid], onPress: () => reject(request.uid), testID: `hub-reject-${request.uid}` },
-                { icon: 'check', label: 'Accept', primary: true, disabled: busyUids[request.uid], onPress: () => accept(request.uid), testID: `hub-accept-${request.uid}` },
-              ]}
-            />
-          ))}
+        <View style={styles.section} onLayout={(e) => { requestsYRef.current = e.nativeEvent.layout.y; scrollToRequests(requestsYRef.current); }}>
+          <SectionLabel label="Requests" count={incoming.length} colors={colors} />
+          <GroupedList style={styles.group}>
+            {incoming.map((request) => (
+              <UserRow
+                key={`in-${request.uid}`}
+                user={request}
+                onPress={openProfile}
+                testID={`hub-incoming-${request.uid}`}
+                actions={renderPills(request, [
+                  { label: 'Decline', icon: 'xmark', onPress: () => reject(request.uid), testID: `hub-reject-${request.uid}` },
+                  { label: 'Accept', primary: true, onPress: () => accept(request.uid), testID: `hub-accept-${request.uid}` },
+                ])}
+              />
+            ))}
+          </GroupedList>
         </View>
       ) : null}
 
       {outgoing.length ? (
         <View style={styles.section}>
-          <SectionLabel icon="schedule" label="Sent" count={outgoing.length} styles={styles} colors={colors} />
-          {outgoing.map((request) => (
-            <UserRow
-              key={`out-${request.uid}`}
-              user={request}
-              onPress={openProfile}
-              muted
-              actions={[{ icon: 'close', label: 'Cancel request', disabled: busyUids[request.uid], onPress: () => cancel(request.uid), testID: `hub-cancel-${request.uid}` }]}
-            />
-          ))}
+          <SectionLabel label="Sent" count={outgoing.length} colors={colors} />
+          <GroupedList style={styles.group}>
+            {outgoing.map((request) => (
+              <UserRow
+                key={`out-${request.uid}`}
+                user={request}
+                onPress={openProfile}
+                muted
+                actions={renderPills(request, [{ label: 'Cancel', onPress: () => cancel(request.uid), testID: `hub-cancel-${request.uid}` }])}
+              />
+            ))}
+          </GroupedList>
         </View>
       ) : null}
 
-      {!normalizedQuery ? (
+      {!hasQuery ? (
         <SuggestionsRow
           suggestions={feed.suggestions}
           pendingUids={pendingAddUids}
@@ -323,25 +362,49 @@ export default function FriendsHubScreen() {
         />
       ) : null}
 
-      {visibleFriends.length ? (
-        <View style={styles.friendsLabel}>
-          <SectionLabel icon="people" label="Friends" count={(friends || []).length} styles={styles} colors={colors} />
-        </View>
-      ) : null}
+      {visibleFriends.length ? <SectionLabel label="Friends" count={(friends || []).length} colors={colors} /> : null}
     </View>
   );
 
+  const empty = nothingFound ? (
+    <EmptyState icon="person.fill.questionmark" title="No one found" hint="Check the handle and try again." colors={colors} />
+  ) : !hasQuery && !(friends || []).length && !incoming.length && !outgoing.length ? (
+    <EmptyState
+      icon="person.2"
+      title="No friends yet"
+      hint="Search a handle, or invite someone."
+      colors={colors}
+      action={<PillButton label="Invite" size="sm" onPress={shareInvite} style={{ marginTop: space.s3 }} />}
+    />
+  ) : null;
+
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <FlatList
+        ref={listRef}
         data={visibleFriends}
         keyExtractor={(item) => item.uid}
-        renderItem={({ item }) => (
-          <View style={styles.friendRow}>
-            <UserRow user={item} onPress={openProfile} testID={`hub-friend-${item.uid}`} />
-          </View>
-        )}
+        renderItem={({ item, index }) => {
+          const first = index === 0;
+          const last = index === visibleFriends.length - 1;
+          return (
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                marginHorizontal: space.s4,
+                borderTopLeftRadius: first ? radii.group : 0,
+                borderTopRightRadius: first ? radii.group : 0,
+                borderBottomLeftRadius: last ? radii.group : 0,
+                borderBottomRightRadius: last ? radii.group : 0,
+                overflow: 'hidden',
+              }}
+            >
+              <UserRow user={item} onPress={openProfile} last={last} testID={`hub-friend-${item.uid}`} />
+            </View>
+          );
+        }}
         ListHeaderComponent={header}
+        ListEmptyComponent={empty}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -359,92 +422,13 @@ export default function FriendsHubScreen() {
         testID="contacts-consent-overlay"
       />
       <ContactsSheet flow={contacts} onInvite={shareInvite} />
-    </SafeAreaView>
+    </View>
   );
 }
 
-function createStyles(colors) {
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.surface,
-    },
-    content: {
-      width: '100%',
-      maxWidth: 520,
-      alignSelf: 'center',
-      paddingBottom: spacing['4xl'],
-    },
-    topBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-    },
-    title: {
-      ...textStyles.pageTitleCompact,
-      color: colors.primary,
-    },
-    searchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.md,
-    },
-    search: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      height: 42,
-      borderRadius: radii.md,
-      backgroundColor: colors.bg,
-    },
-    searchInput: {
-      ...textStyles.input,
-      flex: 1,
-      color: colors.text,
-      paddingVertical: 0,
-    },
-    contactsButton: {
-      width: 42,
-      height: 42,
-      borderRadius: radii.md,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.bg,
-    },
-    pressed: { opacity: 0.6 },
-    section: {
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.md,
-    },
-    sectionLabel: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginBottom: 2,
-    },
-    sectionLabelText: {
-      ...textStyles.bodySmallBold,
-      color: colors.text,
-    },
-    sectionCount: {
-      ...textStyles.bodyXsBold,
-      color: colors.textMuted,
-      opacity: 0.7,
-    },
-    suggestions: {
-      marginBottom: spacing.lg,
-    },
-    friendsLabel: {
-      paddingHorizontal: spacing.md,
-    },
-    friendRow: {
-      paddingHorizontal: spacing.md,
-    },
-  });
-}
+const styles = {
+  content: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingBottom: space.s16 },
+  section: { marginBottom: space.s5 },
+  group: { marginHorizontal: space.s4 },
+  suggestions: { marginBottom: space.s5 },
+};

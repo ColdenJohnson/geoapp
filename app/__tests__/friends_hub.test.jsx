@@ -118,6 +118,12 @@ describe('Friends hub', () => {
     expect(requestFriend).toHaveBeenCalledWith({ target_uid: 'n1' });
   });
 
+  it('shows an empty state with an invite action when there are no friends or requests', async () => {
+    const { getByText } = await renderHub({ friends: [], friendRequests: { incoming: [], outgoing: [] } });
+    expect(getByText('No friends yet')).toBeTruthy();
+    expect(getByText('Invite')).toBeTruthy();
+  });
+
   it('prefills the search from a shared handle link', async () => {
     const { useLocalSearchParams } = require('expo-router');
     useLocalSearchParams.mockReturnValueOnce({ handle: '@sam' }).mockReturnValue({ handle: '@sam' });

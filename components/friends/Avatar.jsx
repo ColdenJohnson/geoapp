@@ -19,7 +19,7 @@ function Avatar({ user, size = 36, style }) {
     return (
       <Image
         source={{ uri: user.photo_url }}
-        style={[frame, { backgroundColor: colors.border }, style]}
+        style={[frame, { backgroundColor: colors.chip }, style]}
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={user.uid || user.photo_url}
@@ -28,7 +28,7 @@ function Avatar({ user, size = 36, style }) {
     );
   }
   return (
-    <View style={[frame, styles.fallback, { backgroundColor: colors.border }, style]}>
+    <View style={[frame, styles.fallback, { backgroundColor: colors.chip }, style]}>
       <Text style={[styles.initial, { color: colors.text, fontSize: Math.round(size * 0.42) }]}>
         {userLabel(user).charAt(0).toUpperCase()}
       </Text>
