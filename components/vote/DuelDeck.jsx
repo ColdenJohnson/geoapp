@@ -110,8 +110,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, style }) {
 
   const pan = Gesture.Pan()
     .enabled(canVote)
-    .activeOffsetX([-6, 6])
-    .failOffsetY([-40, 40])
+    .minDistance(6)
     .onUpdate((event) => {
       if (committing.value) return;
       const half = deckW.value / 2;
@@ -233,7 +232,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, style }) {
             />
           ) : null}
           {overlay ? (
-            <Text style={[type.title, styles.previewPrompt]} testID="duel-preview-prompt">
+            <Text style={[overlay.kind === 'prompt' ? type.displayM : type.title, styles.previewPrompt]} testID="duel-preview-prompt">
               {(overlay.kind === 'prompt' && shared) || prompts[overlay.index]}
             </Text>
           ) : null}
