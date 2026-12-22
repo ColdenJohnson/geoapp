@@ -1,6 +1,6 @@
 // components/ui/Chip.jsx
-// Small pill label (quest tag, filter, status). `selected` uses the accent fill (active/selected states are
-// one of the places accent is allowed). Pass `onPress` to make it tappable (spring + tap haptic).
+// Small pill label (quest tag, filter, status). `selected` inverts (text-colored fill, canvas-colored label): selected
+// reads clearly without spending the accent. Pass `onPress` to make it tappable (spring + tap haptic).
 // `icon` is an SF symbol. `size`: 'md' (32) | 'sm' (26).
 import React from 'react';
 import { Text, View } from 'react-native';
@@ -13,12 +13,12 @@ import { type } from '@/theme/typography';
 export default function Chip({ label, icon, selected = false, onPress, size = 'md', style, ...rest }) {
   const colors = usePalette();
   const small = size === 'sm';
-  const fg = selected ? colors.accentTextOn : colors.text;
+  const fg = selected ? colors.canvas : colors.text;
   const container = {
     height: small ? 26 : 32,
     paddingHorizontal: small ? 10 : 14,
     borderRadius: 999,
-    backgroundColor: selected ? colors.accent : colors.chip,
+    backgroundColor: selected ? colors.text : colors.chip,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'flex-start',

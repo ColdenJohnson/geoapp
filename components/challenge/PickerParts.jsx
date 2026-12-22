@@ -71,26 +71,24 @@ export function GroupedFlatList({ data, keyExtractor, renderItem, empty }) {
   );
 }
 
-// Trailing round action: status 'sending' | 'sent' | 'error' | undefined. Accent fill = the send action.
+// Trailing round action: status 'sending' | 'sent' | 'error' | undefined. Idle is a quiet chip grey (a whole
+// list of accent buttons would shout); accent marks the one that went out.
 export function RowAction({ status, sentTestID, retryTestID }) {
   const colors = usePalette();
   if (status === 'sending') return <ActivityIndicator size="small" color={colors.textMuted} />;
-  if (status === 'sent') {
-    return (
-      <View
-        testID={sentTestID}
-        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <IconSymbol name="checkmark" size={15} color={colors.textMuted} weight="bold" />
-      </View>
-    );
-  }
+  const sent = status === 'sent';
+  const error = status === 'error';
   return (
     <View
-      testID={status === 'error' ? retryTestID : undefined}
-      style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
+      testID={sent ? sentTestID : error ? retryTestID : undefined}
+      style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: sent ? colors.accent : colors.chip, alignItems: 'center', justifyContent: 'center' }}
     >
-      <IconSymbol name={status === 'error' ? 'arrow.clockwise' : 'paperplane.fill'} size={15} color={colors.accentTextOn} weight="semibold" />
+      <IconSymbol
+        name={sent ? 'checkmark' : error ? 'arrow.clockwise' : 'paperplane.fill'}
+        size={15}
+        color={sent ? colors.accentTextOn : error ? colors.danger : colors.text}
+        weight="semibold"
+      />
     </View>
   );
 }

@@ -3,9 +3,8 @@
 // buttons on the right, big display-font name, @handle, bio and 2-3 small stats.
 import React from 'react';
 import { Text, View } from 'react-native';
-import { Image } from 'expo-image';
 
-import emptyPfp from '@/assets/images/empty_pfp.png';
+import Avatar, { userLabel } from '@/components/friends/Avatar';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
@@ -13,6 +12,8 @@ import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const AVATAR = 96;
+// New accounts are created with this placeholder bio; it reads as empty.
+const DEFAULT_BIO = 'empty bio';
 
 const count = (value) => (Number.isFinite(value) ? Math.max(0, value) : 0);
 
@@ -27,15 +28,9 @@ export function buildProfileStats({ stats, profile }) {
 
 export default function ProfileHeader({ profile, stats = [], actions = null, onPressAvatar = null }) {
   const colors = usePalette();
-  const bio = typeof profile?.bio === 'string' ? profile.bio.trim() : '';
-  const avatar = (
-    <Image
-      source={profile?.photo_url ? { uri: profile.photo_url } : emptyPfp}
-      style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: colors.chip }}
-      contentFit="cover"
-      cachePolicy="memory-disk"
-    />
-  );
+  const trimmedBio = typeof profile?.bio === 'string' ? profile.bio.trim() : '';
+  const bio = trimmedBio === DEFAULT_BIO ? '' : trimmedBio;
+  const avatar = <Avatar user={profile} size={AVATAR} />;
 
   return (
     <View style={{ paddingTop: space.s2 }} testID="profile-header">
@@ -46,7 +41,7 @@ export default function ProfileHeader({ profile, stats = [], actions = null, onP
         {actions ? <View style={{ flexDirection: 'row', gap: space.s2 }}>{actions}</View> : null}
       </View>
       <Text style={[type.displayXL, { color: colors.text, marginTop: space.s4 }]} numberOfLines={2}>
-        {profile?.display_name || profile?.handle || ' '}
+        {profile ? userLabel(profile) : ' '}
       </Text>
       {profile?.handle ? (
         <Text style={[type.bodyStrong, { color: colors.textMuted, marginTop: 2 }]}>@{profile.handle}</Text>

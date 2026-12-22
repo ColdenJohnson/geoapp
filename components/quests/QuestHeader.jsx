@@ -1,5 +1,5 @@
 // components/quests/QuestHeader.jsx
-// Top of the Quests tab: quiet scope switch + round icon buttons (search, saved, refresh, admin),
+// Top of the Quests tab: quiet scope switch + round icon buttons (search, saved, admin),
 // an optional search field and (Explore only) the filter chips. Presentational; the screen owns state.
 import React from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
@@ -25,8 +25,6 @@ export default function QuestHeader({
   savedMode,
   savedHint,
   onToggleSaved,
-  onRefresh,
-  refreshDisabled,
   showAdmin,
   onOpenAdminTags,
   onOpenAdminDaily,
@@ -62,14 +60,6 @@ export default function QuestHeader({
                 <UnreadDot testID="quest-saved-queue-dot" ringColor={colors.canvas} style={{ position: 'absolute', top: 2, right: 2 }} />
               ) : null}
             </IconButton>
-            <IconButton
-              name="arrow.clockwise"
-              onPress={onRefresh}
-              disabled={refreshDisabled}
-              accessibilityLabel="Refresh quests"
-              testID="quest-refresh-button"
-              style={{ opacity: refreshDisabled ? 0.5 : 1 }}
-            />
           </>
         )}
       </View>

@@ -13,7 +13,7 @@ export default function SwipeBadges({ joinOpacity, skipOpacity, saveOpacity, sav
   const badge = (opacity, label, position) => (
     <Animated.View pointerEvents="none" style={[styles.badge, position, { opacity }]}>
       <MediaPill style={{ height: 36, paddingHorizontal: space.s4, justifyContent: 'center' }}>
-        <Text style={[type.label, { color: colors.accentTextOn }]}>{label}</Text>
+        <Text style={[type.label, { color: colors.onMedia }]}>{label}</Text>
       </MediaPill>
     </Animated.View>
   );

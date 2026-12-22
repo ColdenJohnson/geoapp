@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { usePalette } from '@/hooks/usePalette';
 
 export function userLabel(user) {
-  return user?.display_name || user?.handle || 'Someone';
+  return user?.display_name || user?.handle || 'anon';
 }
 
 export function userHandle(user) {

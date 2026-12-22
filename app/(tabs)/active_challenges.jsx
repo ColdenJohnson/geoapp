@@ -1160,12 +1160,6 @@ export default function ActiveChallengesScreen() {
           savedHint={showSavedQueueHint}
           onToggleSaved={handleQueueModeToggle}
           controlsDisabled={interactionLocked}
-          onRefresh={() => loadChallenges({
-            showSpinner: challenges.length === 0,
-            mode: queueMode,
-            force: true,
-          })}
-          refreshDisabled={loading || refreshing}
           showAdmin={showAdminQuestTools}
           onOpenAdminTags={() => router.push('/admin/quest-tags')}
           onOpenAdminDaily={() => router.push('/admin/daily-prompt')}

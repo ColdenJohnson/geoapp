@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
@@ -31,7 +32,7 @@ import {
   useFeed,
 } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, openPhotoInstant } from '@/lib/navigation';
-import FeedCard, { CARD_FRAME, CARD_MARGIN } from '@/components/feed/FeedCard';
+import FeedCard, { CARD_FRAME, CARD_MARGIN, feedPhotoHeight } from '@/components/feed/FeedCard';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import ConsentModal from '@/components/friends/ConsentModal';
@@ -50,7 +51,7 @@ const PREFETCH_AHEAD = 3;
 const MAX_CONTENT_WIDTH = 520;
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
 
-function FeedSkeleton({ width, styles }) {
+function FeedSkeleton({ width, photoHeight, styles }) {
   const photoSize = width - 2 * (CARD_MARGIN + CARD_FRAME);
   return (
     <View testID="feed-skeleton">
@@ -60,7 +61,7 @@ function FeedSkeleton({ width, styles }) {
             <View style={styles.skeletonAvatar} />
             <View style={styles.skeletonLine} />
           </View>
-          <View style={[styles.skeletonPhoto, { width: photoSize, height: Math.round(photoSize * 1.25) }]} />
+          <View style={[styles.skeletonPhoto, { width: photoSize, height: photoHeight }]} />
         </View>
       ))}
     </View>
@@ -83,8 +84,10 @@ export default function FriendsTabScreen() {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const tabBarInset = useTabBarInset();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { top: safeTop } = useSafeAreaInsets();
   const cardWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH);
+  const photoHeight = feedPhotoHeight(cardWidth, windowHeight - safeTop - tabBarInset);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAdds, setPendingAdds] = useState({});
   const [notificationsIntroVisible, setNotificationsIntroVisible] = useState(false);
@@ -245,13 +248,14 @@ export default function FriendsTabScreen() {
       <FeedCard
         item={row.item}
         width={cardWidth}
+        photoHeight={photoHeight}
         me={me}
         onOpen={openItem}
         onOpenQuest={openQuest}
         onOpenProfile={openProfile}
       />
     );
-  }, [addSuggestion, cardWidth, dismissSuggestion, feed.suggestions, me, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
+  }, [addSuggestion, cardWidth, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -304,7 +308,7 @@ export default function FriendsTabScreen() {
       <Text style={[type.bodyStrong, { color: colors.textMuted }]}>Can&apos;t load. Tap to retry</Text>
     </PressableScale>
   ) : (
-    <FeedSkeleton width={cardWidth} styles={styles} />
+    <FeedSkeleton width={cardWidth} photoHeight={photoHeight} styles={styles} />
   );
 
   return (

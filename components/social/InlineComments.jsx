@@ -32,7 +32,7 @@ export default function InlineComments({ comments, total, onOpenAll, limit = 2, 
           style={[type.body, styles.line, { color: colors.text, opacity: c.pending ? 0.6 : 1 }]}
           testID={`inline-comment-${c.id}`}
         >
-          <Text style={{ color: colors.textMuted, fontWeight: '600' }}>{c.handle || c.display_name || 'Someone'}</Text>
+          <Text style={{ color: colors.textMuted, fontWeight: '600' }}>{c.handle || c.display_name || 'anon'}</Text>
           {'  '}
           {c.text}
         </Text>

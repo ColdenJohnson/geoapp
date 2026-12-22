@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { usePalette } from '@/hooks/usePalette';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, shadows, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export function TutorialCallout({
   title,
@@ -41,41 +41,38 @@ export function TutorialCallout({
   );
 }
 
+// Inverted bubble (text-colored fill, canvas-colored copy): stands out in both modes without spending the accent.
 function createStyles(colors) {
   return StyleSheet.create({
     bubble: {
-      backgroundColor: colors.primary,
-      borderRadius: radii.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowRadius: 18,
-      shadowOpacity: 0.18,
-      elevation: 8,
+      backgroundColor: colors.text,
+      borderRadius: radii.media,
+      paddingHorizontal: space.s4,
+      paddingVertical: space.s3,
+      ...shadows.float,
     },
     title: {
-      ...textStyles.bodySmallBold,
-      color: colors.primaryTextOn,
+      ...type.label,
+      color: colors.canvas,
       marginBottom: 2,
     },
     body: {
-      ...textStyles.body2xsBold,
-      color: colors.primaryTextOn,
-      lineHeight: 16,
+      ...type.meta,
+      color: colors.canvas,
+      lineHeight: 18,
     },
     arrowBottom: {
       width: 16,
       height: 16,
       marginTop: -8,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.text,
       transform: [{ rotate: '45deg' }],
     },
     arrowTop: {
       width: 16,
       height: 16,
       marginBottom: -8,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.text,
       transform: [{ rotate: '45deg' }],
     },
   });

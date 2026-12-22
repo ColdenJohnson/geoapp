@@ -8,6 +8,7 @@
 //   chip          round icon buttons, secondary pills, chips (the "icon-button grey")
 //   text / textMuted / divider
 //   accent / accentTextOn   brand red; primary action, camera button, active states, unread dots ONLY
+//   onMedia       white text/icons over photos (never on accent fills)
 //   overlay       translucent wash over media (e.g. behind on-photo text)
 //   scrim         full-screen dimmer behind modals/sheets
 //   blurTint      translucent fill laid over BlurView so the blur reads the same on every backdrop
@@ -37,6 +38,7 @@ const lightBase = {
   accent: '#E8093F', // nudged a hair deeper than brand for contrast on the warm light canvas
   accentPressed: '#C4083A',
   accentTextOn: '#FFFFFF',
+  onMedia: '#FFFFFF', // text and icons over photos (always white, over an overlay wash)
   overlay: 'rgba(0,0,0,0.38)',
   scrim: 'rgba(20,20,18,0.45)',
   blurTint: 'rgba(250,250,248,0.55)',
@@ -57,6 +59,7 @@ const darkBase = {
   accent: '#EB0A46',
   accentPressed: '#C4083A',
   accentTextOn: '#FFFFFF',
+  onMedia: '#FFFFFF', // text and icons over photos (always white, over an overlay wash)
   overlay: 'rgba(0,0,0,0.45)',
   scrim: 'rgba(0,0,0,0.6)',
   blurTint: 'rgba(40,40,43,0.62)',

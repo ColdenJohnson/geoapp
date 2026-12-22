@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import Avatar from '@/components/friends/Avatar';
+import { MediaIconButton } from '@/components/quests/MediaChrome';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
@@ -12,9 +13,8 @@ import { type } from '@/theme/typography';
 const CARD_WIDTH = 124;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 4) / 3);
 
-// Friend challenges waiting on you: cover photo tiles with the sender, the prompt and a round accent shutter
-// (the one primary action of the tile). Text over the photo sits on a dark wash, so it is always the
-// on-accent white, in both modes.
+// Friend challenges waiting on you: cover photo tiles with the sender, the prompt and a small blurred shutter.
+// Text over the photo sits on a dark wash, so it is always onMedia white, in both modes.
 function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOpenSender }) {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -63,19 +63,18 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOp
               style={styles.decline}
               accessibilityLabel="Decline challenge"
             >
-              <IconSymbol name="xmark" size={11} color={colors.accentTextOn} weight="bold" />
+              <IconSymbol name="xmark" size={11} color={colors.onMedia} weight="bold" />
             </PressableScale>
-            <Text style={[type.label, styles.prompt, { color: colors.accentTextOn }]} numberOfLines={3}>{ch.prompt}</Text>
-            <PressableScale
+            <Text style={[type.label, styles.prompt, { color: colors.onMedia }]} numberOfLines={3}>{ch.prompt}</Text>
+            <MediaIconButton
+              name="camera.fill"
+              size={34}
               onPress={() => onCapture?.(ch)}
-              hitSlop={6}
               haptic="primary"
               style={styles.shutter}
               accessibilityLabel="Take photo for challenge"
               testID={`pending-challenge-capture-${ch.id}`}
-            >
-              <IconSymbol name="camera.fill" size={16} color={colors.accentTextOn} />
-            </PressableScale>
+            />
           </PressableScale>
         );
       }}
@@ -120,12 +119,6 @@ function createStyles(colors) {
       position: 'absolute',
       right: space.s2,
       bottom: space.s2,
-      width: 34,
-      height: 34,
-      borderRadius: radii.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accent,
     },
   });
 }

@@ -10,11 +10,11 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
 import { radii } from '@/theme/tokens';
 
-// Foreground (text/icon) color for content on a quest card. accentTextOn is white in both modes, which is
+// Foreground (text/icon) color for content on a quest card. onMedia is white in both modes, which is
 // what we want over a dimmed photo; with no photo the card is a plain surface so regular text color is used.
 export function useMediaForeground(onMedia) {
   const colors = usePalette();
-  return onMedia ? colors.accentTextOn : colors.text;
+  return onMedia ? colors.onMedia : colors.text;
 }
 
 function Backdrop({ onMedia }) {

@@ -56,20 +56,20 @@ export default function PhotoTile({ photo, width, height, onPress }) {
         {pendingState ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} /> : null}
         <View style={styles.meta} pointerEvents="none">
           <MediaPill style={{ flexShrink: 1, height: 26, paddingHorizontal: space.s3, justifyContent: 'center' }}>
-            <Text style={[type.meta, { color: colors.accentTextOn, fontWeight: '600' }]} numberOfLines={1}>
+            <Text style={[type.meta, { color: colors.onMedia, fontWeight: '600' }]} numberOfLines={1}>
               {photo?.created_by_handle ? `@${photo.created_by_handle}` : 'anon'}
             </Text>
           </MediaPill>
           {pendingState ? (
             <MediaPill style={{ height: 26, paddingHorizontal: space.s3, justifyContent: 'center' }}>
-              <Text style={[type.meta, { color: failed ? colors.danger : colors.accentTextOn, fontWeight: '600' }]}>
+              <Text style={[type.meta, { color: failed ? colors.danger : colors.onMedia, fontWeight: '600' }]}>
                 {formatOptimisticUploadStateLabel(pendingState)}
               </Text>
             </MediaPill>
           ) : (
             <MediaPill style={{ height: 26, paddingHorizontal: space.s3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <IconSymbol name="trophy.fill" size={11} color={colors.accentTextOn} />
-              <Text style={[type.meta, { color: colors.accentTextOn, fontWeight: '600' }]}>
+              <IconSymbol name="trophy.fill" size={11} color={colors.onMedia} />
+              <Text style={[type.meta, { color: colors.onMedia, fontWeight: '600' }]}>
                 {Number.isFinite(photo?.global_elo) ? photo.global_elo : 1000}
               </Text>
             </MediaPill>
