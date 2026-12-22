@@ -1,25 +1,35 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 
+import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
+import { radii, space } from '@/theme/tokens';
 
 export const GRID_COLUMNS = 3;
-export const GRID_GAP = 2;
+export const GRID_GAP = space.s2;
+export const GRID_PAD = space.s5;
 
 // Portrait 3:4 tiles; every row has the same height so getItemLayout is exact.
+// `width` is the width of the content area (screen minus the side padding).
 export function gridTileSize(width) {
   const tileWidth = Math.floor((width - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
   return { width: tileWidth, height: Math.round((tileWidth * 4) / 3) };
 }
 
-const Tile = memo(function Tile({ photo, size, index, onPress, background }) {
+export const Tile = memo(function Tile({ photo, size, index, onPress, testIDPrefix = 'grid-photo' }) {
+  const colors = usePalette();
   const uri = photo?.thumb_url || photo?.file_url;
   return (
-    <Pressable
+    <PressableScale
       onPress={() => onPress?.(photo)}
-      style={[size, { marginLeft: index % GRID_COLUMNS === 0 ? 0 : GRID_GAP, backgroundColor: background }]}
-      testID={`grid-photo-${photo?._id}`}
+      haptic={null}
+      scaleTo={0.97}
+      style={[
+        size,
+        { marginLeft: index % GRID_COLUMNS === 0 ? 0 : GRID_GAP, backgroundColor: colors.surface, borderRadius: radii.media, overflow: 'hidden' },
+      ]}
+      testID={`${testIDPrefix}-${photo?._id}`}
     >
       {uri ? (
         <Image
@@ -31,12 +41,12 @@ const Tile = memo(function Tile({ photo, size, index, onPress, background }) {
           transition={100}
         />
       ) : null}
-    </Pressable>
+    </PressableScale>
   );
 });
 
 // Virtualized photo grid. `header` scrolls with the grid; its measured height keeps
-// getItemLayout offsets exact.
+// getItemLayout offsets exact. `bottomInset` pads the end (e.g. under the floating tab bar).
 export default function PhotoGrid({
   photos,
   header = null,
@@ -45,12 +55,12 @@ export default function PhotoGrid({
   onPressPhoto,
   onEndReached,
   refreshControl,
+  bottomInset = space.s6,
   maxWidth = 520,
 }) {
-  const colors = usePalette();
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, maxWidth);
-  const tile = useMemo(() => gridTileSize(width), [width]);
+  const tile = useMemo(() => gridTileSize(width - GRID_PAD * 2), [width]);
   const rowHeight = tile.height + GRID_GAP;
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -59,10 +69,8 @@ export default function PhotoGrid({
     [headerHeight, rowHeight]
   );
   const renderItem = useCallback(
-    ({ item, index }) => (
-      <Tile photo={item} size={tile} index={index} onPress={onPressPhoto} background={colors.bg} />
-    ),
-    [colors.bg, onPressPhoto, tile]
+    ({ item, index }) => <Tile photo={item} size={tile} index={index} onPress={onPressPhoto} />,
+    [onPressPhoto, tile]
   );
 
   return (
@@ -73,6 +81,7 @@ export default function PhotoGrid({
       numColumns={GRID_COLUMNS}
       getItemLayout={getItemLayout}
       columnWrapperStyle={{ marginBottom: GRID_GAP }}
+      contentContainerStyle={{ paddingHorizontal: GRID_PAD, paddingBottom: bottomInset }}
       ListHeaderComponent={header ? (
         <View onLayout={(e) => setHeaderHeight(Math.round(e.nativeEvent.layout.height))}>{header}</View>
       ) : null}
