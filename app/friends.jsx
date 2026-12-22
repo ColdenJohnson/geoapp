@@ -23,13 +23,14 @@ import {
   searchUserByHandle,
 } from '@/lib/api';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
-import { removeFeedSuggestion, useFeed } from '@/lib/feedStore';
+import { refreshFeed, removeFeedSuggestion, useFeed } from '@/lib/feedStore';
 import { success } from '@/lib/haptics';
 import { useContactsFlow } from '@/components/friends/useContactsFlow';
 import ConsentModal from '@/components/friends/ConsentModal';
 import ContactsSheet from '@/components/friends/ContactsSheet';
 import UserRow from '@/components/friends/UserRow';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
+import Card from '@/components/ui/Card';
 import { GroupedList } from '@/components/ui/GroupedList';
 import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -73,9 +74,9 @@ function EmptyState({ icon, title, hint, action, colors }) {
   );
 }
 
-// Friends hub: add by handle, requests, contacts, suggestions, and the friends list.
+// Friends hub, in discovery order: add by handle, incoming requests, the contacts CTA, suggestions, sent requests, friends.
 // Route /friends is also a push-notification target. Params: `handle` prefills the search, `section=requests`
-// scrolls to the incoming requests.
+// scrolls to the incoming requests (suggestions still follow them).
 export default function FriendsHubScreen() {
   const {
     user,
@@ -109,6 +110,7 @@ export default function FriendsHubScreen() {
 
   useEffect(() => {
     refreshFriendRequests({ force: true });
+    refreshFeed(); // suggestions come with the feed; no-op when it is fresh
     openIfFirstVisit().catch(() => {});
   }, [openIfFirstVisit, refreshFriendRequests]);
 
@@ -242,13 +244,15 @@ export default function FriendsHubScreen() {
         safeArea
         right={(
           <>
-            <IconButton
-              name="person.crop.circle.badge.plus"
-              onPress={contacts.open}
-              disabled={contacts.busy || contacts.loading}
-              accessibilityLabel="Add from contacts"
-              testID="hub-contacts"
-            />
+            {contacts.connected ? (
+              <IconButton
+                name="person.crop.circle.badge.plus"
+                onPress={contacts.open}
+                disabled={contacts.busy || contacts.loading}
+                accessibilityLabel="Add from contacts"
+                testID="hub-contacts-icon"
+              />
+            ) : null}
             <IconButton name="square.and.arrow.up" onPress={shareInvite} accessibilityLabel="Invite friends" testID="hub-invite" />
           </>
         )}
@@ -334,6 +338,33 @@ export default function FriendsHubScreen() {
         </View>
       ) : null}
 
+      {!hasQuery && !contacts.connected ? (
+        <Card radius="card" padded style={styles.contactsCard} testID="hub-contacts-card">
+          <View style={styles.contactsText}>
+            <Text style={[type.title, { color: colors.text }]}>Find friends from contacts</Text>
+            <Text style={[type.body, { color: colors.textMuted }]}>See who you know is already here.</Text>
+          </View>
+          <PillButton
+            label="Find"
+            size="sm"
+            onPress={contacts.open}
+            disabled={contacts.busy || contacts.loading}
+            testID="hub-contacts"
+          />
+        </Card>
+      ) : null}
+
+      {!hasQuery ? (
+        <SuggestionsRow
+          suggestions={feed.suggestions}
+          pendingUids={pendingAddUids}
+          onAdd={addFriend}
+          onDismiss={dismissSuggestion}
+          onOpenProfile={openProfile}
+          style={styles.suggestions}
+        />
+      ) : null}
+
       {outgoing.length ? (
         <View style={styles.section}>
           <SectionLabel label="Sent" count={outgoing.length} colors={colors} />
@@ -349,17 +380,6 @@ export default function FriendsHubScreen() {
             ))}
           </GroupedList>
         </View>
-      ) : null}
-
-      {!hasQuery ? (
-        <SuggestionsRow
-          suggestions={feed.suggestions}
-          pendingUids={pendingAddUids}
-          onAdd={addFriend}
-          onDismiss={dismissSuggestion}
-          onOpenProfile={openProfile}
-          style={styles.suggestions}
-        />
       ) : null}
 
       {visibleFriends.length ? <SectionLabel label="Friends" count={(friends || []).length} colors={colors} /> : null}
@@ -431,4 +451,6 @@ const styles = {
   section: { marginBottom: space.s5 },
   group: { marginHorizontal: space.s4 },
   suggestions: { marginBottom: space.s5 },
+  contactsCard: { marginHorizontal: space.s4, marginBottom: space.s5, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  contactsText: { flex: 1, gap: space.s1 },
 };

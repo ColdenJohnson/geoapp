@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 
@@ -21,6 +21,8 @@ export function useContactsFlow({ user, onRequestsSent }) {
   const [selection, setSelection] = useState({});
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Contacts permission already granted: the hub swaps its "Find friends" card for a quiet header icon.
+  const [connected, setConnected] = useState(false);
   const uid = user?.uid;
   const defaultCountry = useMemo(() => inferDefaultCountryFromPhone(user?.phoneNumber), [user?.phoneNumber]);
   const introKey = `${CONTACTS_INTRO_SEEN_KEY_PREFIX}_${uid}`;
@@ -29,7 +31,12 @@ export function useContactsFlow({ user, onRequestsSent }) {
     if (uid) AsyncStorage.setItem(introKey, 'true').catch(() => {});
   }, [introKey, uid]);
 
+  useEffect(() => {
+    getContactsPermissionStatus().then((status) => setConnected(status === 'granted')).catch(() => {});
+  }, []);
+
   const showMatches = useCallback(async () => {
+    setConnected(true);
     setSheetVisible(true);
     setLoading(true);
     try {
@@ -103,6 +110,7 @@ export function useContactsFlow({ user, onRequestsSent }) {
     selectedCount,
     loading,
     busy,
+    connected,
     open,
     openIfFirstVisit,
     accept,

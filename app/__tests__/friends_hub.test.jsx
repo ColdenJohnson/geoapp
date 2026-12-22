@@ -134,7 +134,7 @@ describe('Friends hub', () => {
 
   it('adds selected contacts after consent on first visit', async () => {
     AsyncStorage.__store.clear();
-    getContactsPermissionStatus.mockResolvedValueOnce('undetermined');
+    getContactsPermissionStatus.mockResolvedValueOnce('undetermined').mockResolvedValueOnce('undetermined'); // mount check + open()
     fetchContactMatches.mockResolvedValue([friend('c1', 'cara', 'Cara'), friend('c2', 'cal', 'Cal')]);
     const { findByTestId, getByTestId, getByText } = await renderHub();
 
@@ -146,5 +146,28 @@ describe('Friends hub', () => {
     await act(async () => { fireEvent.press(getByText('Add 1')); });
     expect(requestFriend).toHaveBeenCalledTimes(1);
     expect(requestFriend).toHaveBeenCalledWith({ target_uid: 'c1' });
+  });
+
+  it('advertises contacts until they are connected, below requests and above sent', async () => {
+    getContactsPermissionStatus.mockResolvedValueOnce('undetermined');
+    const { getByTestId, queryByTestId, toJSON } = await renderHub();
+    expect(getByTestId('hub-contacts-card')).toBeTruthy();
+    expect(queryByTestId('hub-contacts-icon')).toBeNull();
+    const ids = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.props?.testID) ids.push(node.props.testID);
+      (node.children || []).forEach(walk);
+    };
+    walk(toJSON());
+    const at = (id) => ids.indexOf(id);
+    expect(at('hub-incoming-in1')).toBeLessThan(at('hub-contacts-card'));
+    expect(at('hub-contacts-card')).toBeLessThan(at('hub-cancel-out1'));
+  });
+
+  it('swaps the contacts card for a header icon once contacts are connected', async () => {
+    const { getByTestId, queryByTestId } = await renderHub();
+    expect(queryByTestId('hub-contacts-card')).toBeNull();
+    expect(getByTestId('hub-contacts-icon')).toBeTruthy();
   });
 });
