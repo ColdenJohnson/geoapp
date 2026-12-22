@@ -44,6 +44,7 @@ import {
 } from '@/lib/api';
 import {
   readPinCommentsCache,
+  peekPinPhoto,
   readPinPhotosCache,
   writePinCommentsCache,
   writePinPhotosCache,
@@ -409,7 +410,7 @@ function UserAvatar({ uri, label, size, styles }) {
   );
 }
 
-function ZoomableDetailImage({ uri, placeholderUri, styles, onInteractionChange }) {
+function ZoomableDetailImage({ uri, placeholderUri, instant, styles, onInteractionChange }) {
   const frameWidth = useSharedValue(0);
   const frameHeight = useSharedValue(0);
   const scale = useSharedValue(1);
@@ -561,7 +562,9 @@ function ZoomableDetailImage({ uri, placeholderUri, styles, onInteractionChange 
               style={styles.detailImage}
               contentFit="cover"
               cachePolicy="memory-disk"
-              transition={120}
+              // Instant opens come from a screen that already showed this image (memory cache): draw it
+              // on the first frame instead of fading in from blank.
+              transition={instant ? 0 : 120}
             />
           </Animated.View>
         </GestureDetector>
@@ -578,15 +581,25 @@ export default function ViewPhotoScreen() {
 
   // Opened instantly (no slide) from the feed/gallery: once on screen, restore the default
   // animation so back and the swipe-back gesture slide to the quest like normal.
+  // Wait for the native push to finish (transitionEnd = onAppear): restoring it on a timer raced the
+  // push when the JS thread was busy, so the photo slid in over a briefly visible quest screen.
   useEffect(() => {
     if (firstParamValue(instantParam) !== '1') return undefined;
-    const id = globalThis.setTimeout(() => navigation.setOptions({ animation: 'default' }), 50);
-    return () => globalThis.clearTimeout(id);
+    return navigation.addListener('transitionEnd', (event) => {
+      if (event?.data?.closing) return;
+      navigation.setOptions({ animation: 'default' });
+    });
   }, [instantParam, navigation]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
-  const [photos, setPhotos] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const isInstant = firstParamValue(instantParam) === '1';
+  // The opener primes the cache with the photo it holds, so the first render can show it right away
+  // instead of a spinner while the async cache read resolves.
+  const [photos, setPhotos] = useState(() => {
+    const primed = peekPinPhoto(pinId, selectedPhotoId);
+    return primed ? [primed] : [];
+  });
+  const [loading, setLoading] = useState(() => photos.length === 0);
   const [expandedCommentIds, setExpandedCommentIds] = useState(() => new Set());
   const [photoSourceSettled, setPhotoSourceSettled] = useState(false);
   const [commentsRefreshing, setCommentsRefreshing] = useState(false);
@@ -1755,6 +1768,7 @@ export default function ViewPhotoScreen() {
                   key={selectedPhoto?._id ? String(selectedPhoto._id) : selectedPhoto?.file_url || 'detail-image'}
                   uri={selectedPhoto?.file_url || null}
                   placeholderUri={selectedPhoto?.thumb_url || null}
+                  instant={isInstant}
                   styles={styles}
                   onInteractionChange={setDetailImageZoomLocked}
                 />

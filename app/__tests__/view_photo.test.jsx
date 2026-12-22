@@ -96,11 +96,11 @@ jest.mock('@/hooks/AuthContext', () => {
 });
 
 const { useLocalSearchParams, __mocks__: { routerMock } } = require('expo-router');
-const { writePinPhotosCache } = require('@/lib/pinChallengeCache');
+const { primePinPhotoCache, writePinPhotosCache } = require('@/lib/pinChallengeCache');
 const FileSystem = require('expo-file-system');
 const MediaLibrary = require('expo-media-library');
 const { addPhotoReaction, fetchPhotosByPinId } = require('@/lib/api');
-const { Image } = require('react-native');
+const { ActivityIndicator, Image } = require('react-native');
 const { default: ViewPhotoScreen, REACTION_EMOJIS } = require('../view_photo');
 
 describe('view_photo', () => {
@@ -155,5 +155,42 @@ describe('view_photo', () => {
     expect(await screen.findByText('@me')).toBeTruthy();
     expect(fetchPhotosByPinId).toHaveBeenCalledWith('pin-2');
     expect(routerMock.back).not.toHaveBeenCalled();
+  });
+
+  it('renders a primed photo on the first render with no loading state or fade (instant open)', async () => {
+    const photo = { ...mockPhoto, _id: 'photo-primed', file_url: 'https://x/primed.jpg', created_by_handle: 'ana' };
+    primePinPhotoCache('pin-primed', photo);
+    fetchPhotosByPinId.mockResolvedValueOnce([photo]);
+    useLocalSearchParams.mockReturnValue({ pinId: 'pin-primed', photoId: 'photo-primed', instant: '1' });
+
+    // No awaiting: this is the synchronous first render.
+    const screen = render(<ViewPhotoScreen />);
+
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    const detailImage = screen.UNSAFE_getAllByType(Image).find((img) => img.props.source?.uri === 'https://x/primed.jpg');
+    expect(detailImage).toBeTruthy();
+    expect(detailImage.props.transition).toBe(0);
+    expect(screen.getByText('@ana')).toBeTruthy();
+    await screen.findByText(mockLongText); // let the background refresh settle
+  });
+
+  it('restores the slide animation only once the instant push has finished', async () => {
+    const navigation = require('expo-router').useNavigation();
+    useLocalSearchParams.mockReturnValue({ pinId: 'pin-1', photoId: 'photo-1', instant: '1' });
+    const screen = render(<ViewPhotoScreen />);
+
+    const [eventName, onTransitionEnd] = navigation.addListener.mock.calls.at(-1);
+    expect(eventName).toBe('transitionEnd');
+    expect(navigation.setOptions).not.toHaveBeenCalledWith({ animation: 'default' });
+    onTransitionEnd({ data: { closing: false } });
+    expect(navigation.setOptions).toHaveBeenCalledWith({ animation: 'default' });
+    await screen.findByText(mockLongText);
+  });
+
+  it('shows the loading state first when the photo is not primed', async () => {
+    useLocalSearchParams.mockReturnValue({ pinId: 'pin-cold', photoId: 'photo-1' });
+    const screen = render(<ViewPhotoScreen />);
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator).length).toBeGreaterThan(0);
+    await screen.findByText(mockLongText);
   });
 });

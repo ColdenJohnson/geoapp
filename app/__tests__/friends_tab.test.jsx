@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { declineQuestChallenge, fetchFeed, requestFriend } from '@/lib/api';
 import { getNotificationPermissionStatus } from '@/hooks/usePushNotifications';
 import { feedCacheKey, hydrateFeed } from '@/lib/feedStore';
+import { resetNavigationLock } from '@/lib/navigation';
 import FriendsTabScreen from '@/app/(tabs)/friends_tab';
 import { AuthContext } from '@/hooks/AuthContext';
 
@@ -93,6 +94,7 @@ async function renderSettled(overrides) {
 describe('FriendsTabScreen (feed)', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
+    resetNavigationLock();
     AsyncStorage.__store.clear();
     await hydrateFeed(null);
   });

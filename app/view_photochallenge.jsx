@@ -27,7 +27,7 @@ import {
   writePinMetaCache,
   writePinPhotosCache,
 } from '@/lib/pinChallengeCache';
-import { goBackOrHome } from '@/lib/navigation';
+import { claimNavigation, goBackOrHome } from '@/lib/navigation';
 import {
   subscribeUploadQueue,
   syncQueuedPhotosForPin,
@@ -456,7 +456,7 @@ export default function ViewPhotoChallengeScreen() {
   }, [ctaAnim, isFocused, justUploaded]);
 
   const openPhotoDetail = useCallback((photo) => {
-    if (!photo?._id || !pinId) return;
+    if (!photo?._id || !pinId || !claimNavigation()) return;
     router.push({
       pathname: '/view_photo',
       params: {
