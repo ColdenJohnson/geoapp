@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -6,23 +5,25 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
 
+import CameraPermissionGate from '@/components/camera/CameraPermissionGate';
+import CapturePreview from '@/components/camera/CapturePreview';
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
-import { CTAButton } from '@/components/ui/Buttons';
-import { createFormStyles } from '@/components/ui/FormStyles';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import PressableScale from '@/components/ui/PressableScale';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
@@ -36,18 +37,18 @@ import {
   removeCaptureDraft,
   saveCaptureDraft,
 } from '@/lib/captureDrafts';
+import { success as hapticSuccess } from '@/lib/haptics';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
 import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 import { readRankedQuestCache } from '@/lib/questCache';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { enqueueAddPhotoUpload, enqueueNewChallengeUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 const MAX_LEN = 50;
 const JOIN_SUGGESTION_COUNT = 4;
-const PHOTO_ASPECT_RATIO = 3 / 4;
-const BACK_BUTTON_HEIGHT = 20 + spacing.xs * 2;
+const DRAFT_THUMB = 38;
 
 function normalizeRankedQuest(pin, index) {
   const pinId = pin?._id ? String(pin._id) : `challenge-${index}`;
@@ -94,19 +95,20 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const [uploading, setUploading] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { hasPermission, requestPermission } = useCameraPermission();
   const { user, profile, applyUploadResult, celebrateChallengeCompletions } = useContext(AuthContext);
   const uid = user?.uid || null;
   const hasPhoto = !!uri;
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const formStyles = useMemo(() => createFormStyles(colors), [colors]);
   const { message: toastMessage } = useToast(3000);
   const isMounted = useRef(true);
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
   const photoStageHeight = useRef(0);
-  const backButtonClearance = insets.top + spacing.sm + BACK_BUTTON_HEIGHT + spacing.sm;
+  // The photo shrinks to a compact card so the quest list stays within reach on small phones.
+  const previewHeight = Math.min(300, Math.max(200, Math.round(windowHeight * 0.3)));
   const hasMessage = message.trim().length > 0;
   const isAtMaxLength = message.length >= MAX_LEN;
 
@@ -190,20 +192,9 @@ export default function QuickCaptureScreen({ initialUri = null }) {
 
   const scrollToForm = useCallback(() => {
     if (photoStageHeight.current > 0) {
-      scrollRef.current?.scrollTo({ y: photoStageHeight.current + spacing.md, animated: false });
+      scrollRef.current?.scrollTo({ y: photoStageHeight.current + space.s3, animated: false });
     }
   }, []);
-
-  const renderBackButton = () => (
-    <Pressable
-      onPress={() => goBackOrHome(router)}
-      style={[styles.backButton, { top: insets.top + spacing.sm }]}
-      hitSlop={10}
-    >
-      <MaterialIcons name="arrow-back" size={20} color={colors.text} />
-      <Text style={styles.backText}>Back</Text>
-    </Pressable>
-  );
 
   // Every capture (or resumed draft) starts from a clean form: the tab stays mounted, so state from
   // the previous photo (notably the last joined quest) must never carry over as a pre-selection.
@@ -285,14 +276,13 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     }
     if (!(await ensurePhotoFile())) return;
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
     try {
       const queuedItem = await enqueueNewChallengeUpload({
         sourceUri: uri,
         message: trimmed,
       });
+      hapticSuccess();
 
       void waitForUploadQueueItem(queuedItem.id)
         .then((result) => { void applyUploadResult?.(result); })
@@ -318,8 +308,6 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const handleAddToQuest = useCallback(async () => {
     if (!uri || uploading || !selectedQuest) return;
     if (!(await ensurePhotoFile())) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     setUploading(true);
     try {
       const queuedItem = await enqueueAddPhotoUpload({
@@ -331,6 +319,7 @@ export default function QuickCaptureScreen({ initialUri = null }) {
             : 'you',
         queueId: `quick-upload-${selectedQuest.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       });
+      hapticSuccess();
       celebrateChallengeCompletions?.(queuedItem.completedChallengeIds?.length);
 
       void waitForUploadQueueItem(queuedItem.id)
@@ -361,24 +350,14 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   }, [applyUploadResult, celebrateChallengeCompletions, ensurePhotoFile, finishSubmittedPhoto, profile?.handle, router, selectedQuest, uploading, uri]);
 
   const renderCamera = () => (
-    <View
-      style={[
-        styles.content,
-        {
-          paddingTop: backButtonClearance,
-          paddingBottom: spacing.sm + insets.bottom,
-        },
-      ]}
-    >
-      <ChallengeCameraStage
-        helperText=""
-        onPhotoCaptured={handlePhotoCaptured}
-        disabled={uploading}
-      />
-      {drafts.length > 0 ? (
-        <View style={[styles.draftTray, { top: insets.top + spacing.sm }]} testID="capture-draft-tray">
+    <ChallengeCameraStage
+      onPhotoCaptured={handlePhotoCaptured}
+      disabled={uploading}
+      onClose={() => goBackOrHome(router)}
+      bottomLeft={drafts.length > 0 ? (
+        <View style={styles.draftTray} testID="capture-draft-tray">
           {drafts.slice(0, MAX_CAPTURE_DRAFTS).map((draft) => (
-            <Pressable
+            <PressableScale
               key={draft.id}
               onPress={() => openPhoto(draft.uri, draft.id)}
               style={styles.draftThumb}
@@ -386,33 +365,20 @@ export default function QuickCaptureScreen({ initialUri = null }) {
               testID={`capture-draft-${draft.id}`}
             >
               <Image source={{ uri: draft.uri }} style={styles.draftThumbImage} contentFit="cover" cachePolicy="none" />
-              <Pressable
+              <PressableScale
                 onPress={() => handleDiscardDraft(draft.id)}
                 style={styles.draftDiscard}
                 hitSlop={8}
                 accessibilityLabel="Discard draft photo"
                 testID={`capture-draft-discard-${draft.id}`}
               >
-                <FontAwesome6 name="xmark" size={9} color="#FFFFFF" />
-              </Pressable>
-            </Pressable>
+                <IconSymbol name="xmark" size={8} color="#FFFFFF" weight="bold" />
+              </PressableScale>
+            </PressableScale>
           ))}
         </View>
       ) : null}
-    </View>
-  );
-
-  const renderPreview = () => (
-    <View style={styles.stage} onLayout={(e) => { photoStageHeight.current = e.nativeEvent.layout.height; }}>
-      <View style={styles.card}>
-        {/* Full-size local capture: memory-only so it is never written into the disk image cache. */}
-        <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory" />
-        <View style={[StyleSheet.absoluteFillObject, styles.cardOverlay]} pointerEvents="none" />
-        <Pressable style={styles.closeButton} onPress={handleDiscardPhoto} hitSlop={12} testID="quick-capture-discard">
-          <FontAwesome6 name="xmark" size={18} color="#FFFFFF" />
-        </Pressable>
-      </View>
-    </View>
+    />
   );
 
   const renderModeToggle = () => (
@@ -423,25 +389,17 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       ].map((option) => {
         const selected = mode === option.id;
         return (
-          <Pressable
+          <PressableScale
             key={option.id}
             onPress={() => setMode(option.id)}
-            style={({ pressed }) => [
-              styles.modeToggleOption,
-              selected && styles.modeToggleOptionSelected,
-              pressed && !selected ? styles.modeToggleOptionPressed : null,
-            ]}
-            accessibilityRole="button"
+            style={[styles.modeToggleOption, selected && styles.modeToggleOptionSelected]}
             accessibilityState={{ selected }}
             testID={`quick-capture-mode-${option.id}`}
           >
-            <Text style={[
-              styles.modeToggleText,
-              selected && styles.modeToggleTextSelected,
-            ]}>
+            <Text style={[styles.modeToggleText, { color: selected ? colors.text : colors.textMuted }]}>
               {option.label}
             </Text>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>
@@ -450,15 +408,11 @@ export default function QuickCaptureScreen({ initialUri = null }) {
   const renderQuestRow = (quest, onPress) => {
     const selected = selectedQuestPinId === quest.pinId;
     return (
-      <Pressable
+      <PressableScale
         key={quest.pinId}
         onPress={() => onPress(quest)}
-        style={({ pressed }) => [
-          styles.questRow,
-          selected && styles.questRowSelected,
-          pressed && !selected ? styles.questRowPressed : null,
-        ]}
-        accessibilityRole="button"
+        scaleTo={0.98}
+        style={[styles.questRow, selected && styles.questRowSelected]}
         accessibilityState={{ selected }}
         testID={`quick-capture-quest-${quest.pinId}`}
       >
@@ -466,14 +420,29 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           {quest.teaserPhoto ? (
             <Image source={{ uri: quest.teaserPhoto }} style={styles.questThumbImage} contentFit="cover" />
           ) : (
-            <MaterialIcons name="photo-camera" size={20} color={colors.textMuted} />
+            <IconSymbol name="camera.fill" size={18} color={colors.textMuted} />
           )}
         </View>
         <Text style={styles.questPrompt} numberOfLines={2}>{quest.prompt}</Text>
-        {selected ? <MaterialIcons name="check-circle" size={22} color={colors.primary} /> : null}
-      </Pressable>
+        <IconSymbol
+          name={selected ? 'checkmark.circle.fill' : 'circle'}
+          size={24}
+          color={selected ? colors.accent : colors.divider}
+        />
+      </PressableScale>
     );
   };
+
+  const renderQuestList = (quests, onPress) => (
+    <View style={styles.questList}>
+      {quests.map((quest, index) => (
+        <React.Fragment key={quest.pinId}>
+          {index > 0 ? <View style={styles.questDivider} /> : null}
+          {renderQuestRow(quest, onPress)}
+        </React.Fragment>
+      ))}
+    </View>
+  );
 
   const renderCreateForm = () => (
     <View style={styles.formBlock}>
@@ -482,8 +451,9 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         value={message}
         onChangeText={handleMessageChange}
         onFocus={scrollToForm}
-        placeholder="Write a short challenge prompt…"
+        placeholder="Name your quest"
         placeholderTextColor={showEmptyMessageError ? colors.danger : colors.textMuted}
+        selectionColor={colors.accent}
         maxLength={MAX_LEN}
         returnKeyType="done"
         blurOnSubmit
@@ -493,24 +463,22 @@ export default function QuickCaptureScreen({ initialUri = null }) {
         multiline
         testID="quick-capture-prompt-input"
       />
-      <CTAButton
-        title={uploading ? 'Uploading...' : 'Create'}
+      <PillButton
+        label="Create"
         onPress={handleCreateQuest}
         disabled={!hasMessage || uploading}
         loading={uploading}
-        variant="filled"
+        haptic={null}
         testID="quick-capture-create-submit"
       />
       {createSuggestionsQuests.length > 0 && (
         <View style={styles.createSuggestions}>
-          <Text style={styles.createSuggestionsLabel}>Or join</Text>
-          {createSuggestionsQuests.map((quest) =>
-            renderQuestRow(quest, (q) => {
-              setSelectedQuestPinId(q.pinId);
-              setQuestSearchInput(message);
-              setMode('existing');
-            })
-          )}
+          <Text style={styles.sectionLabel}>Or join</Text>
+          {renderQuestList(createSuggestionsQuests, (q) => {
+            setSelectedQuestPinId(q.pinId);
+            setQuestSearchInput(message);
+            setMode('existing');
+          })}
         </View>
       )}
     </View>
@@ -518,28 +486,18 @@ export default function QuickCaptureScreen({ initialUri = null }) {
 
   const renderQuestSearch = () => (
     <View style={styles.formBlock}>
-      <CTAButton
-        title={uploading ? 'Uploading...' : 'Join'}
+      <PillButton
+        label="Join"
         onPress={handleAddToQuest}
         disabled={!selectedQuest || uploading}
         loading={uploading}
-        variant="filled"
+        haptic={null}
+        testID="quick-capture-join-submit"
       />
       <View style={styles.searchRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.searchButton,
-            { opacity: pressed || !normalizedQuestSearchInput ? 0.55 : 1 },
-          ]}
-          onPress={handleQuestSearchSubmit}
-          disabled={!normalizedQuestSearchInput}
-          accessibilityLabel="Search quests"
-          testID="quick-capture-search-button"
-        >
-          <MaterialIcons name="search" size={22} color={colors.text} />
-        </Pressable>
+        <IconSymbol name="magnifyingglass" size={18} color={colors.textMuted} />
         <TextInput
-          style={[formStyles.input, styles.searchInput]}
+          style={styles.searchInput}
           placeholder="Search quests"
           value={questSearchInput}
           onChangeText={handleQuestSearchInputChange}
@@ -549,40 +507,30 @@ export default function QuickCaptureScreen({ initialUri = null }) {
           returnKeyType="search"
           onSubmitEditing={handleQuestSearchSubmit}
           placeholderTextColor={colors.textMuted}
-          selectionColor={colors.primary}
+          selectionColor={colors.accent}
           cursorColor={colors.text}
           testID="quick-capture-search-input"
         />
       </View>
-      <View style={styles.questResults}>
-        {visibleQuests.length > 0 ? (
-          visibleQuests.slice(0, JOIN_SUGGESTION_COUNT).map((quest) =>
-            renderQuestRow(quest, (q) => setSelectedQuestPinId(q.pinId))
-          )
-        ) : questsLoading ? (
-          <View style={styles.centeredState}>
-            <ActivityIndicator size="small" color={colors.primary} />
-          </View>
-        ) : (
-          <View style={styles.centeredState}>
-            <MaterialIcons name="explore-off" size={28} color={colors.textMuted} />
-            <Text style={styles.stateText}>No quests found</Text>
-          </View>
-        )}
-      </View>
+      {visibleQuests.length > 0 ? (
+        renderQuestList(visibleQuests.slice(0, JOIN_SUGGESTION_COUNT), (q) => setSelectedQuestPinId(q.pinId))
+      ) : questsLoading ? (
+        <View style={styles.centeredState}>
+          <ActivityIndicator size="small" color={colors.textMuted} />
+        </View>
+      ) : (
+        <View style={styles.centeredState}>
+          <Text style={styles.stateText}>No quests found</Text>
+        </View>
+      )}
     </View>
   );
 
   if (!hasPermission) {
-    return (
-      <View style={[styles.container, styles.permissionGate]}>
-        {renderBackButton()}
-        <Text style={styles.title}>Camera access needed</Text>
-        <Text style={styles.helper}>We need permission to capture your quest photo.</Text>
-        <CTAButton title="Continue" onPress={requestPermission} />
-      </View>
-    );
+    return <CameraPermissionGate onRequest={requestPermission} />;
   }
+
+  if (!uri) return renderCamera();
 
   return (
     <KeyboardAvoidingView
@@ -590,26 +538,29 @@ export default function QuickCaptureScreen({ initialUri = null }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
-          {renderBackButton()}
-          {uri ? (
-            <ScrollView
-              ref={scrollRef}
-              style={[styles.scrollFrame, { paddingTop: backButtonClearance }]}
-              contentContainerStyle={[
-                styles.scrollContent,
-                { paddingBottom: spacing.lg + insets.bottom },
-              ]}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {renderPreview()}
-              {renderModeToggle()}
-              {mode === 'create' ? renderCreateForm() : renderQuestSearch()}
-            </ScrollView>
-          ) : renderCamera()}
-          <Toast message={toastMessage} bottomOffset={spacing.lg + insets.bottom} />
-        </SafeAreaView>
+        <View style={styles.container}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingTop: insets.top + space.s2, paddingBottom: space.s4 + insets.bottom },
+            ]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View onLayout={(e) => { photoStageHeight.current = e.nativeEvent.layout.height; }}>
+              <CapturePreview
+                uri={uri}
+                onDiscard={handleDiscardPhoto}
+                discardTestID="quick-capture-discard"
+                style={{ height: previewHeight, alignSelf: 'center' }}
+              />
+            </View>
+            {renderModeToggle()}
+            {mode === 'create' ? renderCreateForm() : renderQuestSearch()}
+          </ScrollView>
+          <Toast message={toastMessage} bottomOffset={space.s4 + insets.bottom} />
+        </View>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
@@ -617,228 +568,77 @@ export default function QuickCaptureScreen({ initialUri = null }) {
 
 function createStyles(colors) {
   return StyleSheet.create({
-    keyboardAvoid: { flex: 1 },
-    container: { flex: 1, backgroundColor: colors.surface },
-    permissionGate: { alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: spacing.md },
-    backButton: {
-      position: 'absolute',
-      left: spacing.md,
-      zIndex: 10,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingVertical: spacing.xs,
-      paddingRight: spacing.sm,
-      paddingLeft: spacing.xs,
-    },
-    backText: {
-      ...textStyles.navLabel,
-      color: colors.text,
-    },
-    content: {
-      flex: 1,
-      padding: spacing.sm,
-      justifyContent: 'center',
-      gap: spacing.lg,
-    },
-    scrollFrame: {
-      flex: 1,
-      padding: spacing.sm,
-    },
-    scrollContent: {
-      flexGrow: 1,
-      gap: spacing.md,
-      justifyContent: 'flex-start',
-    },
-    stage: {
-      alignItems: 'center',
-      width: '100%',
-    },
-    card: {
-      width: '100%',
-      maxWidth: 520,
-      aspectRatio: PHOTO_ASPECT_RATIO,
-      borderRadius: radii.lg,
-      overflow: 'hidden',
-      backgroundColor: colors.bg,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 18 },
-      shadowRadius: 30,
-      shadowOpacity: 0.18,
-      elevation: 14,
-      borderWidth: 1,
-      borderColor: colors.barBorder,
-    },
-    photo: { ...StyleSheet.absoluteFillObject },
-    cardOverlay: { backgroundColor: 'rgba(12,7,3,0.1)' },
-    closeButton: {
-      position: 'absolute',
-      top: spacing.md,
-      right: spacing.md,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      backgroundColor: 'rgba(12,7,3,0.48)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      ...textStyles.accentTitle,
-      color: colors.primary,
-      textAlign: 'center',
-    },
-    helper: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-      marginTop: spacing.sm,
-    },
+    keyboardAvoid: { flex: 1, backgroundColor: colors.canvas },
+    container: { flex: 1, backgroundColor: colors.canvas },
+    scrollContent: { flexGrow: 1, gap: space.s4, paddingHorizontal: space.s5 },
     modeToggle: {
       flexDirection: 'row',
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-      padding: 4,
-      gap: 4,
+      borderRadius: radii.full,
+      backgroundColor: colors.surface,
+      padding: space.s1,
     },
     modeToggleOption: {
       flex: 1,
-      minHeight: 42,
-      borderRadius: radii.pill,
+      height: 40,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: spacing.sm,
     },
-    modeToggleOptionSelected: {
-      backgroundColor: colors.primary,
-    },
-    modeToggleOptionPressed: {
-      backgroundColor: colors.surface,
-    },
-    modeToggleText: {
-      ...textStyles.buttonSmall,
-      color: colors.text,
-      textAlign: 'center',
-    },
-    modeToggleTextSelected: {
-      color: colors.primaryTextOn,
-    },
-    formBlock: {
-      gap: spacing.md,
-    },
+    modeToggleOptionSelected: { backgroundColor: colors.chip },
+    modeToggleText: { ...type.label },
+    formBlock: { gap: space.s3 },
     promptInput: {
       width: '100%',
       minHeight: 76,
-      ...textStyles.inputLarge,
-      backgroundColor: colors.bg,
-      borderRadius: radii.md,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderColor: colors.border,
+      ...type.bodyStrong,
+      fontSize: 18,
+      backgroundColor: colors.surface,
+      borderRadius: radii.group,
+      paddingHorizontal: space.s4,
+      paddingTop: space.s4,
+      paddingBottom: space.s4,
       color: colors.text,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 10 },
-      shadowRadius: 20,
-      shadowOpacity: 0.12,
-      elevation: 8,
     },
     inputMaxed: { color: colors.danger },
     searchRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
-    },
-    searchButton: {
-      width: 44,
+      gap: space.s2,
       height: 44,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.bg,
-      borderWidth: 1,
-      borderColor: colors.border,
+      paddingHorizontal: space.s4,
+      borderRadius: radii.full,
+      backgroundColor: colors.surface,
     },
-    searchInput: {
-      flex: 1,
-      height: 44,
-      borderRadius: 16,
-      paddingVertical: 0,
-    },
-    questResults: {
-      gap: spacing.xs,
-      minHeight: 120,
-    },
-    centeredState: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.lg,
-    },
-    stateText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-    },
+    searchInput: { flex: 1, height: 44, ...type.body, color: colors.text, paddingVertical: 0 },
+    questList: { borderRadius: radii.group, backgroundColor: colors.surface, overflow: 'hidden' },
+    questDivider: { height: StyleSheet.hairlineWidth, marginLeft: 72, backgroundColor: colors.divider },
+    centeredState: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.s6 },
+    stateText: { ...type.meta, color: colors.textMuted, textAlign: 'center' },
     questRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.xs,
-      paddingHorizontal: 0,
+      gap: space.s3,
+      paddingVertical: space.s3,
+      paddingHorizontal: space.s3,
     },
-    questRowSelected: {
-      opacity: 1,
-    },
-    questRowPressed: {
-      opacity: 0.7,
-    },
+    questRowSelected: { backgroundColor: colors.surfaceRaised },
     questThumb: {
-      width: 52,
-      height: 52,
-      borderRadius: radii.sm,
+      width: 48,
+      height: 48,
+      borderRadius: radii.media / 1.5,
       overflow: 'hidden',
-      backgroundColor: colors.bg,
+      backgroundColor: colors.chip,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    questThumbImage: {
-      width: '100%',
-      height: '100%',
-    },
-    questPrompt: {
-      flex: 1,
-      ...textStyles.bodyStrong,
-      color: colors.text,
-      lineHeight: 22,
-    },
-    createSuggestions: {
-      gap: spacing.xs,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      paddingTop: spacing.md,
-    },
-    draftTray: {
-      position: 'absolute',
-      right: spacing.md,
-      zIndex: 10,
-      flexDirection: 'row',
-      gap: spacing.xs,
-    },
-    draftThumb: {
-      width: 40,
-      height: 40,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.barBorder,
-      backgroundColor: colors.bg,
-    },
-    draftThumbImage: {
-      width: '100%',
-      height: '100%',
-      borderRadius: radii.sm,
-    },
+    questThumbImage: { width: '100%', height: '100%' },
+    questPrompt: { flex: 1, ...type.bodyStrong, color: colors.text },
+    createSuggestions: { gap: space.s2, marginTop: space.s2 },
+    sectionLabel: { ...type.meta, color: colors.textMuted, paddingHorizontal: space.s2 },
+    // Drafts sit beside the shutter on the black camera backdrop (no themed colors there).
+    draftTray: { flexDirection: 'row', gap: space.s1 + 1 },
+    draftThumb: { width: DRAFT_THUMB, height: DRAFT_THUMB, borderRadius: 12 },
+    draftThumbImage: { width: '100%', height: '100%', borderRadius: 12 },
     draftDiscard: {
       position: 'absolute',
       top: -6,
@@ -846,14 +646,9 @@ function createStyles(colors) {
       width: 18,
       height: 18,
       borderRadius: 9,
-      backgroundColor: 'rgba(12,7,3,0.78)',
+      backgroundColor: 'rgba(40,40,43,0.95)',
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    createSuggestionsLabel: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      marginBottom: spacing.xs,
     },
   });
 }

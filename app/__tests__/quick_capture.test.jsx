@@ -123,7 +123,6 @@ describe('QuickCaptureScreen', () => {
 
     await waitFor(() => expect(questRows(utils)).toHaveLength(3));
     questRows(utils).forEach((row) => expect(row).toHaveAccessibilityState({ selected: false }));
-    expect(utils.queryByText('check-circle')).toBeNull();
 
     fireEvent.press(joinButton(utils));
     await flushInitialEffects();
@@ -281,7 +280,7 @@ describe('QuickCaptureScreen', () => {
 
     await flushInitialEffects();
     fireEvent.press(getByTestId('quick-capture-mode-create'));
-    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), '  hello world  ');
+    fireEvent.changeText(getByPlaceholderText(/name your quest/i), '  hello world  ');
     const createButtons = getAllByText('Create');
     fireEvent.press(createButtons[createButtons.length - 1]);
 
@@ -337,7 +336,7 @@ describe('QuickCaptureScreen', () => {
       await takePhoto(utils);
 
       fireEvent.press(utils.getByTestId('quick-capture-mode-create'));
-      fireEvent.changeText(utils.getByPlaceholderText(/challenge prompt/i), 'x');
+      fireEvent.changeText(utils.getByPlaceholderText(/name your quest/i), 'x');
       const createButtons = utils.getAllByText('Create');
       await act(async () => { fireEvent.press(createButtons[createButtons.length - 1]); });
       await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({

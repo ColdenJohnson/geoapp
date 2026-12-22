@@ -1,19 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Camera, useCameraDevice, useCameraFormat } from 'react-native-vision-camera';
-import { FontAwesome6, MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import BlurIconButton, { ON_MEDIA_ICON } from '@/components/camera/BlurIconButton';
+import { PHOTO_ASPECT_RATIO } from '@/components/camera/CapturePreview';
 import { useVolumeShutter } from '@/components/camera/useVolumeShutter';
-
+import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { primary as primaryHaptic, tap as tapHaptic } from '@/lib/haptics';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
-const PHOTO_ASPECT_RATIO = 3 / 4;
+// The camera is always dark (like the system camera) so the white shutter ring and on-photo controls
+// read in both modes. Everything after the capture goes back to the themed canvas.
+const CAMERA_BACKDROP = '#000000';
+const ON_MEDIA_SCRIM = 'rgba(0,0,0,0.45)';
 const NATIVE_PHOTO_ASPECT_RATIO = 1 / PHOTO_ASPECT_RATIO;
+
 const DEFAULT_LENS = '1x';
 const HALF_LENS = '0.5x';
 const TIMER_OPTIONS = [0, 3, 10];
@@ -38,17 +45,19 @@ function ensureFileUri(path) {
 }
 
 function formatTimerLabel(seconds) {
-  return seconds === 0 ? 'OFF' : `${seconds}S`;
+  return seconds === 0 ? 'Off' : `${seconds}s`;
 }
 
 export default function ChallengeCameraStage({
   promptText = '',
-  helperText,
   onPhotoCaptured,
   disabled = false,
+  onClose,
+  bottomLeft = null,
 }) {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
   const cameraRef = useRef(null);
   const preferredBackDevice = useCameraDevice('back', {
     physicalDevices: ['ultra-wide-angle-camera', 'wide-angle-camera'],
@@ -100,7 +109,7 @@ export default function ChallengeCameraStage({
     ? zoomValues.half
     : zoomValues.normal;
   const currentLensLabel = lensPreset === HALF_LENS && supportsHalfZoom ? HALF_LENS : DEFAULT_LENS;
-  const timerIconName = timerSeconds === 0 ? 'timer-off' : 'timer';
+  
 
   // ponytail: dev-only stand-in for the iOS simulator, which has no camera, so E2E flows can capture.
   const useDevPhoto = __DEV__ && !activeDevice;
@@ -170,6 +179,7 @@ export default function ChallengeCameraStage({
 
     if (countdownValue === 0) {
       setCountdownValue(null);
+      primaryHaptic();
       void capturePhoto();
       return undefined;
     }
@@ -187,11 +197,13 @@ export default function ChallengeCameraStage({
     }
 
     if (timerSeconds > 0) {
-      Haptics.selectionAsync().catch(() => {});
+      tapHaptic();
       setCountdownValue(timerSeconds);
       return;
     }
 
+    // The volume buttons come through here too, so the capture haptic lives here, not on the press.
+    primaryHaptic();
     void capturePhoto();
   }, [capturePhoto, shutterDisabled, timerSeconds]);
 
@@ -216,12 +228,8 @@ export default function ChallengeCameraStage({
   const isFocused = useVolumeShutter(handleShutterPress);
 
   return (
-    <View style={styles.stage}>
-      {promptText ? (
-        <Text style={styles.promptText} numberOfLines={2}>
-          {promptText}
-        </Text>
-      ) : null}
+    <View style={[styles.stage, { paddingTop: insets.top + space.s2, paddingBottom: insets.bottom + space.s3 }]}>
+      {isFocused ? <StatusBar style="light" /> : null}
 
       <View style={styles.cameraContainer}>
         {activeDevice ? (
@@ -243,9 +251,7 @@ export default function ChallengeCameraStage({
               setCameraError('Camera unavailable right now.');
             }}
           />
-        ) : (
-          <View style={styles.cameraFallback} />
-        )}
+        ) : null}
 
         {cameraStatusText ? (
           <View style={styles.cameraStatus}>
@@ -261,345 +267,172 @@ export default function ChallengeCameraStage({
 
         <View style={styles.cameraControlsOverlay} pointerEvents="box-none">
           <View style={styles.topControls}>
-            <Pressable
-              testID="camera-flash-toggle"
-              onPress={() => setFlashEnabled((current) => !current)}
-              disabled={secondaryControlsDisabled || !activeDevice?.hasFlash}
-              style={({ pressed }) => [
-                styles.topControlButton,
-                flashEnabled && styles.topControlButtonActive,
-                (!activeDevice?.hasFlash || secondaryControlsDisabled) && styles.topControlButtonDisabled,
-                pressed && !secondaryControlsDisabled ? styles.controlPressed : null,
-              ]}
-            >
-              <MaterialIcons
-                name={flashEnabled ? 'flash-on' : 'flash-off'}
-                size={18}
-                color={flashEnabled ? colors.primary : '#F6EFE8'}
-              />
-            </Pressable>
+            {onClose ? (
+              <BlurIconButton name="xmark" onPress={onClose} accessibilityLabel="Close camera" testID="camera-close" />
+            ) : <View />}
 
-            <View style={styles.timerControls}>
-              <Pressable
-                testID="camera-timer-toggle"
-                onPress={() => setIsTimerExpanded((current) => !current)}
-                disabled={secondaryControlsDisabled}
-                style={({ pressed }) => [
-                  styles.topControlButton,
-                  (isTimerExpanded || timerSeconds > 0) && styles.topControlButtonActive,
-                  secondaryControlsDisabled && styles.topControlButtonDisabled,
-                  pressed && !secondaryControlsDisabled ? styles.controlPressed : null,
-                ]}
-              >
-                <MaterialIcons
-                  name={timerIconName}
-                  size={18}
-                  color={(isTimerExpanded || timerSeconds > 0) ? colors.primary : '#F6EFE8'}
-                />
-              </Pressable>
-
+            <View style={styles.topRight}>
               {isTimerExpanded ? (
                 <View style={styles.timerGroup}>
                   {TIMER_OPTIONS.map((option) => {
                     const selected = timerSeconds === option;
                     return (
-                      <Pressable
+                      <PressableScale
                         key={option}
                         testID={`camera-timer-${option}`}
+                        accessibilityState={{ selected }}
                         onPress={() => {
                           setTimerSeconds(option);
                           setIsTimerExpanded(false);
                         }}
                         disabled={secondaryControlsDisabled}
-                        style={({ pressed }) => [
-                          styles.timerOption,
-                          selected && styles.timerOptionActive,
-                          secondaryControlsDisabled && styles.timerOptionDisabled,
-                          pressed && !secondaryControlsDisabled ? styles.controlPressed : null,
-                        ]}
+                        style={[styles.timerOption, selected && styles.timerOptionActive]}
                       >
-                        <Text style={[
-                          styles.timerOptionText,
-                          selected && styles.timerOptionTextActive,
-                        ]}
-                        >
+                        <Text style={[styles.timerOptionText, selected && { color: colors.accent }]}>
                           {formatTimerLabel(option)}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     );
                   })}
                 </View>
               ) : null}
+              <BlurIconButton
+                testID="camera-timer-toggle"
+                name="timer"
+                active={isTimerExpanded || timerSeconds > 0}
+                onPress={() => setIsTimerExpanded((current) => !current)}
+                disabled={secondaryControlsDisabled}
+                accessibilityLabel="Timer"
+              />
+              <BlurIconButton
+                testID="camera-flash-toggle"
+                name={flashEnabled ? 'bolt.fill' : 'bolt.slash.fill'}
+                active={flashEnabled}
+                onPress={() => setFlashEnabled((current) => !current)}
+                disabled={secondaryControlsDisabled || !activeDevice?.hasFlash}
+                accessibilityLabel="Flash"
+              />
             </View>
           </View>
 
-          <View style={styles.bottomControls}>
-            <View style={styles.bottomControlsSpacer} />
-
-            <Pressable
-              testID="camera-lens-toggle"
-              onPress={handleLensToggle}
-              disabled={secondaryControlsDisabled || !supportsHalfZoom}
-              style={({ pressed }) => [
-                styles.lensToggleButton,
-                (secondaryControlsDisabled || !supportsHalfZoom) && styles.lensToggleButtonDisabled,
-                pressed && !secondaryControlsDisabled && supportsHalfZoom ? styles.controlPressed : null,
-              ]}
-            >
-              <Text style={styles.lensToggleText}>{currentLensLabel}</Text>
-            </Pressable>
-
-            <Pressable
-              testID="camera-flip"
-              onPress={handleFlipPress}
-              disabled={secondaryControlsDisabled}
-              style={({ pressed }) => [
-                styles.flipButton,
-                secondaryControlsDisabled && styles.flipButtonDisabled,
-                pressed && !secondaryControlsDisabled ? styles.controlPressed : null,
-              ]}
-            >
-              <FontAwesome6 name="rotate-left" size={24} color="#F6EFE8" />
-            </Pressable>
-          </View>
+          <PressableScale
+            testID="camera-lens-toggle"
+            onPress={handleLensToggle}
+            disabled={secondaryControlsDisabled || !supportsHalfZoom}
+            accessibilityLabel={`Lens ${currentLensLabel}`}
+            style={[styles.lensPill, (secondaryControlsDisabled || !supportsHalfZoom) && { opacity: 0.4 }]}
+          >
+            <Text style={styles.lensText}>{currentLensLabel}</Text>
+          </PressableScale>
         </View>
       </View>
 
-      <Pressable
-        testID="camera-shutter"
-        onPress={handleShutterPress}
-        disabled={shutterDisabled}
-        style={styles.shutterWrap}
-      >
-        {({ pressed }) => (
-          <View
-            style={[
-              styles.shutterBtn,
-              (pressed || shutterDisabled) && { opacity: shutterDisabled ? 0.45 : 0.6 },
-            ]}
+      <View style={styles.controls}>
+        {promptText ? (
+          <Text style={styles.promptText} numberOfLines={2}>{promptText}</Text>
+        ) : null}
+        <View style={styles.shutterRow}>
+          <View style={styles.sideSlotLeft}>{bottomLeft}</View>
+          <PressableScale
+            testID="camera-shutter"
+            accessibilityLabel="Take photo"
+            onPress={handleShutterPress}
+            disabled={shutterDisabled}
+            haptic={null}
+            scaleTo={0.92}
+            style={[styles.shutterRing, shutterDisabled && { opacity: 0.45 }]}
           >
-            <View style={styles.shutterBtnInner} />
+            <View style={styles.shutterCore} />
+          </PressableScale>
+          <View style={styles.sideSlotRight}>
+            <BlurIconButton
+              solid
+              testID="camera-flip"
+              name="arrow.triangle.2.circlepath.camera"
+              size={52}
+              onPress={handleFlipPress}
+              disabled={secondaryControlsDisabled}
+              accessibilityLabel="Flip camera"
+            />
           </View>
-        )}
-      </Pressable>
-
-      {!!helperText && <Text style={styles.helper}>{helperText}</Text>}
+        </View>
+      </View>
     </View>
   );
 }
 
+const SHUTTER = 84;
+
 function createStyles(colors) {
   return StyleSheet.create({
-    stage: {
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    promptText: {
-      width: '100%',
-      marginBottom: spacing.sm,
-      textAlign: 'center',
-      color: colors.primary,
-      ...textStyles.bodyEmphasis,
-    },
+    stage: { flex: 1, backgroundColor: CAMERA_BACKDROP },
     cameraContainer: {
-      width: '100%',
       aspectRatio: PHOTO_ASPECT_RATIO,
+      flexShrink: 1,
+      marginHorizontal: space.s2,
       overflow: 'hidden',
-      borderRadius: radii.lg,
-      backgroundColor: 'black',
-      position: 'relative',
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 16 },
-      shadowRadius: 28,
-      shadowOpacity: 0.16,
-      elevation: 14,
-      borderWidth: 1,
-      borderColor: colors.barBorder,
+      borderRadius: radii.card,
+      backgroundColor: colors.surface,
     },
-    camera: {
-      flex: 1,
-    },
-    cameraFallback: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: '#000000',
-    },
+    camera: { flex: 1 },
     cameraStatus: {
       ...StyleSheet.absoluteFillObject,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: space.s6,
     },
-    cameraStatusText: {
-      ...textStyles.bodySmallStrong,
-      color: '#F6EFE8',
-      textAlign: 'center',
-      backgroundColor: 'rgba(12,7,3,0.56)',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radii.md,
-      overflow: 'hidden',
-    },
+    cameraStatusText: { ...type.meta, color: ON_MEDIA_ICON, textAlign: 'center' },
     countdownOverlay: {
       ...StyleSheet.absoluteFillObject,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(12,7,3,0.24)',
+      backgroundColor: 'rgba(0,0,0,0.24)',
     },
-    countdownText: {
-      ...textStyles.countdown,
-      color: '#FFFFFF',
-      textShadowColor: 'rgba(0,0,0,0.32)',
-      textShadowOffset: { width: 0, height: 4 },
-      textShadowRadius: 14,
-    },
+    countdownText: { ...type.displayXL, fontSize: 120, lineHeight: 130, color: ON_MEDIA_ICON },
     cameraControlsOverlay: {
       ...StyleSheet.absoluteFillObject,
       justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.md,
-    },
-    topControls: {
-      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
+      padding: space.s3,
     },
-    topControlButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 14,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(12,7,3,0.48)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
-    },
-    topControlButtonActive: {
-      backgroundColor: colors.bg,
-      borderColor: colors.primary,
-    },
-    topControlButtonDisabled: {
-      opacity: 0.45,
-    },
-    topControlText: {
-      ...textStyles.buttonCapsSmall,
-      color: '#F6EFE8',
-      letterSpacing: 0.4,
-    },
-    topControlTextActive: {
-      color: colors.primary,
-    },
+    topControls: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    topRight: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
     timerGroup: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(12,7,3,0.48)',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
-      overflow: 'hidden',
-    },
-    timerControls: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    timerOption: {
-      minWidth: 50,
-      height: 40,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xs,
-    },
-    timerOptionActive: {
-      backgroundColor: colors.bg,
-    },
-    timerOptionDisabled: {
-      opacity: 0.45,
-    },
-    timerOptionText: {
-      ...textStyles.buttonCapsSmall,
-      color: '#F6EFE8',
-      letterSpacing: 0.45,
-    },
-    timerOptionTextActive: {
-      color: colors.primary,
-    },
-    bottomControls: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      width: '100%',
-    },
-    bottomControlsSpacer: {
-      width: 44,
       height: 44,
+      borderRadius: radii.full,
+      backgroundColor: ON_MEDIA_SCRIM,
+      paddingHorizontal: space.s1,
     },
-    lensToggleButton: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
+    timerOption: { minWidth: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2 },
+    timerOptionActive: { backgroundColor: 'rgba(255,255,255,0.14)' },
+    timerOptionText: { ...type.label, color: ON_MEDIA_ICON },
+    lensPill: {
+      height: 34,
+      minWidth: 52,
+      borderRadius: 17,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(12,7,3,0.48)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
+      paddingHorizontal: space.s3,
+      backgroundColor: ON_MEDIA_SCRIM,
     },
-    lensToggleButtonDisabled: {
-      opacity: 0.45,
-    },
-    lensToggleText: {
-      ...textStyles.buttonSmall,
-      color: '#F6EFE8',
-      letterSpacing: 0.2,
-    },
-    shutterBtn: {
-      borderWidth: 3,
-      borderColor: colors.primary,
-      width: 82,
-      height: 82,
-      borderRadius: 24,
+    lensText: { ...type.label, color: ON_MEDIA_ICON },
+    controls: { flex: 1, justifyContent: 'center', gap: space.s3, paddingHorizontal: space.s5 },
+    promptText: { ...type.title, color: ON_MEDIA_ICON, textAlign: 'center' },
+    shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    sideSlotLeft: { flex: 1, alignItems: 'flex-start' },
+    sideSlotRight: { flex: 1, alignItems: 'flex-end' },
+    // White ring with a gap, white core: the classic camera shutter.
+    shutterRing: {
+      width: SHUTTER,
+      height: SHUTTER,
+      borderRadius: SHUTTER / 2,
+      borderWidth: 4,
+      borderColor: ON_MEDIA_ICON,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.bg,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowRadius: 18,
-      shadowOpacity: 0.14,
-      elevation: 8,
     },
-    shutterWrap: {
-      marginTop: spacing.md,
-    },
-    shutterBtnInner: {
-      width: 56,
-      height: 56,
-      borderRadius: 16,
-      backgroundColor: colors.primary,
-    },
-    flipButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(12,7,3,0.48)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.2)',
-    },
-    flipButtonDisabled: {
-      opacity: 0.45,
-    },
-    controlPressed: {
-      opacity: 0.72,
-    },
-    helper: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
-      textAlign: 'center',
-      marginTop: spacing.sm,
-    },
+    shutterCore: { width: SHUTTER - 20, height: SHUTTER - 20, borderRadius: (SHUTTER - 20) / 2, backgroundColor: ON_MEDIA_ICON },
   });
 }
