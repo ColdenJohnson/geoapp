@@ -16,13 +16,14 @@ describe('resolveSplitVote', () => {
   });
 
   it('commits a short flick in the same direction', () => {
-    expect(resolveSplitVote(20, 900, half)).toBe(0);
-    expect(resolveSplitVote(-20, -900, half)).toBe(1);
+    expect(resolveSplitVote(28, 900, half)).toBe(0);
+    expect(resolveSplitVote(-28, -900, half)).toBe(1);
   });
 
   it('ignores a fast flick against the drag direction or one that barely moved', () => {
     expect(resolveSplitVote(20, -900, half)).toBeNull();
     expect(resolveSplitVote(5, 900, half)).toBeNull();
+    expect(resolveSplitVote(20, 900, half)).toBeNull();
   });
 });
 

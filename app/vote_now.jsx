@@ -56,7 +56,7 @@ export default function VoteNowScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + space.s4 }]}>
       <Text style={[type.title, styles.header]}>Pick the better shot</Text>
-      <DuelDeck pair={pair.photos} onVote={handleVote} />
+      <DuelDeck pair={pair.photos} onVote={handleVote} holdResult />
     </View>
   );
 }

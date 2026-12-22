@@ -33,6 +33,9 @@ const PHOTO_INK = '#1A1A1A';
 
 const EXPAND_MS = 100;
 const SWAP_MS = 190;
+// The pan only activates after a clear horizontal move, and gives up on vertical ones (scrolling, diagonal slips).
+const ACTIVE_X = 12;
+const FAIL_Y = 15;
 const HANDLE_SIZE = 44;
 const PROMPT_INSET = 10;
 const THUMB_W = 54;
@@ -40,7 +43,7 @@ const THUMB_H = 72;
 const LABELS = ['A', 'B'];
 const SPRING_BACK = { damping: 20, stiffness: 260, mass: 0.8 };
 
-export default function DuelDeck({ pair, onVote, disabled = false, style }) {
+export default function DuelDeck({ pair, onVote, disabled = false, holdResult = false, style }) {
   const incoming = useMemo(() => (Array.isArray(pair) ? pair.slice(0, 2) : []), [pair]);
   const { width: windowWidth } = useWindowDimensions();
   const colors = usePalette();
@@ -90,8 +93,9 @@ export default function DuelDeck({ pair, onVote, disabled = false, style }) {
     const next = pendingRef.current || incoming;
     pendingRef.current = null;
     setPhotos(next);
-    if (next === photosRef.current) reset();
-  }, [incoming, reset]);
+    // `holdResult`: with no next pair (vote_now closes right after) stay on the result instead of snapping back to center.
+    if (next === photosRef.current && !holdResult) reset();
+  }, [holdResult, incoming, reset]);
 
   const submit = useCallback(
     (index) => {
@@ -110,7 +114,8 @@ export default function DuelDeck({ pair, onVote, disabled = false, style }) {
 
   const pan = Gesture.Pan()
     .enabled(canVote)
-    .minDistance(6)
+    .activeOffsetX([-ACTIVE_X, ACTIVE_X])
+    .failOffsetY([-FAIL_Y, FAIL_Y])
     .onUpdate((event) => {
       if (committing.value) return;
       const half = deckW.value / 2;

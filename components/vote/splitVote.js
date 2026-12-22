@@ -6,7 +6,7 @@ export const DRAG_GAIN = 1.5; // divider travels further than the finger, so a s
 export const COMMIT_FRACTION = 0.4; // commit by distance once the divider passed 40% of the way to an edge
 export const MIN_COMMIT_PX = 40;
 export const FLICK_VELOCITY = 450; // px/s: a quick flick commits even if short
-export const FLICK_MIN_PX = 14;
+export const FLICK_MIN_PX = 24; // divider travel (finger travel is a third less, see DRAG_GAIN)
 
 export function clampOffset(translationX, half) {
   'worklet';
