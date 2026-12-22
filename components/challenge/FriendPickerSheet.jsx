@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useResolvedPinId } from '@/lib/optimisticPins';
@@ -66,12 +66,14 @@ export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, 
   const [query, setQuery] = useState('');
   const [recentUids, setRecentUids] = useState([]);
   const [sentUids, setSentUids] = useState(() => new Set());
+  const claimedUids = useRef(new Set()); // synchronous double-tap guard (state lags a frame)
 
   // Fresh search/status each time the sheet opens (not when the quest's id resolves under it).
   useEffect(() => {
     if (!visible) return;
     setQuery('');
     setSentUids(new Set());
+    claimedUids.current = new Set();
   }, [visible]);
 
   useEffect(() => {
@@ -94,15 +96,19 @@ export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, 
 
   // Instant: check + haptic now, the send (with retries) runs in the background and reverts on failure.
   const handleSend = useCallback((friend) => {
-    if (!pinId || !friend?.uid || sentUids.has(friend.uid)) return;
+    if (!pinId || !friend?.uid || sentUids.has(friend.uid) || claimedUids.current.has(friend.uid)) return;
+    claimedUids.current.add(friend.uid);
     success();
     setSentUids((prev) => new Set(prev).add(friend.uid));
     void sendChallengeInBackground(pinId, friend, {
-      onRollback: () => setSentUids((prev) => {
-        const next = new Set(prev);
-        next.delete(friend.uid);
-        return next;
-      }),
+      onRollback: () => {
+        claimedUids.current.delete(friend.uid);
+        setSentUids((prev) => {
+          const next = new Set(prev);
+          next.delete(friend.uid);
+          return next;
+        });
+      },
     }).then(({ ok, alreadySent }) => {
       if (ok && !alreadySent) onSent?.(friend);
     });

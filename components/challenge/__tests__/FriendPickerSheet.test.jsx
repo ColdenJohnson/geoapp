@@ -93,10 +93,22 @@ describe('FriendPickerSheet', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
+  it('does not retry a server refusal and ignores a same-frame double tap', async () => {
+    sendQuestChallenge.mockResolvedValue({ success: false, code: null, network: false, error: 'nope' });
+    const screen = render(<FriendPickerSheet visible pinId="pin-4" onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('friend-picker-row-f9')).toBeTruthy());
+
+    const row = screen.getByTestId('friend-picker-row-f9');
+    fireEvent.press(row);
+    fireEvent.press(row);
+    await waitFor(() => expect(showGlobalToast).toHaveBeenCalled());
+    expect(sendQuestChallenge).toHaveBeenCalledTimes(1);
+  });
+
   it('checks instantly, retries network failures, then reverts and toasts', async () => {
     jest.useFakeTimers();
     try {
-      sendQuestChallenge.mockResolvedValue({ success: false, error: 'offline' });
+      sendQuestChallenge.mockResolvedValue({ success: false, network: true, error: 'offline' });
       const screen = render(<FriendPickerSheet visible pinId="pin-3" onClose={jest.fn()} />);
       await waitFor(() => expect(screen.getByTestId('friend-picker-row-f9')).toBeTruthy());
 

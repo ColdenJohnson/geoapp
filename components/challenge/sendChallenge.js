@@ -15,7 +15,7 @@ export async function sendChallengeInBackground(pinId, friend, { onRollback } = 
   // Marked up front under whatever id we have; a placeholder id's markers migrate when the quest lands.
   const marked = markChallengeSent(resolvePinId(pinId), friend.uid);
   let result = await sendQuestChallenge(pinId, friend.uid);
-  for (let i = 0; i < RETRY_DELAYS_MS.length && result?.success === false && !result.code; i += 1) {
+  for (let i = 0; i < RETRY_DELAYS_MS.length && result?.success === false && result.network; i += 1) {
     await wait(RETRY_DELAYS_MS[i]);
     result = await sendQuestChallenge(pinId, friend.uid);
   }

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
@@ -31,12 +31,14 @@ export default function QuestPickerSheet({ visible, friend, onClose, onSent }) {
   const [quests, setQuests] = useState(null);
   const [query, setQuery] = useState('');
   const [statusByPin, setStatusByPin] = useState({});
+  const claimedPins = useRef(new Set()); // synchronous double-tap guard (state lags a frame)
 
   useEffect(() => {
     if (!visible) return undefined;
     let cancelled = false;
     setQuery('');
     setStatusByPin({});
+    claimedPins.current = new Set();
     readCachedQuests(user?.uid).then((list) => {
       if (!cancelled) setQuests(list);
     });
@@ -53,11 +55,15 @@ export default function QuestPickerSheet({ visible, friend, onClose, onSent }) {
   // Instant: check + haptic now, the send (with retries) runs in the background and reverts on failure.
   const send = useCallback((quest) => {
     const pinId = quest.pinId;
-    if (!friend?.uid || statusByPin[pinId]) return;
+    if (!friend?.uid || statusByPin[pinId] || claimedPins.current.has(pinId)) return;
+    claimedPins.current.add(pinId);
     success();
     setStatusByPin((prev) => ({ ...prev, [pinId]: 'sent' }));
     void sendChallengeInBackground(pinId, friend, {
-      onRollback: () => setStatusByPin((prev) => ({ ...prev, [pinId]: undefined })),
+      onRollback: () => {
+        claimedPins.current.delete(pinId);
+        setStatusByPin((prev) => ({ ...prev, [pinId]: undefined }));
+      },
     }).then(({ ok, alreadySent }) => {
       if (ok && !alreadySent) onSent?.(quest);
     });
