@@ -47,8 +47,8 @@ describe('EnterMessageScreen', () => {
     await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
     expect(saveCaptureDraft).toHaveBeenCalledWith('file://mock://photo.jpg');
 
-    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), 'hi');
-    fireEvent.press(getByText('CREATE>'));
+    fireEvent.changeText(getByPlaceholderText(/name your quest/i), 'hi');
+    fireEvent.press(getByText('Create'));
     await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
       sourceUri: 'file:///docs/draft-1.jpg',
       message: 'hi',
@@ -66,8 +66,8 @@ describe('EnterMessageScreen', () => {
     await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
     expect(drafts.markDraftOpen).toHaveBeenCalledWith('draft-1');
 
-    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), 'hi');
-    await act(async () => { fireEvent.press(getByText('CREATE>')); });
+    fireEvent.changeText(getByPlaceholderText(/name your quest/i), 'hi');
+    await act(async () => { fireEvent.press(getByText('Create')); });
     expect(alertSpy).toHaveBeenCalledWith('Photo missing', expect.any(String));
     expect(enqueueNewChallengeUpload).not.toHaveBeenCalled();
     expect(drafts.markDraftClosed).toHaveBeenCalledWith('draft-1');
@@ -79,8 +79,8 @@ describe('EnterMessageScreen', () => {
 
     const { getByPlaceholderText, getByText } = render(<EnterMessageScreen initialUri="file://mock.jpg" />);
 
-    fireEvent.changeText(getByPlaceholderText(/challenge prompt/i), '  hello world  ');
-    fireEvent.press(getByText('CREATE>'));
+    fireEvent.changeText(getByPlaceholderText(/name your quest/i), '  hello world  ');
+    fireEvent.press(getByText('Create'));
 
     await waitFor(() => expect(enqueueNewChallengeUpload).toHaveBeenCalledWith({
       sourceUri: 'file://mock.jpg',
@@ -107,10 +107,10 @@ describe('EnterMessageScreen', () => {
     expect(getByText(/Camera access needed/i)).toBeTruthy();
   });
 
-  it('renders the corner back button and wires it to navigation', () => {
-    const { getByText } = render(<EnterMessageScreen initialUri="file://mock.jpg" />);
+  it('closes from the camera and wires it to navigation', () => {
+    const { getByTestId } = render(<EnterMessageScreen />);
 
-    fireEvent.press(getByText('Back'));
+    fireEvent.press(getByTestId('camera-close'));
 
     expect(router.back).toHaveBeenCalled();
   });

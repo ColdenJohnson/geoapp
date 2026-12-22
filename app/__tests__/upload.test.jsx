@@ -54,13 +54,13 @@ describe('Upload screen', () => {
 
     const { getByText } = render(<Upload />);
 
-    expect(getByText(/We need your permission/i)).toBeTruthy();
+    expect(getByText(/Camera access needed/i)).toBeTruthy();
   });
 
-  it('renders the corner back button and wires it to navigation', () => {
-    const { getByText } = render(<Upload initialUri="file://mock.jpg" />);
+  it('closes from the camera and wires it to navigation', () => {
+    const { getByTestId } = render(<Upload />);
 
-    fireEvent.press(getByText('Back'));
+    fireEvent.press(getByTestId('camera-close'));
 
     expect(router.back).toHaveBeenCalled();
   });
@@ -80,7 +80,7 @@ describe('Upload screen', () => {
 
     const { getByText } = render(<Upload initialUri="file://mock.jpg" />);
 
-    fireEvent.press(getByText('UPLOAD>'));
+    fireEvent.press(getByText('Upload'));
 
     await waitFor(() => expect(enqueueAddPhotoUpload).toHaveBeenCalledWith({
       sourceUri: 'file://mock.jpg',
@@ -106,7 +106,7 @@ describe('Upload screen', () => {
 
     const { getByText } = render(<Upload initialUri="file://mock.jpg" />);
 
-    fireEvent.press(getByText('UPLOAD>'));
+    fireEvent.press(getByText('Upload'));
 
     await waitFor(() => expect(enqueueAddPhotoUpload).toHaveBeenCalledWith({
       sourceUri: 'file://mock.jpg',
@@ -141,7 +141,7 @@ describe('Upload screen', () => {
     await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
     expect(drafts.markDraftOpen).toHaveBeenCalledWith('draft-1');
 
-    await act(async () => { fireEvent.press(getByText('UPLOAD>')); });
+    await act(async () => { fireEvent.press(getByText('Upload')); });
     expect(alertSpy).toHaveBeenCalledWith('Photo missing', expect.any(String));
     expect(enqueueAddPhotoUpload).not.toHaveBeenCalled();
     expect(drafts.markDraftClosed).toHaveBeenCalledWith('draft-1');
@@ -155,7 +155,7 @@ describe('Upload screen', () => {
     await act(async () => { fireEvent.press(getByTestId('camera-shutter')); });
 
     expect(saveCaptureDraft).toHaveBeenCalledWith('file://mock://photo.jpg');
-    fireEvent.press(getByText('UPLOAD>'));
+    fireEvent.press(getByText('Upload'));
     await waitFor(() => expect(enqueueAddPhotoUpload).toHaveBeenCalledWith(expect.objectContaining({
       sourceUri: 'file:///docs/draft-1.jpg',
     })));

@@ -63,7 +63,7 @@ describe('Upload stats refresh', () => {
       </AuthContext.Provider>
     );
 
-    fireEvent.press(getByText('UPLOAD>'));
+    fireEvent.press(getByText('Upload'));
 
     await waitFor(() => expect(enqueueAddPhotoUpload).toHaveBeenCalled());
     await waitFor(() => expect(waitForUploadQueueItem).toHaveBeenCalledWith('queue-123'));
