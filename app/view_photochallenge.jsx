@@ -1,25 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
-  Pressable,
   RefreshControl,
-  SafeAreaView,
   Share,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
   fetchChallengeByPinId,
   fetchPhotosByPinId,
+  fetchSavedQuests,
+  saveQuest,
+  unsaveQuest,
 } from '@/lib/api';
 import {
   readPinMetaCache,
@@ -27,20 +25,25 @@ import {
   writePinMetaCache,
   writePinPhotosCache,
 } from '@/lib/pinChallengeCache';
-import { claimNavigation, goBackOrHome } from '@/lib/navigation';
+import { claimNavigation } from '@/lib/navigation';
 import {
   subscribeUploadQueue,
   syncQueuedPhotosForPin,
 } from '@/lib/uploadQueue';
-import BottomBar from '@/components/ui/BottomBar';
-import AppHeader from '@/components/ui/AppHeader';
-import { CTAButton } from '@/components/ui/Buttons';
+import Chip from '@/components/ui/Chip';
+import IconButton from '@/components/ui/IconButton';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { Toast, useToast } from '@/components/ui/Toast';
 import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
+import PhotoTile, { gridImageUrl } from '@/components/quests/PhotoTile';
+import QuestFab from '@/components/quests/QuestFab';
+import QuestPageHeader from '@/components/quests/QuestPageHeader';
+import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
-import { radii, shadows, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 function parseDateMs(value) {
   const ms = Date.parse(value);
@@ -89,13 +92,11 @@ function mergeServerPhotosWithPending(serverRows, localRows) {
   return [...pendingRows, ...normalizedServerRows];
 }
 
-const GRID_GAP = spacing.md;
+
+const GRID_GAP = space.s3;
+const GRID_PADDING = space.s5;
 // Roughly one screenful of 2-column 3:4 tiles; the rest load as they scroll in.
 const PREFETCH_TILE_COUNT = 6;
-
-function gridImageUrl(photo) {
-  return photo?.thumb_url || photo?.file_url || null;
-}
 
 function photoKey(photo, index) {
   return photo?._id ? String(photo._id) : photo?.file_url || String(index);
@@ -110,26 +111,6 @@ function prefetchPhotoUrls(rows) {
     Image.prefetch(url).catch((error) => {
       console.warn('Failed to prefetch pin photo', error);
     });
-  }
-}
-
-function getOptimisticUploadState(photo) {
-  if (photo?.optimistic !== true) return null;
-  const state = typeof photo?.upload_state === 'string' ? photo.upload_state.trim() : '';
-  return state || 'pending';
-}
-
-function formatOptimisticUploadStateLabel(state) {
-  switch (state) {
-    case 'uploading':
-      return 'Uploading';
-    case 'finalizing':
-      return 'Finalizing';
-    case 'failed':
-      return 'Failed';
-    case 'pending':
-    default:
-      return 'Pending';
   }
 }
 
@@ -154,6 +135,10 @@ export default function ViewPhotoChallengeScreen() {
   const [challengeMeta, setChallengeMeta] = useState(null);
   const [sortMode, setSortMode] = useState(SORT_MODE_ELO);
   const [friendPickerVisible, setFriendPickerVisible] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  // The header card (prompt + primary action) collapses into the floating button once it scrolls away.
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const [showFab, setShowFab] = useState(false);
   const serverPhotosRef = useRef([]);
   const loadInFlightRef = useRef(null);
   const ctaAnim = useRef(new Animated.Value(0)).current;
@@ -163,11 +148,11 @@ export default function ViewPhotoChallengeScreen() {
   const isFocusedRef = useRef(isFocused);
   isFocusedRef.current = isFocused;
   const { width: windowWidth } = useWindowDimensions();
-  const tileWidth = Math.floor((windowWidth - spacing.md * 2 - GRID_GAP) / 2);
+  const tileWidth = Math.floor((windowWidth - GRID_PADDING * 2 - GRID_GAP) / 2);
   const tileHeight = Math.round(tileWidth * 4 / 3);
   const { message: toastMessage, show: showToast } = useToast(3500);
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { user, friends } = useContext(AuthContext);
 
   const promptParamText = normalizeParamText(promptParam);
   const handleParamText = normalizeParamText(handleParam);
@@ -193,7 +178,19 @@ export default function ViewPhotoChallengeScreen() {
     () => sortPhotos(photos, sortMode),
     [photos, sortMode]
   );
-  const sortChipLabel = sortMode === SORT_MODE_ELO ? 'Elo Sorted' : 'Upload Date';
+  // Posted = the server says so, you just uploaded, or one of the photos (incl. queued ones) is yours.
+  const hasPosted = justUploaded
+    || challengeMeta?.viewer_has_uploaded === true
+    || photos.some((photo) => photo?.optimistic === true || (user?.uid && photo?.created_by === user.uid));
+  const meta = useMemo(() => {
+    const friendUids = new Set((Array.isArray(friends) ? friends : []).map((friend) => friend?.uid));
+    const friendPosters = new Set(photos.filter((photo) => friendUids.has(photo?.created_by)).map((photo) => photo.created_by));
+    return [
+      handleText ? `@${handleText}` : 'anon',
+      photos.length === 1 ? '1 photo' : `${photos.length} photos`,
+      friendPosters.size ? (friendPosters.size === 1 ? '1 friend' : `${friendPosters.size} friends`) : null,
+    ].filter(Boolean).join(' · ');
+  }, [friends, handleText, photos]);
 
   useEffect(() => {
     serverPhotosRef.current = serverPhotos;
@@ -410,7 +407,6 @@ export default function ViewPhotoChallengeScreen() {
   ]);
 
   const onToggleSortMode = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
     setSortMode((current) => current === SORT_MODE_ELO ? SORT_MODE_DATE : SORT_MODE_ELO);
   }, []);
 
@@ -435,7 +431,6 @@ export default function ViewPhotoChallengeScreen() {
 
   const handleOpenFriendPicker = useCallback(() => {
     if (!pinId) return;
-    Haptics.selectionAsync().catch(() => {});
     setFriendPickerVisible(true);
   }, [pinId]);
 
@@ -455,6 +450,37 @@ export default function ViewPhotoChallengeScreen() {
     }).start();
   }, [ctaAnim, isFocused, justUploaded]);
 
+  useEffect(() => {
+    if (!pinId) return undefined;
+    let cancelled = false;
+    fetchSavedQuests().then((items) => {
+      if (!cancelled) setIsSaved(items.some((item) => String(item?._id) === String(pinId)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pinId]);
+
+  const handleToggleSave = useCallback(async () => {
+    if (!pinId) return;
+    const result = isSaved ? await unsaveQuest(pinId) : await saveQuest(pinId);
+    if (!result?.success) {
+      showToast(isSaved ? 'Unsave failed' : 'Save failed', 2500);
+      return;
+    }
+    setIsSaved(!isSaved);
+  }, [isSaved, pinId, showToast]);
+
+  const handleScroll = useCallback((event) => {
+    const next = event.nativeEvent.contentOffset.y > headerBottom;
+    setShowFab((current) => (current === next ? current : next));
+  }, [headerBottom]);
+
+  const handleHeaderLayout = useCallback((event) => {
+    const { y, height } = event.nativeEvent.layout;
+    setHeaderBottom(y + height);
+  }, []);
+
   const openPhotoDetail = useCallback((photo) => {
     if (!photo?._id || !pinId || !claimNavigation()) return;
     router.push({
@@ -469,163 +495,103 @@ export default function ViewPhotoChallengeScreen() {
   }, [handleText, pinId, promptText, router]);
 
   const renderPhotoTile = useCallback(({ item }) => (
-    <Pressable onPress={() => openPhotoDetail(item)} style={{ width: tileWidth, height: tileHeight }}>
-      <View style={styles.galleryTile}>
-        {/* TODO: For optimistic local file:// uploads, this memory-disk cache can persist the full-size queued image in SDImageCache. */}
-        <Image
-          source={{ uri: gridImageUrl(item) }}
-          style={styles.galleryImage}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          recyclingKey={item?._id ? String(item._id) : item?.file_url}
-          transition={120}
-        />
-        <View style={styles.galleryOverlay} />
-        <View style={styles.galleryTileMeta}>
-          <View style={styles.galleryHandleWrap}>
-            <Text style={styles.galleryHandle} numberOfLines={1}>
-              {item?.created_by_handle ? `@${item.created_by_handle}` : 'anon'}
-            </Text>
-          </View>
-          {item?.optimistic ? (
-            <View
-              style={[
-                styles.galleryStatusChip,
-                item?.upload_state === 'failed'
-                  ? styles.galleryStatusChipFailed
-                  : styles.galleryStatusChipPending,
-              ]}
-            >
-              <Text style={styles.galleryStatusText}>
-                {formatOptimisticUploadStateLabel(getOptimisticUploadState(item))}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.galleryEloChip}>
-              <MaterialIcons name="emoji-events" size={13} color={colors.primary} />
-              <Text style={styles.galleryEloText}>
-                {Number.isFinite(item?.global_elo) ? item.global_elo : 1000}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-    </Pressable>
-  ), [colors.primary, openPhotoDetail, styles, tileHeight, tileWidth]);
+    <PhotoTile photo={item} width={tileWidth} height={tileHeight} onPress={openPhotoDetail} />
+  ), [openPhotoDetail, tileHeight, tileWidth]);
 
-  // Tiles are fixed-size, so rows can be measured without layout passes.
-  const getRowLayout = useCallback((_data, index) => ({
-    length: tileHeight + GRID_GAP,
-    offset: spacing.md + (tileHeight + GRID_GAP) * index,
-    index,
-  }), [tileHeight]);
+  const ctaStyle = justUploaded ? {
+    opacity: ctaAnim,
+    transform: [
+      { translateY: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+      { scale: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+    ],
+  } : null;
 
   return (
     <>
-    <SafeAreaView style={styles.safe}>
-      <AppHeader
-        onBack={() => goBackOrHome(router)}
-        backText={router?.canGoBack?.() ? 'Back' : 'Home'}
-        title={promptText}
-        subtitle={handleText ? `@${handleText}` : 'anon'}
-      />
-      <View style={styles.headerIconRow}>
-        {justUploaded ? (
-          <Animated.View
-            style={{
-              opacity: ctaAnim,
-              transform: [
-                { translateY: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
-                { scale: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
-              ],
-            }}
-          >
-            <Pressable
-              onPress={handleOpenFriendPicker}
-              style={({ pressed }) => [styles.challengeCta, pressed && styles.headerIconBtnPressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Challenge a friend"
-              testID="challenge-friend-cta"
-            >
-              <MaterialIcons name="send" size={18} color={colors.primaryTextOn} />
-              <Text style={styles.challengeCtaText}>Challenge a friend</Text>
-            </Pressable>
-          </Animated.View>
-        ) : (
-          <Pressable
-            onPress={handleOpenFriendPicker}
-            style={({ pressed }) => [styles.sendIconBtn, pressed && styles.headerIconBtnPressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Challenge a friend"
-            testID="challenge-friend-icon"
-            hitSlop={8}
-          >
-            <MaterialIcons name="send" size={20} color={colors.primary} />
-          </Pressable>
-        )}
-        <Pressable
-          onPress={handleShareChallenge}
-          style={({ pressed }) => [styles.headerIconBtn, pressed && styles.headerIconBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Share challenge"
-          hitSlop={8}
-        >
-          <MaterialIcons name="share" size={20} color={colors.primary} />
-        </Pressable>
-        <View style={styles.headerSpacer} />
-        <Pressable
-          onPress={onToggleSortMode}
-          style={({ pressed }) => [styles.sortChip, pressed && styles.headerIconBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel={sortMode === SORT_MODE_ELO ? 'Sorted by Elo' : 'Sorted by upload date'}
-          hitSlop={8}
-        >
-          <MaterialIcons
-            name={sortMode === SORT_MODE_ELO ? 'emoji-events' : 'schedule'}
-            size={18}
-            color={colors.primary}
-          />
-          <Text style={styles.sortChipText}>{sortChipLabel}</Text>
-        </Pressable>
-      </View>
-      <View style={styles.container}>
-        {loading ? (
-          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 24 }} />
-        ) : (
-          <FlatList
-            data={sortedPhotos}
-            keyExtractor={photoKey}
-            numColumns={2}
-            columnWrapperStyle={styles.galleryRow}
-            contentContainerStyle={styles.listContent}
-            getItemLayout={getRowLayout}
-            initialNumToRender={6}
-            maxToRenderPerBatch={6}
-            windowSize={7}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-            ListEmptyComponent={(
-              <View style={styles.emptyState}>
-                <MaterialIcons name="photo-library" size={40} color={colors.textMuted} />
-                <Text style={styles.emptyTitle}>No photos yet</Text>
-              </View>
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <ScreenHeader
+        back
+        safeArea
+        right={(
+          <>
+            {hasPosted ? null : (
+              <IconButton
+                name="paperplane.fill"
+                onPress={handleOpenFriendPicker}
+                accessibilityLabel="Challenge a friend"
+                testID="challenge-friend-icon"
+              />
             )}
-            renderItem={renderPhotoTile}
-          />
+            <IconButton
+              name={isSaved ? 'bookmark.fill' : 'bookmark'}
+              onPress={handleToggleSave}
+              accessibilityLabel={isSaved ? 'Unsave quest' : 'Save quest'}
+              testID="quest-save-button"
+            />
+            <IconButton
+              name="square.and.arrow.up"
+              onPress={handleShareChallenge}
+              accessibilityLabel="Share challenge"
+              testID="quest-share-button"
+            />
+          </>
         )}
-      </View>
-
-      <BottomBar>
-        <CTAButton
-          title="Upload Photo"
-          onPress={uploadPhotoChallenge}
-          disabled={uploading || !pinId}
-          style={uploadVisuallyLocked ? styles.uploadButtonLocked : null}
-          textStyle={uploadVisuallyLocked ? styles.uploadButtonLockedText : null}
+      />
+      {loading ? (
+        <ActivityIndicator size="large" color={colors.textMuted} style={{ marginTop: space.s6 }} />
+      ) : (
+        <FlatList
+          data={sortedPhotos}
+          keyExtractor={photoKey}
+          numColumns={2}
+          columnWrapperStyle={{ gap: GRID_GAP, marginBottom: GRID_GAP }}
+          contentContainerStyle={{ paddingHorizontal: GRID_PADDING, paddingBottom: space.s16 + space.s8 }}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          onScroll={handleScroll}
+          scrollEventThrottle={32}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} />}
+          ListHeaderComponent={(
+            <View style={{ gap: space.s4, paddingBottom: space.s4 }}>
+              <QuestPageHeader
+                prompt={promptText}
+                meta={meta}
+                posted={hasPosted}
+                locked={uploadVisuallyLocked}
+                onShoot={uploadPhotoChallenge}
+                onChallenge={handleOpenFriendPicker}
+                ctaStyle={ctaStyle}
+                onLayout={handleHeaderLayout}
+              />
+              <Chip
+                label={sortMode === SORT_MODE_ELO ? 'Top' : 'New'}
+                icon={sortMode === SORT_MODE_ELO ? 'trophy.fill' : 'clock'}
+                onPress={onToggleSortMode}
+                accessibilityLabel={sortMode === SORT_MODE_ELO ? 'Sorted by Elo' : 'Sorted by upload date'}
+              />
+            </View>
+          )}
+          ListEmptyComponent={(
+            <View style={{ alignItems: 'center', gap: space.s3, paddingVertical: space.s8 }}>
+              <IconSymbol name="photo.on.rectangle" size={36} color={colors.textMuted} />
+              <Text style={[type.bodyStrong, { color: colors.textMuted }]}>No photos yet</Text>
+            </View>
+          )}
+          renderItem={renderPhotoTile}
         />
-      </BottomBar>
+      )}
 
-      <Toast message={toastMessage} bottomOffset={140} />
-    </SafeAreaView>
+      <QuestFab
+        visible={showFab}
+        posted={hasPosted}
+        locked={uploadVisuallyLocked}
+        onShoot={uploadPhotoChallenge}
+        onChallenge={handleOpenFriendPicker}
+      />
+
+      <Toast message={toastMessage} bottomOffset={96} />
+    </View>
 
       <FriendPickerSheet
         visible={friendPickerVisible}
@@ -636,170 +602,4 @@ export default function ViewPhotoChallengeScreen() {
       />
     </>
   );
-}
-
-function createStyles(colors) {
-  return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.bg },
-    uploadButtonLocked: {
-      backgroundColor: colors.border,
-      borderColor: colors.border,
-      shadowOpacity: 0,
-      elevation: 0,
-    },
-    uploadButtonLockedText: {
-      color: colors.textMuted,
-    },
-    container: { flex: 1, backgroundColor: colors.surface },
-    listContent: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: 120,
-    },
-    headerIconRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      backgroundColor: colors.surface,
-    },
-    headerSpacer: {
-      flex: 1,
-    },
-    challengeCta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.md,
-      height: 38,
-      borderRadius: radii.round,
-      backgroundColor: colors.primary,
-      ...shadows.chip,
-    },
-    challengeCtaText: {
-      ...textStyles.buttonSmall,
-      color: colors.primaryTextOn,
-    },
-    sendIconBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.primary,
-    },
-    sortChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    sortChipText: {
-      ...textStyles.chip,
-      color: colors.text,
-    },
-    headerIconBtn: {
-      padding: spacing.xs,
-    },
-    headerIconBtnPressed: {
-      opacity: 0.5,
-    },
-    headerIconBtnDisabled: {
-      opacity: 0.35,
-    },
-    pressed: {
-      opacity: 0.7,
-    },
-    galleryRow: {
-      gap: GRID_GAP,
-      marginBottom: GRID_GAP,
-    },
-    galleryTile: {
-      flex: 1,
-      position: 'relative',
-      borderRadius: 28,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bg,
-      ...shadows.chip,
-    },
-    galleryImage: {
-      width: '100%',
-      height: '100%',
-      backgroundColor: colors.border,
-    },
-    galleryOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: 'rgba(26, 26, 26, 0.12)',
-    },
-    galleryTileMeta: {
-      position: 'absolute',
-      left: spacing.sm,
-      right: spacing.sm,
-      bottom: spacing.sm,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    galleryHandleWrap: {
-      flex: 1,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      backgroundColor: 'rgba(26, 26, 26, 0.54)',
-    },
-    galleryHandle: {
-      ...textStyles.body3xsBold,
-      color: '#FFFFFF',
-      letterSpacing: 0.5,
-    },
-    galleryEloChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    galleryEloText: {
-      ...textStyles.chipSmall,
-      color: colors.text,
-    },
-    galleryStatusChip: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-    },
-    galleryStatusChipPending: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-    },
-    galleryStatusChipFailed: {
-      backgroundColor: colors.bg,
-      borderColor: colors.danger,
-    },
-    galleryStatusText: {
-      ...textStyles.chipSmall,
-      color: colors.text,
-    },
-    emptyState: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing['2xl'],
-      gap: spacing.sm,
-    },
-    emptyTitle: {
-      ...textStyles.title,
-      color: colors.text,
-    },
-
-  });
 }

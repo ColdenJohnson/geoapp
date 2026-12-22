@@ -1,0 +1,94 @@
+// components/quests/PhotoTile.jsx
+// One photo in the quest page grid: soft rounded image, handle pill bottom-left, score (or upload status for
+// optimistic uploads) bottom-right. Tapping opens the photo instantly; the caller owns the navigation guard.
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+
+import { MediaPill } from '@/components/quests/MediaChrome';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import { usePalette } from '@/hooks/usePalette';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
+
+export function gridImageUrl(photo) {
+  return photo?.thumb_url || photo?.file_url || null;
+}
+
+export function getOptimisticUploadState(photo) {
+  if (photo?.optimistic !== true) return null;
+  const state = typeof photo?.upload_state === 'string' ? photo.upload_state.trim() : '';
+  return state || 'pending';
+}
+
+function formatOptimisticUploadStateLabel(state) {
+  switch (state) {
+    case 'uploading':
+      return 'Uploading';
+    case 'finalizing':
+      return 'Finalizing';
+    case 'failed':
+      return 'Failed';
+    case 'pending':
+    default:
+      return 'Pending';
+  }
+}
+
+export default function PhotoTile({ photo, width, height, onPress }) {
+  const colors = usePalette();
+  const pendingState = getOptimisticUploadState(photo);
+  const failed = photo?.upload_state === 'failed';
+
+  return (
+    <PressableScale onPress={() => onPress(photo)} scaleTo={0.97} style={{ width, height }}>
+      <View style={{ flex: 1, borderRadius: radii.media, overflow: 'hidden', backgroundColor: colors.surface }}>
+        {/* TODO: For optimistic local file:// uploads, this memory-disk cache can persist the full-size queued image in SDImageCache. */}
+        <Image
+          source={{ uri: gridImageUrl(photo) }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={photo?._id ? String(photo._id) : photo?.file_url}
+          transition={120}
+        />
+        {pendingState ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} /> : null}
+        <View style={styles.meta} pointerEvents="none">
+          <MediaPill style={{ flexShrink: 1, height: 26, paddingHorizontal: space.s3, justifyContent: 'center' }}>
+            <Text style={[type.meta, { color: colors.accentTextOn, fontWeight: '600' }]} numberOfLines={1}>
+              {photo?.created_by_handle ? `@${photo.created_by_handle}` : 'anon'}
+            </Text>
+          </MediaPill>
+          {pendingState ? (
+            <MediaPill style={{ height: 26, paddingHorizontal: space.s3, justifyContent: 'center' }}>
+              <Text style={[type.meta, { color: failed ? colors.danger : colors.accentTextOn, fontWeight: '600' }]}>
+                {formatOptimisticUploadStateLabel(pendingState)}
+              </Text>
+            </MediaPill>
+          ) : (
+            <MediaPill style={{ height: 26, paddingHorizontal: space.s3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <IconSymbol name="trophy.fill" size={11} color={colors.accentTextOn} />
+              <Text style={[type.meta, { color: colors.accentTextOn, fontWeight: '600' }]}>
+                {Number.isFinite(photo?.global_elo) ? photo.global_elo : 1000}
+              </Text>
+            </MediaPill>
+          )}
+        </View>
+      </View>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  meta: {
+    position: 'absolute',
+    left: space.s2,
+    right: space.s2,
+    bottom: space.s2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.s2,
+  },
+});

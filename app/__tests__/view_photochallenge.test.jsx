@@ -22,6 +22,9 @@ jest.mock('@/lib/api', () => ({
     { _id: 'p2', file_url: 'https://x/full2.jpg', global_elo: 1000 },
   ]),
   sendQuestChallenge: jest.fn(),
+  fetchSavedQuests: jest.fn(async () => []),
+  saveQuest: jest.fn(async () => ({ success: true })),
+  unsaveQuest: jest.fn(async () => ({ success: true })),
 }));
 
 jest.mock('@/lib/uploadQueue', () => ({
@@ -30,13 +33,6 @@ jest.mock('@/lib/uploadQueue', () => ({
 }));
 
 jest.mock('@/lib/apiClient', () => ({ PUBLIC_WEB_URL: 'https://example.com' }));
-
-jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({
-    surface: '#111', bg: '#000', border: '#333', text: '#fff', textMuted: '#999',
-    primary: '#EB0A46', primaryTextOn: '#fff', danger: '#f00', barBorder: '#222',
-  }),
-}));
 
 jest.mock('@/components/ui/Toast', () => ({
   Toast: () => null,
@@ -50,7 +46,7 @@ jest.mock('@/hooks/AuthContext', () => {
 
 const { useLocalSearchParams, __mocks__: { routerMock } } = require('expo-router');
 const { useIsFocused } = require('@react-navigation/native');
-const { fetchChallengeByPinId } = require('@/lib/api');
+const { fetchChallengeByPinId, saveQuest } = require('@/lib/api');
 const { Image } = require('react-native');
 const ViewPhotoChallengeScreen = require('../view_photochallenge').default;
 
@@ -86,6 +82,45 @@ describe('view_photochallenge', () => {
 
     fireEvent.press(cta);
     expect(await screen.findByText('+1 vote for you both when they complete it')).toBeTruthy();
+  });
+
+  it('shoots the quest from the header camera button (no bottom upload bar) and collapses it into a floating pill on scroll', async () => {
+    const screen = render(<ViewPhotoChallengeScreen />);
+    const shoot = await screen.findByTestId('quest-shoot-button');
+    expect(screen.queryByText('Upload Photo')).toBeNull();
+
+    fireEvent.press(shoot);
+    expect(routerMock.push).toHaveBeenCalledWith({
+      pathname: '/upload',
+      params: { prompt: 'Red door', pinId: 'pin-1', created_by_handle: 'amy' },
+    });
+
+    expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Shoot this quest');
+    expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('none');
+    const list = screen.UNSAFE_getByType(require('react-native').FlatList);
+    await waitFor(() => expect(list.props.onScroll).toBeTruthy());
+    fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 400 } } });
+    expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('box-none');
+  });
+
+  it('swaps the camera for Challenge a friend once you have posted to the quest', async () => {
+    fetchChallengeByPinId.mockResolvedValueOnce({
+      _id: 'pin-posted', message: 'Red door', created_by_handle: 'amy', viewer_has_uploaded: true,
+    });
+    useLocalSearchParams.mockReturnValue({ pinId: 'pin-posted', message: 'Red door' });
+    const screen = render(<ViewPhotoChallengeScreen />);
+
+    expect(await screen.findByTestId('challenge-friend-cta')).toBeTruthy();
+    expect(screen.queryByTestId('quest-shoot-button')).toBeNull();
+    expect(screen.queryByTestId('challenge-friend-icon')).toBeNull();
+    expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Challenge a friend');
+  });
+
+  it('toggles save from the header', async () => {
+    const screen = render(<ViewPhotoChallengeScreen />);
+    fireEvent.press(await screen.findByTestId('quest-save-button'));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledWith('pin-1'));
+    await waitFor(() => expect(screen.getByLabelText('Unsave quest')).toBeTruthy());
   });
 
   it('does not navigate back for an unavailable quest when mounted beneath another screen', async () => {
