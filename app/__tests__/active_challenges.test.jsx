@@ -440,27 +440,29 @@ describe('ActiveChallengesScreen search', () => {
     fireEvent(card, 'responderRelease', event(false));
   }
 
-  it('opens the options popup on a single tap and View photos on a double tap', async () => {
+  it('opens View photos on a single tap and the options popup on a double tap', async () => {
     jest.useFakeTimers();
     try {
       const { getByTestId, queryByTestId, queryByText } = renderScreen({ user: { uid: 'user-tap' } });
       await waitFor(() => expect(queryByText(/Cat quest/)).toBeTruthy());
 
       tapCard(getByTestId('quest-card-quest-1'));
-      expect(queryByTestId('quest-options-popup')).toBeNull(); // waits out the double-tap window
+      expect(router.push).not.toHaveBeenCalled(); // waits out the short double-tap window
       act(() => { jest.advanceTimersByTime(300); });
-      expect(queryByTestId('quest-options-popup')).toBeTruthy();
-
-      fireEvent.press(getByTestId('quest-options-view-photos'));
       expect(router.push).toHaveBeenCalledTimes(1);
+      expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/view_photochallenge' }));
       expect(queryByTestId('quest-options-popup')).toBeNull();
 
       router.push.mockClear();
       tapCard(getByTestId('quest-card-quest-1'));
       act(() => { jest.advanceTimersByTime(100); });
       tapCard(getByTestId('quest-card-quest-1'));
-      expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/view_photochallenge' }));
+      expect(queryByTestId('quest-options-popup')).toBeTruthy();
       act(() => { jest.advanceTimersByTime(500); });
+      expect(router.push).not.toHaveBeenCalled();
+
+      fireEvent.press(getByTestId('quest-options-view-photos'));
+      expect(router.push).toHaveBeenCalledTimes(1);
       expect(queryByTestId('quest-options-popup')).toBeNull();
     } finally {
       jest.useRealTimers();
@@ -479,7 +481,7 @@ describe('ActiveChallengesScreen search', () => {
       await waitFor(() => expect(queryByText(/Reportable quest/)).toBeTruthy());
 
       tapCard(getByTestId('quest-card-q-r'));
-      act(() => { jest.advanceTimersByTime(300); });
+      tapCard(getByTestId('quest-card-q-r')); // double tap = options popup
       await act(async () => { fireEvent.press(getByTestId('quest-options-report')); });
 
       expect(reportContent).toHaveBeenCalledWith('photo', 'photo-9');

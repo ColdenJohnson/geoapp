@@ -84,7 +84,10 @@ const SWIPE_THRESHOLD = 110;
 const SWIPE_UP_THRESHOLD = 110;
 const TAP_OPEN_MAX_DISTANCE = 8;
 // A single tap opens the options popup only once this window passes without a second tap (= View photos).
-const DOUBLE_TAP_MS = 250;
+// Single tap opens View photos after this window (a second tap inside it = options popup). Short on purpose.
+const DOUBLE_TAP_MS = 230;
+// "Updating quests…" only appears once a refresh has been running this long; faster refreshes stay silent.
+const SLOW_REFRESH_BANNER_MS = 5000;
 
 export default function ActiveChallengesScreen() {
   const router = useRouter();
@@ -98,6 +101,7 @@ export default function ActiveChallengesScreen() {
   const [challenges, setChallenges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshSlow, setRefreshSlow] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const [uploadingPinId, setUploadingPinId] = useState(null);
@@ -231,7 +235,7 @@ export default function ActiveChallengesScreen() {
   }, [scopedChallenges, questSearchEnabled, questSearchInput, selectedQuestFilterOption, selectedQuestScope]);
   const hasActiveQuestFilter = selectedQuestScope !== 'friends' && selectedQuestFilterOption.type !== 'all';
   const showOfflineBanner = queueMode === 'all' && isOffline && challenges.length > 0 && !loading;
-  const showRefreshingBanner = queueMode === 'all' && refreshing && challenges.length > 0 && !loading && !isOffline;
+  const showRefreshingBanner = queueMode === 'all' && refreshSlow && challenges.length > 0 && !loading && !isOffline;
   const stack = filteredChallenges.slice(0, STACK_DEPTH);
   const activeChallenge = stack[0] ?? null;
   const showQuestTutorial = isAppTutorialStepVisible(APP_TUTORIAL_STEPS.QUESTS_TAB);
@@ -251,6 +255,16 @@ export default function ActiveChallengesScreen() {
     if (!showQuestTutorial) return;
     advanceAppTutorial(APP_TUTORIAL_STEPS.QUESTS_TAB);
   }, [advanceAppTutorial, showQuestTutorial]);
+
+  // Timer starts when a refresh starts and is cleared when it finishes.
+  useEffect(() => {
+    if (!refreshing) {
+      setRefreshSlow(false);
+      return undefined;
+    }
+    const timer = globalThis.setTimeout(() => setRefreshSlow(true), SLOW_REFRESH_BANNER_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [refreshing]);
 
   const clearTapTimer = useCallback(() => {
     if (tapTimerRef.current) {
@@ -791,16 +805,16 @@ export default function ActiveChallengesScreen() {
     press();
   }, [dismissQuestTutorial]);
 
-  // Tap = options popup (after the double-tap window); a second tap inside the window = View photos.
+  // Single tap = View photos (after a short double-tap window); double tap = options popup.
   const handleCardTap = useCallback((challenge) => {
     if (tapTimerRef.current) {
       clearTapTimer();
-      handleViewPhotos(challenge);
+      openChallengeOptions(challenge);
       return;
     }
     tapTimerRef.current = globalThis.setTimeout(() => {
       tapTimerRef.current = null;
-      openChallengeOptions(challenge);
+      handleViewPhotos(challenge);
     }, DOUBLE_TAP_MS);
   }, [clearTapTimer, handleViewPhotos, openChallengeOptions]);
 

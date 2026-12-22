@@ -100,6 +100,8 @@ export default function QuestCardFace({
           />
           <MediaIconButton
             name="paperplane.fill"
+            size={52}
+            hitSlop={12}
             onMedia={hasPhoto}
             onPress={action(onSend)}
             onPressIn={stop}
