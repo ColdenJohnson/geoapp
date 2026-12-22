@@ -19,6 +19,7 @@ import { initializeUploadQueue } from '@/lib/uploadQueue';
 import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrationModal';
 import { getAchievementDefinition } from '@/lib/achievements';
 import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
+import UpdatePrompt from '@/components/ui/UpdatePrompt';
 import { instantAnimationOptions } from '@/lib/navigation';
 
 const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
@@ -229,6 +230,10 @@ function RootLayoutContent() {
             />
             {/* FE-VOTE: vote pool/wallet warm-up + "+1 vote" reward pop-up. */}
             {shouldShieldAuthedApp ? null : <VoteRewardPopup uid={user.uid} />}
+            {/* Soft App Store update prompt; waits for gates and the achievement modal to clear. */}
+            <UpdatePrompt
+              enabled={!shouldShieldAuthedApp && !getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
+            />
           </View>
         ) : (
           <LoginScreen />
