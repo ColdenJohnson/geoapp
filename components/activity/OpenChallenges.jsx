@@ -53,7 +53,7 @@ export default function OpenChallenges() {
             <View key={ch.id}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingLeft: space.s4, paddingRight: space.s2 }}>
                 <PressableScale
-                  onPress={() => router.push(`/user_profile/${ch.sender?.uid}`)}
+                  onPress={() => { if (claimNavigation()) router.push(`/user_profile/${ch.sender?.uid}`); }}
                   hitSlop={6}
                   accessibilityLabel={`Open ${userHandle(ch.sender)}'s profile`}
                   testID={`open-challenge-sender-${ch.id}`}
@@ -71,7 +71,7 @@ export default function OpenChallenges() {
                   <Text style={[type.bodyStrong, { color: colors.text }]} numberOfLines={2}>{ch.prompt}</Text>
                 </PressableScale>
                 <PressableScale
-                  onPress={() => router.push(buildViewPhotoChallengeRoute({ pinId: ch.pin_id, message: ch.prompt || '' }))}
+                  onPress={() => { if (claimNavigation()) router.push(buildViewPhotoChallengeRoute({ pinId: ch.pin_id, message: ch.prompt || '' })); }}
                   accessibilityLabel="Open quest"
                   testID={`open-challenge-quest-${ch.id}`}
                 >

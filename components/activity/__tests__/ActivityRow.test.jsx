@@ -50,12 +50,15 @@ describe('openActivityItem', () => {
       params: { pinId: 'q1', photoId: 'p1', instant: '1' },
     });
     router.push.mockClear();
+    require('@/lib/navigation').resetNavigationLock();
     openActivityItem(router, { ...base, type: 'challenge_received', photo: null });
+    openActivityItem(router, { ...base, type: 'challenge_received', photo: null }); // double tap
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/view_photochallenge',
       params: { pinId: 'q1', message: 'Something blue', created_by_handle: '' },
     });
+    require('@/lib/navigation').resetNavigationLock();
     openActivityItem(router, { ...base, type: 'friend_request', pin: null });
     expect(router.push).toHaveBeenLastCalledWith('/user_profile/u1');
   });

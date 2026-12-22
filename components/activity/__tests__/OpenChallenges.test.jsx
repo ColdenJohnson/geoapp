@@ -43,11 +43,15 @@ describe('OpenChallenges', () => {
     const { getByTestId } = render(<OpenChallenges />);
     fireEvent.press(getByTestId('open-challenge-sender-c1'));
     expect(router.push).toHaveBeenLastCalledWith('/user_profile/u1');
+    fireEvent.press(getByTestId('open-challenge-sender-c1')); // double tap: ignored
+    expect(router.push).toHaveBeenCalledTimes(1);
+    resetNavigationLock();
     fireEvent.press(getByTestId('open-challenge-c1'));
     expect(router.push).toHaveBeenLastCalledWith(expect.objectContaining({
       pathname: '/upload',
       params: expect.objectContaining({ pinId: 'p1', prompt: 'Quest 1' }),
     }));
+    resetNavigationLock();
     fireEvent.press(getByTestId('open-challenge-quest-c1'));
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/view_photochallenge',
