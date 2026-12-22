@@ -49,5 +49,7 @@ The whole release from start to finish. Claude can do every step. The user only 
    - **To pull a version from review:** `PATCH /v1/reviewSubmissions/<id>` with `canceled: true`.
 6. **After submitting, nothing manual is needed.** The version's `releaseType` decides whether it goes live as soon as it's approved. Check review status with `GET /v1/apps/6753264647/appStoreVersions?limit=1`.
 
+**App icon and product-page header:** the source files and upload-ready PNGs are in [`docs/brand/`](brand/README.md).
+
 ## 3. After approval
 - On the date in `geoapp/TODO.md` ("Remove legacy compat"), follow step 4 of `BACKEND_RELEASES.md`.

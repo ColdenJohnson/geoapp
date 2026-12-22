@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="1646" viewBox="0 0 3840 1646"><defs>
+<radialGradient id="fOuter" cx="0.5" cy="0.92" r="0.95" fx="0.5" fy="1"><stop offset="0" stop-color="#FF4D78"/><stop offset="0.5" stop-color="#EB0A46"/><stop offset="1" stop-color="#A8052F"/></radialGradient>
+<radialGradient id="fMid" cx="0.5" cy="0.95" r="0.9" fx="0.5" fy="1"><stop offset="0" stop-color="#FF9DB4"/><stop offset="0.6" stop-color="#FF4D78"/><stop offset="1" stop-color="#F01E50"/></radialGradient>
+<radialGradient id="fCore" cx="0.5" cy="0.9" r="0.85" fx="0.5" fy="1"><stop offset="0" stop-color="#F4F2EE"/><stop offset="0.45" stop-color="#FFD6E0"/><stop offset="1" stop-color="#FFA3B8"/></radialGradient>
+<linearGradient id="fGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+<radialGradient id="glass" cx="0.5" cy="0.75" r="0.8"><stop offset="0" stop-color="#4E0A1C"/><stop offset="1" stop-color="#1A0A0E"/></radialGradient>
+<radialGradient id="warm"><stop offset="0" stop-color="#FF2A5C" stop-opacity="0.55"/><stop offset="0.4" stop-color="#EB0A46" stop-opacity="0.22"/><stop offset="1" stop-color="#EB0A46" stop-opacity="0"/></radialGradient>
+<filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+<filter id="blur20" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="20"/></filter>
+<filter id="blur60" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+
+<linearGradient id="bg5" x1="0.3" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#2C2C2F"/><stop offset="1" stop-color="#0C0C0D"/></linearGradient>
+<radialGradient id="sheen5" cx="0.42" cy="0.05" r="0.8"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.06"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs><rect width="3840" height="1646" fill="url(#bg5)"/><rect width="3840" height="1646" fill="url(#sheen5)"/><circle cx="1310" cy="824" r="880" fill="url(#warm)" opacity="0.35"/><circle cx="1309.7" cy="867.5" r="366.9" fill="url(#warm)" opacity="0.45"/><g transform="translate(901.18 437.69) scale(0.79794)"><g transform="translate(0 20)">
+<rect x="420" y="372" width="184" height="308" rx="18" fill="url(#glass)"/>
+<g transform="translate(512 668) scale(0.84)">
+<path d="M0 0 C-74 0 -118 -46 -118 -112 C-118 -164 -98 -196 -80 -238 C-68 -206 -54 -190 -36 -182 C-42 -238 -14 -290 40 -342 C30 -296 48 -262 72 -236 C80 -252 88 -266 98 -282 C126 -232 132 -176 124 -110 C118 -44 72 0 0 0 Z" fill="url(#fOuter)"/>
+<path d="M0 -4 C-52 -4 -84 -36 -84 -84 C-84 -126 -62 -150 -48 -176 C-38 -152 -26 -140 -12 -134 C-12 -180 8 -214 40 -244 C34 -204 58 -176 72 -146 C82 -122 84 -104 84 -84 C84 -36 52 -4 0 -4 Z" fill="url(#fMid)"/>
+<path d="M0 -8 C-34 -8 -54 -28 -54 -58 C-54 -92 -30 -118 2 -156 C14 -124 54 -98 54 -58 C54 -28 34 -8 0 -8 Z" fill="url(#fCore)"/>
+<path d="M-86 -120 C-86 -160 -66 -186 -54 -206 C-50 -180 -44 -170 -40 -150 C-56 -136 -70 -124 -86 -100 Z" fill="url(#fGloss)"/>
+</g>
+<circle cx="512" cy="214" r="44" fill="none" stroke="#F4F2EE" stroke-width="26"/>
+<path d="M432 276 L592 276 L652 336 L372 336 Z" fill="#F4F2EE" stroke="#F4F2EE" stroke-width="24" stroke-linejoin="round"/>
+<path fill="#F4F2EE" fill-rule="evenodd" d="M418 336 L606 336 Q640 336 640 370 L640 716 L384 716 L384 370 Q384 336 418 336 Z M438 372 L586 372 Q604 372 604 390 L604 662 Q604 680 586 680 L438 680 Q420 680 420 662 L420 390 Q420 372 438 372 Z"/>
+<rect x="356" y="708" width="312" height="62" rx="26" fill="#F4F2EE"/>
+</g></g><text x="1512.5" y="850.9" font-family="Nunito" font-weight="900" font-size="228.0" fill="#F4F2EE" text-anchor="start" >SideQuest</text><text x="1521.6" y="992.2" font-family="Nunito" font-weight="900" font-size="68.4" fill="#EB0A46" text-anchor="start" letter-spacing="13.7">FOR THE PLOT</text></svg>
