@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import ActivitySummary from '@/components/activity/ActivitySummary';
+import ActivitySummary, { invalidateActivitySummary } from '@/components/activity/ActivitySummary';
 import AchievementsRow from '@/components/profile/AchievementsRow';
 import PhotoGrid from '@/components/profile/PhotoGrid';
 import ProfileHeader, { buildProfileStats } from '@/components/profile/ProfileHeader';
@@ -50,7 +50,8 @@ export default function ProfileScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refreshStats({ force: true }), refreshTop(), gallery.refresh()]);
+    await Promise.all([refreshStats({ force: true }), refreshTop({ force: true }), gallery.refresh()]);
+    invalidateActivitySummary();
     setRefreshKey((key) => key + 1);
     setRefreshing(false);
   }, [gallery, refreshStats, refreshTop]);
@@ -149,7 +150,7 @@ export default function ProfileScreen() {
           />
         </GroupedList>
       </View>
-      <ActivitySummary refreshKey={refreshKey} />
+      <ActivitySummary refreshKey={refreshKey} unread={unread} />
       <View style={{ marginTop: space.s6 }}>
         <AchievementsRow
           achievementCatalog={achievementCatalog}

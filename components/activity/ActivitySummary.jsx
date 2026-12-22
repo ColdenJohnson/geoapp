@@ -1,6 +1,7 @@
 // components/activity/ActivitySummary.jsx
 // The latest few activity items on your profile, compact, with "See all". Fetches its own first page
-// (refetched when `refreshKey` changes, e.g. on tab focus / pull to refresh). Renders nothing when empty.
+// (re-checked when `refreshKey` changes, e.g. on tab focus, but only refetched when the cached copy is older
+// than SUMMARY_TTL_MS, `unread` is lit, or invalidateActivitySummary() ran on pull to refresh). Renders nothing when empty.
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -16,23 +17,33 @@ import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const SUMMARY_COUNT = 3;
+const SUMMARY_TTL_MS = 60000;
 
-export default function ActivitySummary({ refreshKey = 0 }) {
+// Last result, so returning to the profile shows it instantly without another request.
+let cached = { items: [], at: 0 };
+
+export function invalidateActivitySummary() {
+  cached = { ...cached, at: 0 };
+}
+
+export default function ActivitySummary({ refreshKey = 0, unread = false }) {
   const router = useRouter();
   const colors = usePalette();
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(cached.items);
 
   useEffect(() => {
     let cancelled = false;
+    if (!unread && Date.now() - cached.at < SUMMARY_TTL_MS) return undefined;
     fetchActivity()
       .then((page) => {
-        if (!cancelled) setItems(page.items.slice(0, SUMMARY_COUNT));
+        cached = { items: page.items.slice(0, SUMMARY_COUNT), at: Date.now() };
+        if (!cancelled) setItems(cached.items);
       })
       .catch((error) => console.warn('Failed to load activity summary', error));
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, unread]);
 
   if (!items.length) return null;
 
