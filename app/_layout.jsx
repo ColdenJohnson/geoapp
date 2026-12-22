@@ -20,7 +20,7 @@ import { getAchievementDefinition } from '@/lib/achievements';
 import VoteRewardPopup from '@/components/vote/VoteRewardPopup';
 import UpdatePrompt from '@/components/ui/UpdatePrompt';
 import { Toast, useToast } from '@/components/ui/Toast';
-import { instantAnimationOptions, stackScreenOptions } from '@/lib/navigation';
+import { instantAnimationOptions } from '@/lib/navigation';
 import { useFonts } from 'expo-font';
 import NetInfo from '@react-native-community/netinfo';
 import { PUBLIC_BASE_URL } from '@/lib/apiClient';
@@ -210,8 +210,12 @@ function RootLayoutContent() {
       <>
         {user ? (
           <View style={styles.authedRoot}>
+            {/* Two fast swipe-backs (e.g. photo, then the quest beneath it) used to slide the second screen
+                back in: see patches/react-native-screens+4.11.1.patch. */}
             <Stack
-              screenOptions={stackScreenOptions}
+              screenOptions={{
+                headerShown: false,
+              }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title:"Map"}} />
               <Stack.Screen name="edit_profile" options={{ headerShown: false }} />

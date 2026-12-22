@@ -1,0 +1,63 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.h b/node_modules/react-native-screens/ios/RNSScreen.h
+index 558ed17..0cc8fe2 100644
+--- a/node_modules/react-native-screens/ios/RNSScreen.h
++++ b/node_modules/react-native-screens/ios/RNSScreen.h
+@@ -40,6 +40,7 @@ namespace react = facebook::react;
+ - (void)calculateAndNotifyHeaderHeightChangeIsModal:(BOOL)isModal;
+ - (void)notifyFinishTransitioning;
+ - (RNSScreenView *)screenView;
++- (BOOL)isRemovedFromParent;
+ #ifdef RCT_NEW_ARCH_ENABLED
+ - (void)setViewToSnapshot;
+ - (CGFloat)calculateHeaderHeightIsModal:(BOOL)isModal;
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+index b4ce15e..1919199 100644
+--- a/node_modules/react-native-screens/ios/RNSScreen.mm
++++ b/node_modules/react-native-screens/ios/RNSScreen.mm
+@@ -1398,6 +1398,7 @@ @implementation RNSScreen {
+   int _dismissCount;
+   BOOL _isSwiping;
+   BOOL _shouldNotify;
++  BOOL _isRemovedFromParent;
+ }
+ 
+ #pragma mark - Common
+@@ -1496,6 +1497,20 @@ - (void)viewDidAppear:(BOOL)animated
+   _shouldNotify = YES;
+ }
+ 
++// Backport of react-native-screens 4.21+ (not available for RN 0.79): remember that UIKit removed this
++// controller from its parent (e.g. a native swipe-back) so RNSScreenStackView never re-attaches it from
++// a stale JS update. View recycling is disabled, so a removed controller is never reused.
++- (void)didMoveToParentViewController:(UIViewController *)parent
++{
++  _isRemovedFromParent = parent == nil;
++  [super didMoveToParentViewController:parent];
++}
++
++- (BOOL)isRemovedFromParent
++{
++  return _isRemovedFromParent;
++}
++
+ - (void)viewDidDisappear:(BOOL)animated
+ {
+   [super viewDidDisappear:animated];
+diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+index 99cb218..9b56383 100644
+--- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
++++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+@@ -697,6 +697,13 @@ - (void)updateContainer
+         [pushControllers addObject:screen.controller];
+       } else {
+         if (screen.stackPresentation == RNSScreenStackPresentationPush) {
++          // Backport of react-native-screens 4.21+: a natively dismissed screen is reported to JS
++          // asynchronously, so after two fast swipe-backs JS can send a delayed update that still lists
++          // the screen popped by the second swipe. Without this check it would be pushed again (visible
++          // slide in) and popped once JS catches up. Screens with preventNativeDismiss must be re-attached.
++          if (screen.controller.isRemovedFromParent && !screen.preventNativeDismiss) {
++            continue;
++          }
+           [pushControllers addObject:screen.controller];
+         } else {
+           [modalControllers addObject:screen.controller];
