@@ -326,7 +326,7 @@ export default function FriendsHubScreen() {
                 testID={`hub-incoming-${request.uid}`}
                 actions={renderPills(request, [
                   { label: 'Decline', icon: 'xmark', onPress: () => reject(request.uid), testID: `hub-reject-${request.uid}` },
-                  { label: 'Accept', primary: true, onPress: () => accept(request.uid), testID: `hub-accept-${request.uid}` },
+                  { label: 'Accept', onPress: () => accept(request.uid), testID: `hub-accept-${request.uid}` },
                 ])}
               />
             ))}

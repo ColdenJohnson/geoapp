@@ -85,7 +85,7 @@ export default function ActivityRow({
               onPress={onDecline}
               style={{ width: 40, height: 40, borderRadius: 20 }}
             />
-            <PillButton label="Accept" size="sm" testID={`activity-accept-${item.id}`} disabled={busy} onPress={onAccept} />
+            <PillButton label="Accept" size="sm" variant="secondary" testID={`activity-accept-${item.id}`} disabled={busy} onPress={onAccept} />
           </View>
         )
       ) : thumb ? (

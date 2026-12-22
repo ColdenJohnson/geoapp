@@ -37,7 +37,8 @@ export const photoWidth = (cardWidth) => cardWidth - 2 * (CARD_MARGIN + CARD_FRA
 const MAX_PHOTO_RATIO = 1.25; // 4:5 portrait
 const MIN_PHOTO_RATIO = 1; // square
 // Vertical space a card needs besides its photo: frame, header, two comments + "more", input, gaps.
-const CARD_CHROME = 250;
+const CARD_CHROME = 270;
+const COMMENT_CONTEXT_HEIGHT = 56; // the "commented on" row of comment items, taken from the photo
 // Photo height so one whole card (header, photo, comments, input) fits in `visibleHeight` (the screen minus
 // safe areas and the floating tab bar): 4:5 on tall screens, down to square on short ones.
 export function feedPhotoHeight(cardWidth, visibleHeight) {
@@ -117,7 +118,7 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
             photo={photo}
             itemId={item.id}
             width={w}
-            height={photoHeight}
+            height={isComment ? photoHeight - COMMENT_CONTEXT_HEIGHT : photoHeight}
             disabled={!item?.pin_id}
             onOpen={open}
             onDoubleTap={canReact ? () => react(DUCK) : undefined}

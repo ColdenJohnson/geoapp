@@ -50,14 +50,14 @@ function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProf
                   onPress={() => onAdd?.(item.uid)}
                   disabled={pending}
                   haptic="press"
-                  style={[styles.add, { backgroundColor: pending ? colors.chip : colors.accent }]}
+                  style={[styles.add, { backgroundColor: colors.chip }]}
                   accessibilityLabel={pending ? 'Request sent' : 'Add friend'}
                   testID={`suggestion-add-${item.uid}`}
                 >
                   <IconSymbol
                     name={pending ? 'checkmark' : 'person.badge.plus'}
                     size={14}
-                    color={pending ? colors.textMuted : colors.accentTextOn}
+                    color={pending ? colors.textMuted : colors.text}
                     weight="semibold"
                   />
                 </PressableScale>

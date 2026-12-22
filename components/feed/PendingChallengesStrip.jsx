@@ -10,7 +10,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const CARD_WIDTH = 124;
+const CARD_WIDTH = 136;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 4) / 3);
 
 // Friend challenges waiting on you: cover photo tiles with the sender, the prompt and a small blurred shutter.
@@ -65,7 +65,7 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOp
             >
               <IconSymbol name="xmark" size={11} color={colors.onMedia} weight="bold" />
             </PressableScale>
-            <Text style={[type.label, styles.prompt, { color: colors.onMedia }]} numberOfLines={3}>{ch.prompt}</Text>
+            <Text style={[type.bodyStrong, styles.prompt, { color: colors.onMedia, fontSize: 14, lineHeight: 18 }]} numberOfLines={3}>{ch.prompt}</Text>
             <MediaIconButton
               name="camera.fill"
               size={34}
@@ -112,7 +112,7 @@ function createStyles(colors) {
     prompt: {
       position: 'absolute',
       left: space.s2,
-      right: 48,
+      right: 44,
       bottom: space.s3,
     },
     shutter: {
