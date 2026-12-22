@@ -1,3 +1,4 @@
+/* eslint-env jest */
 import React from 'react';
 import { Text } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
