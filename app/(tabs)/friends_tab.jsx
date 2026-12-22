@@ -19,15 +19,15 @@ import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
 } from '@/hooks/usePushNotifications';
-import { declineQuestChallenge, dismissFriendSuggestion, requestFriend } from '@/lib/api';
+import { dismissFriendSuggestion, requestFriend } from '@/lib/api';
 import {
+  declineChallenge as declineChallengeOptimistic,
   isFeedFailedEmpty,
   isFeedSettledEmpty,
   loadMoreFeed,
   prefetchFeedImages,
   refreshFeed,
   removeFeedSuggestion,
-  removePendingChallenge,
   useFeed,
 } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, openPhotoInstant } from '@/lib/navigation';
@@ -207,8 +207,7 @@ export default function FriendsTabScreen() {
   const declineChallenge = useCallback((challenge) => {
     if (!challenge?.id) return;
     tap();
-    removePendingChallenge(challenge.id);
-    declineQuestChallenge(challenge.id).catch((error) => console.warn('Failed to decline challenge', error));
+    declineChallengeOptimistic(challenge.id);
   }, []);
 
   const addSuggestion = useCallback(async (uid) => {

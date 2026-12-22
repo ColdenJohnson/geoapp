@@ -13,8 +13,7 @@ import Card from '@/components/ui/Card';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
-import { declineQuestChallenge } from '@/lib/api';
-import { removePendingChallenge, useFeed } from '@/lib/feedStore';
+import { declineChallenge, useFeed } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, claimNavigation } from '@/lib/navigation';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -41,11 +40,6 @@ export default function OpenChallenges() {
       },
     });
   }, [router]);
-
-  const decline = useCallback((challenge) => {
-    removePendingChallenge(challenge.id);
-    declineQuestChallenge(challenge.id).catch((error) => console.warn('Failed to decline challenge', error));
-  }, []);
 
   if (!challenges.length) return null;
 
@@ -90,7 +84,7 @@ export default function OpenChallenges() {
                   </View>
                 </PressableScale>
                 <PressableScale
-                  onPress={() => decline(ch)}
+                  onPress={() => declineChallenge(ch.id)}
                   hitSlop={8}
                   style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
                   accessibilityLabel="Decline challenge"

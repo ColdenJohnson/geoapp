@@ -4,12 +4,10 @@ import { useRouter } from 'expo-router';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import OpenChallenges from '@/components/activity/OpenChallenges';
-import { declineQuestChallenge } from '@/lib/api';
-import { removePendingChallenge, useFeed } from '@/lib/feedStore';
+import { declineChallenge, useFeed } from '@/lib/feedStore';
 import { resetNavigationLock } from '@/lib/navigation';
 
-jest.mock('@/lib/api', () => ({ declineQuestChallenge: jest.fn(() => Promise.resolve({ success: true })) }));
-jest.mock('@/lib/feedStore', () => ({ useFeed: jest.fn(), removePendingChallenge: jest.fn() }));
+jest.mock('@/lib/feedStore', () => ({ useFeed: jest.fn(), declineChallenge: jest.fn() }));
 
 const make = (n) => ({
   id: `c${n}`,
@@ -56,7 +54,6 @@ describe('OpenChallenges', () => {
       params: { pinId: 'p1', message: 'Quest 1', created_by_handle: '' },
     });
     fireEvent.press(getByTestId('open-challenge-decline-c1'));
-    expect(removePendingChallenge).toHaveBeenCalledWith('c1');
-    expect(declineQuestChallenge).toHaveBeenCalledWith('c1');
+    expect(declineChallenge).toHaveBeenCalledWith('c1');
   });
 });
