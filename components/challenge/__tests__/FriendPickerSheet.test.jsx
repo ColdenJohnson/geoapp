@@ -12,13 +12,6 @@ jest.mock('@/lib/api', () => ({
   sendQuestChallenge: jest.fn(),
 }));
 
-jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({
-    surface: '#111', bg: '#000', border: '#333', text: '#fff', textMuted: '#999',
-    primary: '#EB0A46', primaryTextOn: '#fff',
-  }),
-}));
-
 const mockFriends = Array.from({ length: 12 }, (_, i) => ({
   uid: `f${i}`,
   handle: `user${i}`,
@@ -103,7 +96,7 @@ describe('FriendPickerSheet', () => {
     await waitFor(() => expect(screen.getByTestId('friend-picker-row-f9')).toBeTruthy());
 
     fireEvent.press(screen.getByTestId('friend-picker-row-f9'));
-    await waitFor(() => expect(screen.getByText('refresh')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('friend-picker-retry-f9')).toBeTruthy());
     expect(screen.queryByTestId('friend-picker-sent-f9')).toBeNull();
   });
 });

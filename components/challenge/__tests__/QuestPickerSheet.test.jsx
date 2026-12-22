@@ -76,8 +76,8 @@ describe('QuestPickerSheet', () => {
 
   it('shows a retry icon on failure', async () => {
     sendQuestChallenge.mockResolvedValue({ success: false, error: 'boom' });
-    const { getByTestId, getByText } = await renderSheet();
+    const { getByTestId } = await renderSheet();
     fireEvent.press(getByTestId('quest-picker-row-p3'));
-    await waitFor(() => expect(getByText('refresh')).toBeTruthy());
+    await waitFor(() => expect(getByTestId('quest-picker-retry-p3')).toBeTruthy());
   });
 });

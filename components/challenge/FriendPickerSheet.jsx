@@ -1,19 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
+import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { sendQuestChallenge } from '@/lib/api';
 import {
@@ -21,10 +7,16 @@ import {
   readRecentChallengeRecipients,
   readSentChallengeUids,
 } from '@/lib/pinChallengeCache';
+import { GroupedFlatList, RowAction, SearchField } from '@/components/challenge/PickerParts';
+import SheetShell from '@/components/challenge/SheetShell';
+import Avatar from '@/components/friends/Avatar';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { success } from '@/lib/haptics';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export const FRIEND_PICKER_DEFAULT_LIMIT = 8;
 
@@ -68,31 +60,9 @@ export function rankFriendsForPicker(friends, query, recentUids = [], limit = FR
   return scored.sort((a, b) => a[0] - b[0]).map(([, friend]) => friend);
 }
 
-function FriendAvatar({ friend, styles }) {
-  if (friend?.photo_url) {
-    return (
-      <Image
-        source={{ uri: friend.photo_url }}
-        style={styles.avatar}
-        cachePolicy="memory-disk"
-        recyclingKey={friend.uid}
-        transition={120}
-      />
-    );
-  }
-  return (
-    <View style={[styles.avatar, styles.avatarFallback]}>
-      <Text style={styles.avatarText}>
-        {(friend?.display_name || friend?.handle || '?').charAt(0).toUpperCase()}
-      </Text>
-    </View>
-  );
-}
-
 export default function FriendPickerSheet({ visible, pinId, prompt, onClose, onSent }) {
   const router = useRouter();
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const { friends } = useContext(AuthContext);
   const [query, setQuery] = useState('');
   const [recentUids, setRecentUids] = useState([]);
@@ -132,237 +102,76 @@ export default function FriendPickerSheet({ visible, pinId, prompt, onClose, onS
     setSentUids((prev) => new Set(prev).add(friend.uid));
     void markChallengeSent(pinId, friend.uid);
     if (result?.code !== 'already_sent') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      success();
       onSent?.(friend);
     }
   }, [onSent, pinId, sentUids, statusByUid]);
 
   const renderRow = useCallback(({ item: friend }) => {
     const sent = sentUids.has(friend.uid);
-    const status = statusByUid[friend.uid];
+    const status = sent ? 'sent' : statusByUid[friend.uid];
     const name = friend.display_name || friend.handle || 'Friend';
     return (
-      <Pressable
+      <PressableScale
         onPress={() => handleSend(friend)}
         disabled={sent || status === 'sending'}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        accessibilityRole="button"
+        haptic="primary"
+        scaleTo={0.985}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 60, paddingHorizontal: space.s4 }}
         accessibilityLabel={sent ? `Challenged ${name}` : `Challenge ${name}`}
         testID={`friend-picker-row-${friend.uid}`}
       >
-        <FriendAvatar friend={friend} styles={styles} />
-        <View style={styles.rowText}>
-          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+        <Avatar user={friend} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.bodyStrong, { color: colors.text }]} numberOfLines={1}>{name}</Text>
           {friend.handle && friend.display_name ? (
-            <Text style={styles.handle} numberOfLines={1}>@{friend.handle}</Text>
+            <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>@{friend.handle}</Text>
           ) : null}
         </View>
-        {status === 'sending' ? (
-          <ActivityIndicator size="small" color={colors.primary} />
-        ) : sent ? (
-          <View style={[styles.action, styles.actionSent]} testID={`friend-picker-sent-${friend.uid}`}>
-            <MaterialIcons name="check" size={18} color={colors.textMuted} />
-          </View>
-        ) : (
-          <View style={styles.action}>
-            <MaterialIcons
-              name={status === 'error' ? 'refresh' : 'send'}
-              size={18}
-              color={colors.primaryTextOn}
-            />
-          </View>
-        )}
-      </Pressable>
+        <RowAction
+          status={status}
+          sentTestID={`friend-picker-sent-${friend.uid}`}
+          retryTestID={`friend-picker-retry-${friend.uid}`}
+        />
+      </PressableScale>
     );
-  }, [colors, handleSend, sentUids, statusByUid, styles]);
+  }, [colors, handleSend, sentUids, statusByUid]);
 
   const hasFriends = Array.isArray(friends) && friends.length > 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={styles.overlay} onPress={onClose} testID="friend-picker-overlay">
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <View style={styles.dragHandle} />
-            {prompt ? (
-              <Text style={styles.prompt} numberOfLines={2}>{prompt}</Text>
-            ) : null}
-            <View style={styles.reward}>
-              <MaterialIcons name="how-to-vote" size={14} color={colors.primary} />
-              <Text style={styles.rewardText}>+1 vote for you both when they complete it</Text>
-            </View>
+    <SheetShell visible={visible} onClose={onClose} overlayTestID="friend-picker-overlay">
+      {prompt ? (
+        <Text style={[type.title, { color: colors.text }]} numberOfLines={2}>{prompt}</Text>
+      ) : null}
+      <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s1, marginBottom: space.s4 }]}>
+        +1 vote for you both when they complete it
+      </Text>
 
-            {!hasFriends ? (
-              <Pressable
-                style={({ pressed }) => [styles.empty, pressed && styles.pressed]}
-                onPress={() => {
-                  onClose?.();
-                  router.push('/friends');
-                }}
-                accessibilityRole="button"
-              >
-                <MaterialIcons name="person-add-alt-1" size={28} color={colors.primary} />
-                <Text style={styles.emptyText}>Add friends</Text>
-              </Pressable>
-            ) : (
-              <>
-                <View style={styles.search}>
-                  <MaterialIcons name="search" size={18} color={colors.textMuted} />
-                  <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder="Search"
-                    placeholderTextColor={colors.textMuted}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    returnKeyType="search"
-                    style={styles.searchInput}
-                    testID="friend-picker-search"
-                  />
-                  {query ? (
-                    <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-                      <MaterialIcons name="close" size={16} color={colors.textMuted} />
-                    </Pressable>
-                  ) : null}
-                </View>
-                <FlatList
-                  data={rows}
-                  keyExtractor={(item) => item.uid}
-                  renderItem={renderRow}
-                  keyboardShouldPersistTaps="handled"
-                  style={styles.list}
-                  ListEmptyComponent={(
-                    <View style={styles.noMatch}>
-                      <MaterialIcons name="search-off" size={22} color={colors.textMuted} />
-                    </View>
-                  )}
-                />
-              </>
-            )}
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+      {!hasFriends ? (
+        <PressableScale
+          style={{ alignItems: 'center', gap: space.s2, paddingVertical: space.s8 }}
+          onPress={() => {
+            onClose?.();
+            router.push('/friends');
+          }}
+          accessibilityLabel="Add friends"
+        >
+          <IconSymbol name="person.badge.plus" size={28} color={colors.textMuted} />
+          <Text style={[type.bodyStrong, { color: colors.text }]}>Add friends</Text>
+        </PressableScale>
+      ) : (
+        <>
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search"
+            autoCapitalize="none"
+            testID="friend-picker-search"
+          />
+          <GroupedFlatList data={rows} keyExtractor={(item) => item.uid} renderItem={renderRow} />
+        </>
+      )}
+    </SheetShell>
   );
-}
-
-function createStyles(colors) {
-  return StyleSheet.create({
-    flex: { flex: 1 },
-    overlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      justifyContent: 'flex-end',
-    },
-    sheet: {
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: radii.lg,
-      borderTopRightRadius: radii.lg,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing['2xl'],
-      maxHeight: '80%',
-    },
-    dragHandle: {
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border,
-      alignSelf: 'center',
-      marginBottom: spacing.md,
-    },
-    prompt: {
-      ...textStyles.titleStrong,
-      color: colors.text,
-    },
-    reward: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      marginTop: 4,
-      marginBottom: spacing.md,
-    },
-    rewardText: {
-      ...textStyles.bodyXs,
-      color: colors.textMuted,
-    },
-    search: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      height: 40,
-      borderRadius: radii.md,
-      backgroundColor: colors.bg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      marginBottom: spacing.xs,
-    },
-    searchInput: {
-      ...textStyles.input,
-      flex: 1,
-      color: colors.text,
-      paddingVertical: 0,
-    },
-    list: { flexGrow: 0 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-    },
-    pressed: { opacity: 0.6 },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.border,
-    },
-    avatarFallback: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-    },
-    rowText: { flex: 1 },
-    name: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-    },
-    handle: {
-      ...textStyles.bodyXs,
-      color: colors.textMuted,
-    },
-    action: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    actionSent: {
-      backgroundColor: 'transparent',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    empty: {
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingVertical: spacing.xl,
-    },
-    emptyText: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-    },
-    noMatch: {
-      alignItems: 'center',
-      paddingVertical: spacing.lg,
-    },
-  });
 }
