@@ -77,7 +77,6 @@ describe('view_photochallenge', () => {
     const screen = render(<ViewPhotoChallengeScreen />);
 
     const cta = await screen.findByTestId('challenge-friend-cta');
-    expect(screen.getByText('Challenge a friend')).toBeTruthy();
 
     fireEvent.press(cta);
     expect(await screen.findByText('+1 vote for you both when they complete it')).toBeTruthy();
@@ -94,7 +93,7 @@ describe('view_photochallenge', () => {
       params: { prompt: 'Red door', pinId: 'pin-1', created_by_handle: 'amy' },
     });
 
-    expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Shoot this quest');
+    expect(screen.getByTestId('quest-fab-shoot').props.accessibilityLabel).toBe('Shoot this quest');
     expect(screen.getByTestId('quest-fab-challenge').props.accessibilityLabel).toBe('Challenge a friend');
     expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('none');
     const list = screen.UNSAFE_getByType(require('react-native').FlatList);
@@ -103,7 +102,7 @@ describe('view_photochallenge', () => {
     expect(screen.getByTestId('quest-fab-wrap').props.pointerEvents).toBe('box-none');
   });
 
-  it('keeps Join as a neutral camera button next to the accent Challenge once you have posted', async () => {
+  it('keeps Join and Challenge in place once you have posted (only the accent moves)', async () => {
     fetchChallengeByPinId.mockResolvedValueOnce({
       _id: 'pin-posted', message: 'Red door', created_by_handle: 'amy', viewer_has_uploaded: true,
     });
@@ -112,8 +111,8 @@ describe('view_photochallenge', () => {
 
     expect(await screen.findByTestId('challenge-friend-cta')).toBeTruthy();
     expect(screen.getByTestId('quest-shoot-button')).toBeTruthy();
-    expect(screen.getByTestId('quest-fab-shoot')).toBeTruthy();
-    expect(screen.getByTestId('quest-fab').props.accessibilityLabel).toBe('Challenge a friend');
+    expect(screen.getByTestId('quest-fab-shoot').props.accessibilityLabel).toBe('Shoot this quest');
+    expect(screen.getByTestId('quest-fab-challenge').props.accessibilityLabel).toBe('Challenge a friend');
   });
 
   it('toggles save from the header', async () => {

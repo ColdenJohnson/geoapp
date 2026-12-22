@@ -1,13 +1,12 @@
 // components/quests/QuestFab.jsx
 // The quest page's header action, collapsed into a small floating pill (bottom-right) once the header card
-// scrolls away. It holds both actions: the accent pill ("Join" until you've posted, then "Challenge") plus a neutral
-// round button for the other one. The accent action is a labelled pill, deliberately NOT the round camera button of
-// the tab bar, so the quest-specific action can't be confused with the global quick-capture button.
+// scrolls away. Same two pills in the same order as the header (Challenge, then Join at the bottom right); only the
+// accent moves (Join until you've posted, then Challenge). Join is a labelled pill, deliberately NOT the round
+// camera button of the tab bar, so the quest-specific action can't be confused with quick capture.
 import React, { useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import IconButton from '@/components/ui/IconButton';
 import PillButton from '@/components/ui/PillButton';
 import { shadows, space } from '@/theme/tokens';
 
@@ -38,41 +37,22 @@ export default function QuestFab({ visible, posted, onShoot, onChallenge }) {
       ]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        {posted ? (
-          <>
-            <IconButton
-              name="camera.fill"
-              size="lg"
-              onPress={onShoot}
-              accessibilityLabel="Shoot this quest"
-              testID="quest-fab-shoot"
-            />
-            <PillButton
-              label="Challenge"
-              icon="paperplane.fill"
-              onPress={onChallenge}
-              accessibilityLabel="Challenge a friend"
-              testID="quest-fab"
-            />
-          </>
-        ) : (
-          <>
-            <IconButton
-              name="paperplane.fill"
-              size="lg"
-              onPress={onChallenge}
-              accessibilityLabel="Challenge a friend"
-              testID="quest-fab-challenge"
-            />
-            <PillButton
-              label="Join"
-              icon="camera.fill"
-              onPress={onShoot}
-              accessibilityLabel="Shoot this quest"
-              testID="quest-fab"
-            />
-          </>
-        )}
+        <PillButton
+          label="Challenge"
+          icon="paperplane.fill"
+          variant={posted ? 'primary' : 'secondary'}
+          onPress={onChallenge}
+          accessibilityLabel="Challenge a friend"
+          testID="quest-fab-challenge"
+        />
+        <PillButton
+          label="Join"
+          icon="camera.fill"
+          variant={posted ? 'secondary' : 'primary'}
+          onPress={onShoot}
+          accessibilityLabel="Shoot this quest"
+          testID="quest-fab-shoot"
+        />
       </View>
     </Animated.View>
   );
