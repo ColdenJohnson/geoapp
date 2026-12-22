@@ -67,6 +67,7 @@ import BottomBar from '@/components/ui/BottomBar';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
+import { REACTION_EMOJIS } from '@/lib/social';
 import { radii, shadows, spacing } from '@/theme/tokens';
 import { textStyles } from '@/theme/typography';
 
@@ -221,7 +222,8 @@ function estimateMentionAnchorOffset(text, mentionStart, inputWidth) {
   return spacing.md + Math.min(innerWidth, column * estimatedCharWidth);
 }
 
-export const REACTION_EMOJIS = ['🔥', '❤️', '😂', '😮', '😋', '🦆', '🫠', '💀', '🏆'];
+// Moved to lib/social (shared with the feed); re-exported so existing imports keep working.
+export { REACTION_EMOJIS };
 
 function applyOptimisticReaction(groups, prevEmoji, nextEmoji, viewerHandle) {
   let updated = groups.map((g) => ({ ...g, reactors: [...(g.reactors || [])] }));
