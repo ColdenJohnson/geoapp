@@ -131,7 +131,7 @@ export default function ChallengeCameraStage({
 
   const capturePhoto = useCallback(async () => {
     if (useDevPhoto) {
-      const asset = Asset.fromModule(require('@/assets/images/Ex_Header.jpg'));
+      const asset = Asset.fromModule(require('@/assets/images/sim_capture.jpg'));
       await asset.downloadAsync();
       // Hand out a disposable copy, like a real capture's temp file, since consumers may move it.
       const devUri = `${FileSystem.cacheDirectory}dev-capture-${Date.now()}.jpg`;
