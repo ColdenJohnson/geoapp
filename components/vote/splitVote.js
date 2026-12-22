@@ -30,20 +30,16 @@ export function resolveSplitVote(offset, velocityX, half) {
 }
 
 // Hold-then-swipe: while a thumb is held (split fully on that photo) the SAME finger slides toward the other side.
-// Needs clear, mostly horizontal travel (a long pull, or a shorter fast flick); sloppy wobble never votes.
+// Past the threshold the held photo shows a PREVIEW of winning; the vote only commits when the finger lifts there.
+// Needs clear, mostly horizontal travel; sloppy wobble never previews.
 export const HOLD_SWIPE_PX = 80; // about the distance from one thumb to the other
-export const HOLD_FLICK_PX = 48;
-export const HOLD_FLICK_VELOCITY = 700; // px/s toward the other side
 export const HOLD_HORIZONTAL_RATIO = 1.5; // |dx| must beat |dy| by this much
 
-// True once the finger has clearly travelled toward the side opposite the held photo (0 = left thumb held).
-export function isHoldSwipe(heldIndex, translationX, translationY, velocityX) {
+// True while the finger is clearly past the threshold toward the side opposite the held photo (0 = left thumb held).
+export function isHoldSwipe(heldIndex, translationX, translationY) {
   'worklet';
   const toward = heldIndex === 0 ? translationX : -translationX; // positive = toward the other side
-  if (toward <= 0 || toward < Math.abs(translationY) * HOLD_HORIZONTAL_RATIO) return false;
-  if (toward >= HOLD_SWIPE_PX) return true;
-  const towardVelocity = heldIndex === 0 ? velocityX : -velocityX;
-  return toward >= HOLD_FLICK_PX && towardVelocity >= HOLD_FLICK_VELOCITY;
+  return toward >= HOLD_SWIPE_PX && toward >= Math.abs(translationY) * HOLD_HORIZONTAL_RATIO;
 }
 
 // 0..1 drag progress toward committing, for the growing side's emphasis.

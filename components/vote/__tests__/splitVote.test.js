@@ -49,29 +49,29 @@ describe('helpers', () => {
 });
 
 describe('isHoldSwipe (hold a thumb, slide toward the other side)', () => {
-  it('votes after a long horizontal pull toward the other side, either direction', () => {
-    expect(isHoldSwipe(0, 90, 0, 0)).toBe(true);
-    expect(isHoldSwipe(1, -90, 10, 0)).toBe(true);
+  it('is past the threshold after a long horizontal pull toward the other side, either direction', () => {
+    expect(isHoldSwipe(0, 90, 0)).toBe(true);
+    expect(isHoldSwipe(1, -90, 10)).toBe(true);
   });
 
-  it('votes on a shorter fast flick toward the other side', () => {
-    expect(isHoldSwipe(0, 55, 0, 900)).toBe(true);
-    expect(isHoldSwipe(1, -55, 0, -900)).toBe(true);
-  });
-
-  it('ignores short or slow movement', () => {
-    expect(isHoldSwipe(0, 30, 0, 900)).toBe(false);
-    expect(isHoldSwipe(0, 60, 0, 200)).toBe(false);
-    expect(isHoldSwipe(1, -60, 0, -200)).toBe(false);
+  it('is not past it for short movement or the threshold edge minus one', () => {
+    expect(isHoldSwipe(0, 30, 0)).toBe(false);
+    expect(isHoldSwipe(0, 79, 0)).toBe(false);
+    expect(isHoldSwipe(0, 80, 0)).toBe(true);
   });
 
   it('ignores movement toward the held side', () => {
-    expect(isHoldSwipe(0, -120, 0, -900)).toBe(false);
-    expect(isHoldSwipe(1, 120, 0, 900)).toBe(false);
+    expect(isHoldSwipe(0, -120, 0)).toBe(false);
+    expect(isHoldSwipe(1, 120, 0)).toBe(false);
   });
 
   it('ignores sloppy diagonal travel', () => {
-    expect(isHoldSwipe(0, 90, 80, 0)).toBe(false);
-    expect(isHoldSwipe(1, -100, -90, -900)).toBe(false);
+    expect(isHoldSwipe(0, 90, 80)).toBe(false);
+    expect(isHoldSwipe(1, -100, -90)).toBe(false);
+  });
+
+  it('cancels when the finger slides back under the threshold', () => {
+    expect(isHoldSwipe(0, 100, 0)).toBe(true);
+    expect(isHoldSwipe(0, 40, 0)).toBe(false);
   });
 });

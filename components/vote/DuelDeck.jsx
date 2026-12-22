@@ -66,6 +66,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const progress = useSharedValue(0);
   const armed = useSharedValue(false);
   const winnerSide = useSharedValue(-1);
+  const preview = useSharedValue(-1); // side whose check shows while a hold-swipe is past the threshold (vote on release)
   const holding = useSharedValue(false); // a thumb is held: the pan must not fight it
   const suppressed = useSharedValue(false); // a pan that began during a hold is ignored until it ends, even after release
   const panning = useSharedValue(false); // the pan is live: a thumb hold must not fight it
@@ -221,6 +222,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
               dividerX={dividerX}
               deckW={deckW}
               winnerSide={winnerSide}
+              preview={preview}
               progress={progress}
               colors={colors}
               styles={styles}
@@ -246,6 +248,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
             deckW={deckW}
             enabled={canVote}
             holding={holding}
+            preview={preview}
             panning={panning}
             committing={committing}
             commit={commit}
@@ -271,7 +274,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
 
 // One half of the split. The photo frame is always full width and slides so the visible crop stays centered
 // on the pane as it resizes; the prompt plate is a fixed half-width block so text never reflows mid-drag.
-function Half({ index, photo, prompt, dividerX, deckW, winnerSide, progress, colors, styles, onPromptPress }) {
+function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, progress, colors, styles, onPromptPress }) {
   const isLeft = index === 0;
   const growSign = isLeft ? 1 : -1;
 
@@ -291,9 +294,10 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, progress, col
     const grow = Math.max(0, dividerX.value * growSign);
     return { opacity: commitProgress(grow, deckW.value / 2) };
   });
-  // Chosen beat: the winner gets a check badge that pops in while the loser has slid away.
+  // Chosen beat (or hold-swipe preview): the winner gets a check badge that pops in while the loser has slid away.
   const badgeStyle = useAnimatedStyle(() => {
-    const p = winnerSide.value === index ? Math.min(1, progress.value * 2.5) : 0;
+    const chosen = winnerSide.value === index ? Math.min(1, progress.value * 2.5) : 0;
+    const p = chosen || (preview.value === index ? 1 : 0);
     return { opacity: p, transform: [{ scale: 0.6 + 0.4 * p }] };
   });
   const plateStyle = useAnimatedStyle(() => ({
@@ -341,7 +345,7 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, progress, col
 
 // Press and hold: the split animates to this photo on the UI thread, release springs it back (no vote).
 // One continuous Pan (active after the hold): the same finger sliding clearly toward the other side votes for this photo.
-function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, committing, commit, armTick, colors, styles }) {
+function Thumb({ index, photo, dividerX, deckW, enabled, holding, preview, panning, committing, commit, armTick, colors, styles }) {
   const growSign = index === 0 ? 1 : -1;
   const hold = Gesture.Pan()
     .enabled(enabled)
@@ -354,12 +358,19 @@ function Thumb({ index, photo, dividerX, deckW, enabled, holding, panning, commi
     })
     .onUpdate((event) => {
       if (!holding.value || committing.value) return;
-      if (isHoldSwipe(index, event.translationX, event.translationY, event.velocityX)) {
-        holding.value = false; // one vote per hold: the finger is still down when the commit settles
-        commit(index);
+      // Preview only: slide back and forth to change your mind; nothing commits until the finger lifts.
+      const next = isHoldSwipe(index, event.translationX, event.translationY) ? index : -1;
+      if (next !== preview.value) {
+        preview.value = next;
+        runOnJS(armTick)();
       }
     })
+    .onEnd((event, success) => {
+      if (!holding.value || committing.value || !success) return;
+      if (isHoldSwipe(index, event.translationX, event.translationY)) commit(index);
+    })
     .onFinalize(() => {
+      preview.value = -1;
       if (!holding.value) return;
       holding.value = false;
       if (!committing.value) dividerX.value = withSpring(0, SPRING_BACK);
