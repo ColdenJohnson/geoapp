@@ -77,4 +77,17 @@ describe('FeedCard social', () => {
     expect(queryByTestId('reaction-pills')).toBeNull();
     expect(getByText('Find a red door')).toBeTruthy();
   });
+
+  it('comment items show the comment and credit the photo owner', () => {
+    const owner = { uid: 'u9', handle: 'bob' };
+    const onOpenProfile = jest.fn();
+    const { getByText, getByTestId } = setup({
+      item: { ...item, type: 'comment', comment_text: 'love this', photo: { ...item.photo, created_by: 'u9', owner } },
+      onOpenProfile,
+    });
+    expect(getByText('love this')).toBeTruthy();
+    expect(getByText("commented on @bob's photo")).toBeTruthy();
+    fireEvent.press(getByTestId('feed-comment-context'));
+    expect(onOpenProfile).toHaveBeenCalledWith('u9');
+  });
 });

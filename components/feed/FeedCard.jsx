@@ -56,6 +56,9 @@ function FeedCard({ item, width, photoHeight, me, onOpen, onOpenQuest, onOpenPro
   const time = formatShortTime(item?.created_at);
   const meta = [sourceLabel, time].filter(Boolean).join(' · ');
   const w = photoWidth(width);
+  // Comment items: the actor is the friend who commented; the photo belongs to its owner.
+  const isComment = item?.type === 'comment' && Boolean(item?.comment_text);
+  const owner = photo?.owner || (photo?.created_by ? { uid: photo.created_by } : null);
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const open = useCallback(() => onOpen?.(item), [item, onOpen]);
@@ -96,6 +99,20 @@ function FeedCard({ item, width, photoHeight, me, onOpen, onOpenQuest, onOpenPro
 
       {hasPhoto ? (
         <>
+          {isComment ? (
+            <PressableScale
+              onPress={() => onOpenProfile?.(owner?.uid)}
+              disabled={!owner?.uid}
+              style={styles.commentedOn}
+              accessibilityLabel={`Commented on ${userHandle(owner)}'s photo`}
+              testID="feed-comment-context"
+            >
+              <Text style={[type.body, { color: colors.text }]} numberOfLines={2}>{item.comment_text}</Text>
+              <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                {owner?.handle || owner?.display_name ? `commented on ${userHandle(owner)}'s photo` : 'commented on a photo'}
+              </Text>
+            </PressableScale>
+          ) : null}
           <FeedPhoto
             photo={photo}
             itemId={item.id}
@@ -160,6 +177,15 @@ function createStyles(colors) {
     spacer: { flex: 1 },
     more: { marginLeft: 'auto', paddingHorizontal: space.s1 },
     questOnly: { padding: space.s3, borderRadius: radii.media, backgroundColor: colors.surfaceRaised },
+    commentedOn: {
+      gap: 2,
+      marginBottom: space.s2,
+      marginHorizontal: space.s1,
+      paddingVertical: space.s2,
+      paddingHorizontal: space.s3,
+      borderRadius: radii.media,
+      backgroundColor: colors.surfaceRaised,
+    },
     social: { gap: space.s2, paddingHorizontal: space.s1, paddingTop: space.s2, paddingBottom: space.s1 },
   });
 }

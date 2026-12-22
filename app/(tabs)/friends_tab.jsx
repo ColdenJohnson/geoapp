@@ -167,7 +167,12 @@ export default function FriendsTabScreen() {
       pinId: item.pin_id,
       photoId: item.photo?._id,
       photo: item.photo
-        ? { ...item.photo, created_by: item.actor?.uid, created_by_handle: item.actor?.handle }
+        ? {
+          ...item.photo,
+          // The photo's owner, not the actor (they differ on comment items).
+          created_by: item.photo.created_by || item.photo.owner?.uid || item.actor?.uid,
+          created_by_handle: item.photo.owner ? item.photo.owner.handle : item.actor?.handle,
+        }
         : null,
       message: item.prompt || '',
     });
