@@ -591,14 +591,12 @@ export default function ActiveChallengesScreen() {
   }, [scopeContentAnim, selectedQuestScope]);
 
   const handleToggleSearch = useCallback(() => {
-    setSearchOpen((open) => {
-      if (open) {
-        setQuestSearchInput('');
-        setForceQuestSearch(false);
-      }
-      return !open;
-    });
-  }, []);
+    if (searchOpen) {
+      setQuestSearchInput('');
+      setForceQuestSearch(false);
+    }
+    setSearchOpen(!searchOpen);
+  }, [searchOpen]);
 
   const handleQueueModeToggle = useCallback(() => {
     setShowSavedQueueHint(false);
