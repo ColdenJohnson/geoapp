@@ -11,6 +11,13 @@ Things deferred during the redesign. Add new items as they come up.
 - **Photo locations for a future map.** Locations are collected quietly, with no UI: one iOS prompt after ~7 days and ~10 photos (`lib/locationConsent.js`), then each upload stores `photo_location` privately on the photo. A map can be built on this data later.
 - **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
 
+## Remove legacy compat: **2027-01-06**
+- Follow step 4 of `geoapp_backend/docs/BACKEND_RELEASES.md`: count `[legacy-compat]` log lines in Cloud Run for the last 7 days. If old builds are near zero, remove it.
+- What it covers: App Store 1.3.4 and 1.3.5 build 329, the pre-redesign builds.
+  - 15 free votes an hour on `/global_duels`, `/global_duel`, `/vote_duel` and `/vote_duel_global`.
+  - The `photo_attribution` profile field.
+- Also remove then: the `/photo/watermark` route and `/friends/activity` (both kept only for old builds); the `items`/`remainingVotes` duel response keys; the `voteToken || token` fallbacks.
+
 ## Deploy checklist (backend → prod)
 - **Deploy branch is now `redesign-v2`** (built on `redesign`): feed reactions/comments/owner, `/activity` + unread, comment edit/delete, reports + hiding reported content, suggestion fixes, `/healthz`. The v2 app (TestFlight 333+) needs it for the feed social data, Notifications, reports and comment edits.
 - New indexes on deploy: PhotoReaction `{photo_id, createdAt}`, Report (partial unique on open reports). New field `UserProfile.activity_seen_at`.
@@ -25,7 +32,8 @@ Things deferred during the redesign. Add new items as they come up.
 - New indexes are built by Mongoose on startup; check they finish on prod.
 - `/photo/watermark` is kept only for old app versions. Remove it once they're gone.
 - `MAX_GLOBAL_VOTES_PER_HOUR` env var is no longer used. Remove it from Cloud Run.
-- Old app versions now get 402 (not 429) when out of votes. They show their locked state from `remainingVotes:0`.
+- Old app builds (no `X-Vote-Wallet` header) keep 15 free votes per hour through `utils/legacyCompat.js`, and get 429 `rate_limited` when they're used up. New builds get 402 `no_votes`.
+- `make_all_pins_public.js` also resets `default_pin_private` on profiles; old builds still show that toggle.
 
 ## Small follow-ups found in QA
 - The quest screen doesn't reload by itself when you come back online, or when a queued upload lands; pull-to-refresh works. Refetch on reconnect.
