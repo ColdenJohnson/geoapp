@@ -144,7 +144,7 @@ export default function ProfileScreen() {
             icon="person.badge.plus"
             label="Friend requests"
             value={incomingCount > 0 ? String(incomingCount) : undefined}
-            onPress={() => router.push('/friends')}
+            onPress={() => router.push({ pathname: '/friends', params: { section: 'requests' } })}
             testID="profile-friends-button"
           />
         </GroupedList>

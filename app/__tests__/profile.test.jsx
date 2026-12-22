@@ -77,7 +77,7 @@ describe('ProfileScreen', () => {
     fireEvent.press(getByTestId('activity-see-all'));
     expect(router.push).toHaveBeenLastCalledWith('/activity');
     fireEvent.press(getByTestId('profile-friends-button'));
-    expect(router.push).toHaveBeenLastCalledWith('/friends');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/friends', params: { section: 'requests' } });
     fireEvent.press(getByTestId('profile-edit-button'));
     expect(router.push).toHaveBeenLastCalledWith('/edit_profile');
   });
