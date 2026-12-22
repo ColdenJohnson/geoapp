@@ -15,7 +15,10 @@ jest.mock('@/hooks/AuthContext', () => {
   return { AuthContext: React.createContext({ user: { uid: 'me' } }) };
 });
 
+jest.mock('@/lib/globalToast', () => ({ showGlobalToast: jest.fn() }));
+
 const { sendQuestChallenge } = require('@/lib/api');
+const { showGlobalToast } = require('@/lib/globalToast');
 const { default: QuestPickerSheet } = require('../QuestPickerSheet');
 
 const friend = { uid: 'f1', handle: 'bo', display_name: 'Bo' };
@@ -74,10 +77,15 @@ describe('QuestPickerSheet', () => {
     expect(queryByText(/already sent/i)).toBeNull();
   });
 
-  it('shows a retry icon on failure', async () => {
-    sendQuestChallenge.mockResolvedValue({ success: false, error: 'boom' });
-    const { getByTestId } = await renderSheet();
+  it('checks instantly, then reverts and toasts when the send ultimately fails', async () => {
+    sendQuestChallenge.mockResolvedValue({ success: false, code: 'rejected', error: 'boom' });
+    const { getByTestId, queryByTestId } = await renderSheet();
     fireEvent.press(getByTestId('quest-picker-row-p3'));
-    await waitFor(() => expect(getByTestId('quest-picker-retry-p3')).toBeTruthy());
+    expect(getByTestId('quest-picker-sent-p3')).toBeTruthy();
+    await waitFor(() => expect(showGlobalToast).toHaveBeenCalled());
+    await act(async () => {});
+    expect(queryByTestId('quest-picker-sent-p3')).toBeNull();
+    expect(showGlobalToast).toHaveBeenCalled();
+    expect(mockStore['challenge_sent_p3'] ? JSON.parse(mockStore['challenge_sent_p3']) : []).toEqual([]);
   });
 });

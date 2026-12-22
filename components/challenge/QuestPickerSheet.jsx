@@ -9,8 +9,7 @@ import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { sendQuestChallenge } from '@/lib/api';
-import { markChallengeSent } from '@/lib/pinChallengeCache';
+import { sendChallengeInBackground } from '@/components/challenge/sendChallenge';
 import { readRankedQuestCache } from '@/lib/questCache';
 import { filterChallengesByPrompt } from '@/lib/questSearch';
 import { success } from '@/lib/haptics';
@@ -51,35 +50,26 @@ export default function QuestPickerSheet({ visible, friend, onClose, onSent }) {
     return query.trim() ? filterChallengesByPrompt(list, query) : list.slice(0, DEFAULT_VISIBLE);
   }, [query, quests]);
 
-  const send = useCallback(async (quest) => {
+  // Instant: check + haptic now, the send (with retries) runs in the background and reverts on failure.
+  const send = useCallback((quest) => {
     const pinId = quest.pinId;
     if (!friend?.uid || statusByPin[pinId]) return;
-    setStatusByPin((prev) => ({ ...prev, [pinId]: 'sending' }));
-    const result = await sendQuestChallenge(pinId, friend.uid);
-    const alreadySent = result?.code === 'already_sent';
-    if (result?.success === false && !alreadySent) {
-      setStatusByPin((prev) => ({ ...prev, [pinId]: 'error' }));
-      return;
-    }
+    success();
     setStatusByPin((prev) => ({ ...prev, [pinId]: 'sent' }));
-    void markChallengeSent(pinId, friend.uid);
-    if (!alreadySent) {
-      success();
-      onSent?.(quest);
-    }
-  }, [friend?.uid, onSent, statusByPin]);
-
-  const retry = useCallback((quest) => {
-    setStatusByPin((prev) => ({ ...prev, [quest.pinId]: undefined }));
-  }, []);
+    void sendChallengeInBackground(pinId, friend, {
+      onRollback: () => setStatusByPin((prev) => ({ ...prev, [pinId]: undefined })),
+    }).then(({ ok, alreadySent }) => {
+      if (ok && !alreadySent) onSent?.(quest);
+    });
+  }, [friend, onSent, statusByPin]);
 
   const renderRow = useCallback(({ item: quest }) => {
     const status = statusByPin[quest.pinId];
     const thumb = quest.teaserThumb || quest.teaserPhoto;
     return (
       <PressableScale
-        onPress={() => (status === 'error' ? retry(quest) : send(quest))}
-        disabled={status === 'sending' || status === 'sent'}
+        onPress={() => send(quest)}
+        disabled={status === 'sent'}
         haptic="primary"
         scaleTo={0.985}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 72, paddingHorizontal: space.s4, paddingVertical: space.s2 }}
@@ -104,11 +94,10 @@ export default function QuestPickerSheet({ visible, friend, onClose, onSent }) {
         <RowAction
           status={status}
           sentTestID={`quest-picker-sent-${quest.pinId}`}
-          retryTestID={`quest-picker-retry-${quest.pinId}`}
         />
       </PressableScale>
     );
-  }, [colors, retry, send, statusByPin]);
+  }, [colors, send, statusByPin]);
 
   return (
     <SheetShell visible={visible} onClose={onClose} overlayTestID="quest-picker-overlay">

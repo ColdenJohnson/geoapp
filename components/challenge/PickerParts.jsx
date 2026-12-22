@@ -2,7 +2,7 @@
 // Small building blocks shared by FriendPickerSheet and QuestPickerSheet: the round search field, the grouped
 // (rounded, inset-divider) list container, and the trailing round action (accent only for the send/confirm).
 import React from 'react';
-import { ActivityIndicator, FlatList, TextInput, View } from 'react-native';
+import { FlatList, TextInput, View } from 'react-native';
 
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -71,22 +71,20 @@ export function GroupedFlatList({ data, keyExtractor, renderItem, empty }) {
   );
 }
 
-// Trailing round action: status 'sending' | 'sent' | 'error' | undefined. Idle is a quiet chip grey (a whole
-// list of accent buttons would shout); accent marks the one that went out.
-export function RowAction({ status, sentTestID, retryTestID }) {
+// Trailing round action: status 'sent' | undefined. Idle is a quiet chip grey (a whole list of accent buttons
+// would shout); accent marks the one that went out. Sends are optimistic, so there is no in-flight state.
+export function RowAction({ status, sentTestID }) {
   const colors = usePalette();
-  if (status === 'sending') return <ActivityIndicator size="small" color={colors.textMuted} />;
   const sent = status === 'sent';
-  const error = status === 'error';
   return (
     <View
-      testID={sent ? sentTestID : error ? retryTestID : undefined}
+      testID={sent ? sentTestID : undefined}
       style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: sent ? colors.accent : colors.chip, alignItems: 'center', justifyContent: 'center' }}
     >
       <IconSymbol
-        name={sent ? 'checkmark' : error ? 'arrow.clockwise' : 'paperplane.fill'}
+        name={sent ? 'checkmark' : 'paperplane.fill'}
         size={15}
-        color={sent ? colors.accentTextOn : error ? colors.danger : colors.text}
+        color={sent ? colors.accentTextOn : colors.text}
         weight="semibold"
       />
     </View>

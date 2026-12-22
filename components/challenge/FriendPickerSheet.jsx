@@ -1,13 +1,9 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { sendQuestChallenge } from '@/lib/api';
-import { resolvePinId, useResolvedPinId } from '@/lib/optimisticPins';
-import {
-  markChallengeSent,
-  readRecentChallengeRecipients,
-  readSentChallengeUids,
-} from '@/lib/pinChallengeCache';
+import { useResolvedPinId } from '@/lib/optimisticPins';
+import { readRecentChallengeRecipients, readSentChallengeUids } from '@/lib/pinChallengeCache';
+import { sendChallengeInBackground } from '@/components/challenge/sendChallenge';
 import { GroupedFlatList, RowAction, SearchField } from '@/components/challenge/PickerParts';
 import SheetShell from '@/components/challenge/SheetShell';
 import Avatar from '@/components/friends/Avatar';
@@ -70,13 +66,11 @@ export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, 
   const [query, setQuery] = useState('');
   const [recentUids, setRecentUids] = useState([]);
   const [sentUids, setSentUids] = useState(() => new Set());
-  const [statusByUid, setStatusByUid] = useState({});
 
   // Fresh search/status each time the sheet opens (not when the quest's id resolves under it).
   useEffect(() => {
     if (!visible) return;
     setQuery('');
-    setStatusByUid({});
     setSentUids(new Set());
   }, [visible]);
 
@@ -98,32 +92,30 @@ export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, 
     [friends, query, recentUids]
   );
 
-  const handleSend = useCallback(async (friend) => {
-    if (!pinId || !friend?.uid || sentUids.has(friend.uid) || statusByUid[friend.uid] === 'sending') return;
-    setStatusByUid((prev) => ({ ...prev, [friend.uid]: 'sending' }));
-    const result = await sendQuestChallenge(pinId, friend.uid);
-    const ok = result?.success !== false || result?.code === 'already_sent';
-    if (!ok) {
-      setStatusByUid((prev) => ({ ...prev, [friend.uid]: 'error' }));
-      return;
-    }
-    setStatusByUid((prev) => ({ ...prev, [friend.uid]: undefined }));
+  // Instant: check + haptic now, the send (with retries) runs in the background and reverts on failure.
+  const handleSend = useCallback((friend) => {
+    if (!pinId || !friend?.uid || sentUids.has(friend.uid)) return;
+    success();
     setSentUids((prev) => new Set(prev).add(friend.uid));
-    void markChallengeSent(resolvePinId(pinId), friend.uid); // sending waited for the real id
-    if (result?.code !== 'already_sent') {
-      success();
-      onSent?.(friend);
-    }
-  }, [onSent, pinId, sentUids, statusByUid]);
+    void sendChallengeInBackground(pinId, friend, {
+      onRollback: () => setSentUids((prev) => {
+        const next = new Set(prev);
+        next.delete(friend.uid);
+        return next;
+      }),
+    }).then(({ ok, alreadySent }) => {
+      if (ok && !alreadySent) onSent?.(friend);
+    });
+  }, [onSent, pinId, sentUids]);
 
   const renderRow = useCallback(({ item: friend }) => {
     const sent = sentUids.has(friend.uid);
-    const status = sent ? 'sent' : statusByUid[friend.uid];
+    const status = sent ? 'sent' : undefined;
     const name = friend.display_name || friend.handle || 'Friend';
     return (
       <PressableScale
         onPress={() => handleSend(friend)}
-        disabled={sent || status === 'sending'}
+        disabled={sent}
         haptic="primary"
         scaleTo={0.985}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 60, paddingHorizontal: space.s4 }}
@@ -140,11 +132,10 @@ export default function FriendPickerSheet({ visible, pinId: routePinId, prompt, 
         <RowAction
           status={status}
           sentTestID={`friend-picker-sent-${friend.uid}`}
-          retryTestID={`friend-picker-retry-${friend.uid}`}
         />
       </PressableScale>
     );
-  }, [colors, handleSend, sentUids, statusByUid]);
+  }, [colors, handleSend, sentUids]);
 
   const hasFriends = Array.isArray(friends) && friends.length > 0;
 

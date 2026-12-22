@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 const mockStore = {};
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -25,7 +25,10 @@ jest.mock('@/hooks/AuthContext', () => {
   return { AuthContext: React.createContext({ friends: mockFriends }) };
 });
 
+jest.mock('@/lib/globalToast', () => ({ showGlobalToast: jest.fn() }));
+
 const { sendQuestChallenge } = require('@/lib/api');
+const { showGlobalToast } = require('@/lib/globalToast');
 const { default: FriendPickerSheet, rankFriendsForPicker } = require('../FriendPickerSheet');
 
 describe('rankFriendsForPicker', () => {
@@ -90,13 +93,21 @@ describe('FriendPickerSheet', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
-  it('keeps the row sendable after a failure', async () => {
-    sendQuestChallenge.mockResolvedValue({ success: false, error: 'boom' });
-    const screen = render(<FriendPickerSheet visible pinId="pin-3" onClose={jest.fn()} />);
-    await waitFor(() => expect(screen.getByTestId('friend-picker-row-f9')).toBeTruthy());
+  it('checks instantly, retries network failures, then reverts and toasts', async () => {
+    jest.useFakeTimers();
+    try {
+      sendQuestChallenge.mockResolvedValue({ success: false, error: 'offline' });
+      const screen = render(<FriendPickerSheet visible pinId="pin-3" onClose={jest.fn()} />);
+      await waitFor(() => expect(screen.getByTestId('friend-picker-row-f9')).toBeTruthy());
 
-    fireEvent.press(screen.getByTestId('friend-picker-row-f9'));
-    await waitFor(() => expect(screen.getByTestId('friend-picker-retry-f9')).toBeTruthy());
-    expect(screen.queryByTestId('friend-picker-sent-f9')).toBeNull();
+      fireEvent.press(screen.getByTestId('friend-picker-row-f9'));
+      expect(screen.getByTestId('friend-picker-sent-f9')).toBeTruthy();
+      await act(async () => { await jest.advanceTimersByTimeAsync(10000); });
+      expect(sendQuestChallenge).toHaveBeenCalledTimes(3);
+      expect(screen.queryByTestId('friend-picker-sent-f9')).toBeNull();
+      expect(showGlobalToast).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
