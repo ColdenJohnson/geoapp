@@ -7,6 +7,7 @@ import { DOUBLE_TAP_MS } from '@/components/feed/FeedPhoto';
 import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
 
 jest.mock('@/lib/api', () => ({ addPhotoReaction: jest.fn(), deletePhotoReaction: jest.fn(), createPhotoComment: jest.fn() }));
+jest.mock('@/lib/actionSheet', () => ({ showActionSheet: jest.fn() }));
 jest.mock('@/lib/feedStore', () => ({
   reactToFeedItem: jest.fn(),
   commentOnFeedItem: jest.fn(),
@@ -78,16 +79,31 @@ describe('FeedCard social', () => {
     expect(getByText('Find a red door')).toBeTruthy();
   });
 
-  it('comment items show the comment and credit the photo owner', () => {
+  it('comment items are a compact row (no full photo) that opens the photo', () => {
     const owner = { uid: 'u9', handle: 'bob' };
-    const onOpenProfile = jest.fn();
-    const { getByText, getByTestId } = setup({
+    const { getByText, getByTestId, queryByTestId, onOpen } = setup({
       item: { ...item, type: 'comment', comment_text: 'love this', photo: { ...item.photo, created_by: 'u9', owner } },
-      onOpenProfile,
     });
     expect(getByText('love this')).toBeTruthy();
-    expect(getByText("commented on @bob's photo")).toBeTruthy();
-    fireEvent.press(getByTestId('feed-comment-context'));
-    expect(onOpenProfile).toHaveBeenCalledWith('u9');
+    expect(getByText(/commented on @bob's photo/)).toBeTruthy();
+    expect(queryByTestId('feed-photo-a')).toBeNull();
+    fireEvent.press(getByTestId('feed-comment-row'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FeedCard menu', () => {
+  const sheet = () => require('@/lib/actionSheet').showActionSheet.mock.calls.at(-1)[0].filter(Boolean).map((a) => a.label);
+
+  it('others\' photos: View profile, View quest, Share, Report', () => {
+    const { getByLabelText } = setup();
+    fireEvent.press(getByLabelText('More'));
+    expect(sheet()).toEqual(['View profile', 'View quest', 'Share', 'Report']);
+  });
+
+  it('own photos have no Report or View profile', () => {
+    const { getByLabelText } = setup({ me: { uid: 'u1' } });
+    fireEvent.press(getByLabelText('More'));
+    expect(sheet()).toEqual(['View quest', 'Share']);
   });
 });

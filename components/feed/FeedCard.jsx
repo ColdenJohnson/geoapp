@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import Avatar, { userHandle } from '@/components/friends/Avatar';
+import FeedCommentRow from '@/components/feed/FeedCommentRow';
 import FeedPhoto from '@/components/feed/FeedPhoto';
 import { CommentInput, InlineComments, ReactionPicker, ReactionPills } from '@/components/social';
 import Card from '@/components/ui/Card';
@@ -12,7 +13,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
 import { showActionSheet } from '@/lib/actionSheet';
 import { shareQuest } from '@/lib/shareQuest';
-import { DUCK } from '@/lib/social';
+import { DUCK, reportWithReason } from '@/lib/social';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -38,7 +39,6 @@ const MAX_PHOTO_RATIO = 1.25; // 4:5 portrait
 const MIN_PHOTO_RATIO = 1; // square
 // Vertical space a card needs besides its photo: frame, header, two comments + "more", input, gaps.
 const CARD_CHROME = 270;
-const COMMENT_CONTEXT_HEIGHT = 56; // the "commented on" row of comment items, taken from the photo
 // Photo height so one whole card (header, photo, comments, input) fits in `visibleHeight` (the screen minus
 // safe areas and the floating tab bar): 4:5 on tall screens, down to square on short ones.
 export function feedPhotoHeight(cardWidth, visibleHeight) {
@@ -47,7 +47,7 @@ export function feedPhotoHeight(cardWidth, visibleHeight) {
   return Math.round(Math.min(w * MAX_PHOTO_RATIO, Math.max(w * MIN_PHOTO_RATIO, fit)));
 }
 
-function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile }) {
+function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile, onToast }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
@@ -59,19 +59,27 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
   const w = photoWidth(width);
   // Comment items: the actor is the friend who commented; the photo belongs to its owner.
   const isComment = item?.type === 'comment' && Boolean(item?.comment_text);
-  const owner = photo?.owner || (photo?.created_by ? { uid: photo.created_by } : null);
+  const ownerUid = photo?.owner?.uid || photo?.created_by || item?.actor?.uid;
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const open = useCallback(() => onOpen?.(item), [item, onOpen]);
   const react = useCallback((emoji) => { reactToFeedItem(item.id, emoji); }, [item?.id]);
   const openMenu = useCallback(() => {
+    const mine = Boolean(me?.uid && ownerUid === me.uid);
     showActionSheet([
+      ownerUid && !mine ? { label: 'View profile', onPress: () => onOpenProfile?.(ownerUid) } : null,
       item?.pin_id ? { label: 'View quest', onPress: () => onOpenQuest?.(item) } : null,
-      item?.actor?.uid ? { label: 'View profile', onPress: () => onOpenProfile?.(item.actor.uid) } : null,
-      item?.pin_id ? { label: 'Share quest', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
+      item?.pin_id ? { label: 'Share', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
+      canReact && !mine
+        ? { label: 'Report', onPress: () => reportWithReason('photo', photo._id, (ok) => onToast?.(ok ? 'Reported' : 'Failed to report.')) }
+        : null,
     ]);
-  }, [item, onOpenProfile, onOpenQuest]);
+  }, [canReact, item, me?.uid, onOpenProfile, onOpenQuest, onToast, ownerUid, photo?._id]);
   const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me, commentCallbacks); }, [item?.id, me, commentCallbacks]);
+
+  if (isComment && hasPhoto) {
+    return <FeedCommentRow item={item} time={formatShortTime(item?.created_at)} onOpen={onOpen} onOpenProfile={onOpenProfile} />;
+  }
 
   return (
     <Card radius="card" style={styles.card} testID={`feed-card-${item?.id}`}>
@@ -100,25 +108,11 @@ function FeedCard({ item, width, photoHeight, me, commentCallbacks, onOpen, onOp
 
       {hasPhoto ? (
         <>
-          {isComment ? (
-            <PressableScale
-              onPress={() => onOpenProfile?.(owner?.uid)}
-              disabled={!owner?.uid}
-              style={styles.commentedOn}
-              accessibilityLabel={`Commented on ${userHandle(owner)}'s photo`}
-              testID="feed-comment-context"
-            >
-              <Text style={[type.body, { color: colors.text }]} numberOfLines={2}>{item.comment_text}</Text>
-              <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>
-                {owner?.handle || owner?.display_name ? `commented on ${userHandle(owner)}'s photo` : 'commented on a photo'}
-              </Text>
-            </PressableScale>
-          ) : null}
           <FeedPhoto
             photo={photo}
             itemId={item.id}
             width={w}
-            height={isComment ? photoHeight - COMMENT_CONTEXT_HEIGHT : photoHeight}
+            height={photoHeight}
             disabled={!item?.pin_id}
             onOpen={open}
             onDoubleTap={canReact ? () => react(DUCK) : undefined}
@@ -178,15 +172,6 @@ function createStyles(colors) {
     spacer: { flex: 1 },
     more: { marginLeft: 'auto', paddingHorizontal: space.s1 },
     questOnly: { padding: space.s3, borderRadius: radii.media, backgroundColor: colors.surfaceRaised },
-    commentedOn: {
-      gap: 2,
-      marginBottom: space.s2,
-      marginHorizontal: space.s1,
-      paddingVertical: space.s2,
-      paddingHorizontal: space.s3,
-      borderRadius: radii.media,
-      backgroundColor: colors.surfaceRaised,
-    },
     social: { gap: space.s2, paddingHorizontal: space.s1, paddingTop: space.s2, paddingBottom: space.s1 },
   });
 }

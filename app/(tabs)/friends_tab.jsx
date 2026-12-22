@@ -70,6 +70,7 @@ function FeedSkeleton({ width, photoHeight, styles }) {
 }
 
 export default function FriendsTabScreen() {
+  useEffect(() => { console.log("NAVDBG feed mount"); return () => console.log("NAVDBG feed unmount"); }, []); // NAVDBG
   const {
     user,
     profile,
@@ -268,9 +269,10 @@ export default function FriendsTabScreen() {
         onOpen={openItem}
         onOpenQuest={openQuest}
         onOpenProfile={openProfile}
+        onToast={showToast}
       />
     );
-  }, [addSuggestion, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
+  }, [addSuggestion, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, photoHeight, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
