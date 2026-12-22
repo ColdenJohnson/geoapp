@@ -1,20 +1,19 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
 
+import { achievementSymbol } from '@/components/profile/achievementSymbols';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PillButton from '@/components/ui/PillButton';
+import { usePalette } from '@/hooks/usePalette';
 import { getAchievementDefinition } from '@/lib/achievements';
+import { success } from '@/lib/haptics';
 import { areRewardPopupsHeld, holdVoteRewards, subscribeVoteRewards } from '@/lib/voteWallet';
-import { radii, spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
-export function AchievementCelebrationModal({
-  achievement,
-  achievementCatalog,
-  colors,
-  visible,
-  onClose,
-}) {
+// Minimal "achievement unlocked" card: accent badge, name, one button. No confetti.
+export function AchievementCelebrationModal({ achievement, achievementCatalog, visible, onClose }) {
+  const colors = usePalette();
   const definition = getAchievementDefinition(achievementCatalog, achievement?.id);
   // Waits while /vote_now is open, like the "+1 vote" pop-up.
   const held = useSyncExternalStore(subscribeVoteRewards, areRewardPopupsHeld);
@@ -26,44 +25,27 @@ export function AchievementCelebrationModal({
   useEffect(() => (pending ? holdVoteRewards() : undefined), [pending]);
 
   useEffect(() => {
-    if (showing) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    if (showing) success();
   }, [showing, achievement]);
 
   if (!definition) {
     return null;
   }
 
-  const achievementLabel = definition.label;
-  const achievementIcon = definition.icon;
-
   return (
-    <Modal
-      animationType="fade"
-      transparent={true}
-      visible={showing}
-      onRequestClose={onClose}
-    >
-      <View style={styles.backdrop}>
+    <Modal animationType="fade" transparent visible={showing} onRequestClose={onClose}>
+      <View style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.badgeWrap, { backgroundColor: colors.primary }]}>
-            <MaterialIcons name={achievementIcon} size={34} color={colors.primaryTextOn} />
+        <View style={[styles.card, { backgroundColor: colors.surface }]}>
+          <View style={[styles.badge, { backgroundColor: colors.accent }]}>
+            <IconSymbol name={achievementSymbol(definition.icon)} size={34} color={colors.accentTextOn} weight="semibold" />
           </View>
-          <Text style={[styles.eyebrow, { color: colors.textMuted }]}>Achievement unlocked</Text>
-          <Text style={[styles.title, { color: colors.text }]}>{achievementLabel}</Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            Nice work. Now back to Questing!
-          </Text>
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: colors.primary },
-              pressed && styles.buttonPressed,
-            ]}
-            onPress={onClose}
-          >
-            <Text style={[styles.buttonText, { color: colors.primaryTextOn }]}>Sweet</Text>
-          </Pressable>
+          <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s4 }]}>Achievement unlocked</Text>
+          <Text style={[type.displayM, styles.title, { color: colors.text }]}>{definition.label}</Text>
+          {definition.description ? (
+            <Text style={[type.body, styles.body, { color: colors.textMuted }]}>{definition.description}</Text>
+          ) : null}
+          <PillButton label="Nice" onPress={onClose} style={styles.button} />
         </View>
       </View>
     </Modal>
@@ -71,57 +53,17 @@ export function AchievementCelebrationModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    backgroundColor: 'rgba(26, 26, 26, 0.42)',
-  },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6 },
   card: {
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 340,
     alignItems: 'center',
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing['2xl'],
-    paddingBottom: spacing.xl,
+    borderRadius: radii.card,
+    paddingHorizontal: space.s6,
+    paddingVertical: space.s8,
   },
-  badgeWrap: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  eyebrow: {
-    ...textStyles.eyebrow,
-    marginBottom: spacing.xs,
-  },
-  title: {
-    ...textStyles.heading,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  body: {
-    ...textStyles.body,
-    textAlign: 'center',
-    marginBottom: spacing.xl,
-  },
-  button: {
-    minWidth: 140,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.round,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  buttonPressed: {
-    opacity: 0.84,
-  },
-  buttonText: {
-    ...textStyles.button,
-  },
+  badge: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
+  title: { textAlign: 'center', marginTop: 2 },
+  body: { textAlign: 'center', marginTop: space.s2 },
+  button: { alignSelf: 'stretch', marginTop: space.s6 },
 });
