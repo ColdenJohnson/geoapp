@@ -131,6 +131,21 @@ describe('view_photo', () => {
     await waitFor(() => expect(addPhotoReaction).toHaveBeenCalledWith('photo-1', '😋'));
   });
 
+  it('a failed earlier reaction does not roll back over a newer one', async () => {
+    let failFirst;
+    addPhotoReaction.mockImplementationOnce(() => new Promise((resolve) => { failFirst = resolve; }));
+    addPhotoReaction.mockImplementationOnce(async () => true);
+    const screen = render(<ViewPhotoScreen />);
+    fireEvent.press(await screen.findByLabelText('React'));
+    fireEvent.press(await screen.findByTestId('reaction-option-❤️'));
+    fireEvent.press(await screen.findByLabelText('React'));
+    fireEvent.press(await screen.findByTestId('reaction-option-🔥'));
+    await act(async () => { failFirst(false); });
+    await waitFor(() => expect(addPhotoReaction).toHaveBeenCalledWith('photo-1', '🔥'));
+    expect(screen.getByTestId('reaction-pill-🔥')).toBeTruthy();
+    expect(screen.queryByTestId('reaction-pill-❤️')).toBeNull();
+  });
+
   it('shows the quest prompt chip and the full comment list', async () => {
     const { fetchPhotoComments } = require('@/lib/api');
     fetchPhotoComments.mockResolvedValueOnce([

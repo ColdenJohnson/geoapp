@@ -41,6 +41,7 @@ import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { showActionSheet } from '@/lib/actionSheet';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
+import { setFeedPhotoReactions } from '@/lib/feedStore';
 import { goBackOrHome } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
 import { shareQuest } from '@/lib/shareQuest';
@@ -140,9 +141,18 @@ export default function ViewPhotoScreen() {
     isMountedRef.current = false;
   }, []);
 
+  const reactionRef = useRef({ reactions: [], my_reaction: null });
+  const applyReaction = useCallback((state) => {
+    reactionRef.current = state;
+    setReactions(state.reactions);
+    setMyReaction(state.my_reaction);
+    setFeedPhotoReactions(selectedPhotoId, state);
+  }, [selectedPhotoId]);
+
   // Reactions for the selected photo; reset while switching photos.
   useEffect(() => {
     let cancelled = false;
+    reactionRef.current = { reactions: [], my_reaction: null };
     setReactions([]);
     setMyReaction(null);
     setReactionPickerVisible(false);
@@ -153,14 +163,18 @@ export default function ViewPhotoScreen() {
 
     fetchPhotoReactions(selectedPhotoId).then((data) => {
       if (cancelled) return;
-      setReactions(reactionsFromGroups(data?.groups));
-      setMyReaction(typeof data?.viewer_emoji === 'string' ? data.viewer_emoji : null);
+      // Keep the viewer's own pending change if they reacted before this load finished.
+      if (reactionRef.current.my_reaction) return;
+      applyReaction({
+        reactions: reactionsFromGroups(data?.groups),
+        my_reaction: typeof data?.viewer_emoji === 'string' ? data.viewer_emoji : null,
+      });
     }).catch((error) => {
       console.error('Failed to load reactions for photo', selectedPhotoId, error);
     });
 
     return () => { cancelled = true; };
-  }, [selectedPhotoId, selectedPhotoCanComment]);
+  }, [applyReaction, selectedPhotoId, selectedPhotoCanComment]);
 
   useEffect(() => {
     if (pinId && selectedPhotoId) return;
@@ -178,13 +192,14 @@ export default function ViewPhotoScreen() {
     goBackOrHome(router);
   }, [loading, photoSourceSettled, router, selectedPhoto, selectedPhotoId, showToast]);
 
-  // One reaction per photo: `emoji` replaces yours, null removes it. Optimistic, rolled back on failure.
+  // One reaction per photo: `emoji` replaces yours, null removes it. Optimistic; on failure it rolls back
+  // only if nobody (a later tap) has changed the reaction since, like the feed does.
   const handleReact = useCallback(async (emoji) => {
     if (!selectedPhotoId) return;
-    const prev = { reactions, my_reaction: myReaction };
-    const next = applyReactionChange(reactions, myReaction, emoji);
-    setReactions(next.reactions);
-    setMyReaction(next.my_reaction);
+    const prev = reactionRef.current;
+    const target = emoji || null;
+    if (prev.my_reaction === target) return;
+    applyReaction(applyReactionChange(prev.reactions, prev.my_reaction, emoji));
 
     let ok = false;
     try {
@@ -193,11 +208,10 @@ export default function ViewPhotoScreen() {
       console.error('Failed to set reaction', error);
     }
     if (!ok && isMountedRef.current) {
-      setReactions(prev.reactions);
-      setMyReaction(prev.my_reaction);
+      if (reactionRef.current.my_reaction === target) applyReaction(prev);
       showToast('Failed to update reaction.', 2500);
     }
-  }, [myReaction, reactions, selectedPhotoId, showToast]);
+  }, [applyReaction, selectedPhotoId, showToast]);
 
   // Double tap always lands on the duck (it never removes a reaction, like a "like").
   const handleDoubleTap = useCallback(() => {
