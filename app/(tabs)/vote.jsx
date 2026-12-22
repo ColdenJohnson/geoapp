@@ -1,15 +1,17 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { voteGlobalDuel } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
 import DuelDeck from '@/components/vote/DuelDeck';
-import { useBottomTabOverflow } from '@/components/ui/TabBarBackground';
-import { textStyles } from '@/theme/typography';
+import IconButton from '@/components/ui/IconButton';
+import PillButton from '@/components/ui/PillButton';
+import { useTabBarInset } from '@/components/ui/tabBarMetrics';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 import {
   advanceGlobalDuelQueue,
   ensurePreloadedGlobalDuels,
@@ -20,40 +22,18 @@ import {
 } from '@/lib/globalDuelQueue';
 import { getVoteBalance, refreshVoteWallet, setVoteBalance, subscribeVoteWallet } from '@/lib/voteWallet';
 
-function pickFirstNonEmpty(...values) {
-  for (const value of values) {
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return '';
-}
-
-function getVoteSessionTitle(photos) {
-  const prompts = Array.from(
-    new Set(
-      (Array.isArray(photos) ? photos : [])
-        .map((photo) => pickFirstNonEmpty(photo?.message, photo?.challenge_prompt, photo?.prompt))
-        .filter(Boolean)
-    )
-  );
-  return { top: prompts[0] || null, bottom: prompts[1] || null };
-}
-
 export default function GlobalVoteScreen() {
   const router = useRouter();
   const duel = useSyncExternalStore(subscribeGlobalDuelPool, getCurrentGlobalDuelPair);
   const refilling = useSyncExternalStore(subscribeGlobalDuelPool, isGlobalDuelPoolRefilling);
   const balance = useSyncExternalStore(subscribeVoteWallet, getVoteBalance);
   const isScreenFocused = useIsFocused();
-  const insets = useSafeAreaInsets();
-  const bottomTabOverflow = useBottomTabOverflow();
-  const voteBottomPadding = Math.max(0, insets.bottom + bottomTabOverflow);
+  const tabBarInset = useTabBarInset();
+  const [votedCount, setVotedCount] = useState(0);
 
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const photos = useMemo(() => (Array.isArray(duel?.photos) ? duel.photos : []), [duel]);
-  const sessionTitle = useMemo(() => getVoteSessionTitle(photos), [photos]);
 
   // Top up on focus only (the queue backs off after empty/failed refills); an empty pool shows a
   // manual retry. Advancing past a pair also triggers a refill when the pool runs low.
@@ -73,6 +53,7 @@ export default function GlobalVoteScreen() {
       if (!active || !winner?._id || !loser?._id) return;
 
       advanceGlobalDuelQueue();
+      setVotedCount((count) => count + 1);
       if (Number.isFinite(balance)) setVoteBalance(balance - 1);
       // The next pair is already on screen; the vote submits in the background.
       const result = await voteGlobalDuel({
@@ -97,35 +78,34 @@ export default function GlobalVoteScreen() {
   );
 
   const balanceChip = Number.isFinite(balance) ? (
-    <View style={styles.balanceChip} accessibilityLabel={`${balance} votes`}>
-      <MaterialIcons name="how-to-vote" size={16} color={colors.primary} />
-      <Text style={styles.balanceText}>{balance}</Text>
+    <View style={styles.chip} accessibilityLabel={`${balance} votes`}>
+      <MaterialIcons name="how-to-vote" size={16} color={colors.text} />
+      <Text style={styles.chipText}>{balance}</Text>
     </View>
   ) : null;
+
+  const progressChip = (
+    <View style={styles.chip} accessibilityLabel={`${votedCount} voted this session`} testID="vote-progress">
+      <MaterialIcons name="check-circle" size={16} color={colors.textMuted} />
+      <Text style={styles.chipText}>{votedCount}</Text>
+    </View>
+  );
 
   let body;
   if (balance === 0) {
     body = (
       <View style={styles.centered} testID="vote-locked">
         <View style={styles.lockBadge}>
-          <MaterialIcons name="lock" size={34} color={colors.primary} />
+          <MaterialIcons name="lock" size={28} color={colors.text} />
         </View>
-        <Text style={styles.lockedText}>Unlock votes by completing quests or challenging friends</Text>
+        <Text style={[type.displayM, styles.lockedText]}>Unlock votes by completing quests or challenging friends</Text>
         <View style={styles.lockedActions}>
-          <Pressable
-            accessibilityLabel="Go to quests"
-            style={styles.lockedAction}
-            onPress={() => router.navigate('/(tabs)/active_challenges')}
-          >
-            <MaterialIcons name="local-fire-department" size={26} color={colors.primaryTextOn} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Challenge a friend"
-            style={styles.lockedAction}
+          <PillButton label="Go to quests" onPress={() => router.navigate('/(tabs)/active_challenges')} />
+          <PillButton
+            label="Challenge a friend"
+            variant="secondary"
             onPress={() => router.navigate('/(tabs)/friends_tab')}
-          >
-            <MaterialIcons name="group-add" size={26} color={colors.primaryTextOn} />
-          </Pressable>
+          />
         </View>
       </View>
     );
@@ -133,11 +113,11 @@ export default function GlobalVoteScreen() {
     body = (
       <View style={styles.centered}>
         {refilling ? (
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.textMuted} />
         ) : (
-          <Pressable accessibilityLabel="Retry" onPress={() => ensurePreloadedGlobalDuels({ force: true })}>
-            <MaterialIcons name="refresh" size={36} color={colors.textMuted} />
-          </Pressable>
+          <IconButton size="lg" accessibilityLabel="Retry" onPress={() => ensurePreloadedGlobalDuels({ force: true })}>
+            <MaterialIcons name="refresh" size={26} color={colors.text} />
+          </IconButton>
         )}
       </View>
     );
@@ -147,48 +127,22 @@ export default function GlobalVoteScreen() {
     body = null;
   } else {
     body = (
-      <View style={styles.voteStage}>
-        <View style={styles.deckStage}>
-          <DuelDeck
-            pair={photos}
-            renderId={duel?.pairKey}
-            voteToken={duel?.voteToken}
-            onVote={chooseByIndex}
-            deckStyle={styles.deckArea}
-            renderMeta={(photo, photoIndex) => (
-              <View style={[styles.meta, photoIndex === 1 && styles.metaRight]}>
-                <MaterialIcons name="emoji-events" size={14} color="#FFFFFF" />
-                <Text style={styles.metaElo}>
-                  {Number.isFinite(photo?.global_elo) ? Math.round(photo.global_elo) : 1000}
-                </Text>
-              </View>
-            )}
-          />
-        </View>
-
-        <View style={[styles.bottomChrome, { paddingBottom: voteBottomPadding + 16 }]}>
-          {sessionTitle.top ? (
-            <Text style={styles.sessionTitle} numberOfLines={1}>
-              {sessionTitle.top}
-            </Text>
-          ) : null}
-          {sessionTitle.bottom ? (
-            <>
-              <Text style={styles.sessionVs}>vs</Text>
-              <Text style={styles.sessionTitle} numberOfLines={1}>
-                {sessionTitle.bottom}
-              </Text>
-            </>
-          ) : null}
-        </View>
-      </View>
+      <DuelDeck
+        pair={photos}
+        onVote={chooseByIndex}
+        style={[styles.deck, { paddingBottom: tabBarInset + space.s2 }]}
+      />
     );
   }
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <View style={styles.topChrome}>{balanceChip}</View>
+        <View style={styles.topBar}>
+          {balanceChip}
+          <View style={styles.spacer} />
+          {balance === 0 ? null : progressChip}
+        </View>
         {body}
       </View>
     </SafeAreaView>
@@ -197,106 +151,36 @@ export default function GlobalVoteScreen() {
 
 function createStyles(colors) {
   return StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.surface },
-    container: {
-      flex: 1,
-      backgroundColor: colors.surface,
-    },
-    voteStage: { flex: 1, backgroundColor: colors.surface },
-    topChrome: {
-      height: 44,
-      paddingHorizontal: 16,
+    safe: { flex: 1, backgroundColor: colors.canvas },
+    container: { flex: 1, backgroundColor: colors.canvas },
+    topBar: {
+      height: 52,
+      paddingHorizontal: space.s4,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'flex-end',
     },
-    balanceChip: {
+    spacer: { flex: 1 },
+    chip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 14,
-      backgroundColor: colors.bg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      gap: 6,
+      height: 36,
+      paddingHorizontal: space.s3,
+      borderRadius: radii.full,
+      backgroundColor: colors.chip,
     },
-    balanceText: {
-      ...textStyles.bodySmallBold,
-      color: colors.text,
-    },
-    deckStage: {
-      flex: 1,
-      width: '100%',
-      backgroundColor: colors.surface,
-      justifyContent: 'center',
-    },
-    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 32 },
+    chipText: { ...type.label, color: colors.text },
+    deck: { flex: 1 },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s5, paddingHorizontal: space.s8 },
     lockBadge: {
-      width: 76,
-      height: 76,
-      borderRadius: 38,
+      width: 72,
+      height: 72,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.bg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      backgroundColor: colors.chip,
     },
-    lockedText: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-      textAlign: 'center',
-      lineHeight: 22,
-      maxWidth: 260,
-    },
-    lockedActions: { flexDirection: 'row', gap: 20, marginTop: 4 },
-    lockedAction: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    deckArea: {
-      flex: 1,
-      width: '100%',
-      backgroundColor: colors.surface,
-    },
-    meta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      alignSelf: 'flex-start',
-    },
-    metaRight: {
-      alignSelf: 'flex-end',
-    },
-    metaElo: {
-      ...textStyles.bodySmallBold,
-      color: '#FFFFFF',
-    },
-    sessionTitle: {
-      ...textStyles.title,
-      color: colors.text,
-      textAlign: 'center',
-      width: '100%',
-      paddingHorizontal: 28,
-      letterSpacing: 0.2,
-    },
-    sessionVs: {
-      ...textStyles.bodySmall,
-      color: colors.primary,
-      textAlign: 'center',
-      textTransform: 'lowercase',
-      fontWeight: '400',
-      letterSpacing: 0.2,
-    },
-    bottomChrome: {
-      alignItems: 'center',
-      paddingTop: 12,
-      paddingHorizontal: 16,
-      gap: 2,
-    },
+    lockedText: { color: colors.text, textAlign: 'center' },
+    lockedActions: { alignItems: 'center', gap: space.s2, marginTop: space.s2 },
   });
 }

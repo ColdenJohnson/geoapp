@@ -9,7 +9,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 jest.mock('@/hooks/usePalette', () => ({
-  usePalette: () => ({ surface: '#111', bg: '#000', border: '#222', text: '#fff', textMuted: '#aaa', primary: '#f00', primaryTextOn: '#fff' }),
+  usePalette: () => ({ canvas: '#000', surface: '#111', scrim: '#000', text: '#fff', textMuted: '#aaa', accent: '#f00', accentTextOn: '#fff' }),
 }));
 
 jest.mock('@/lib/globalDuelQueue', () => ({

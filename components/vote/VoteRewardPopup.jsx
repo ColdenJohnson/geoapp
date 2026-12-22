@@ -2,7 +2,6 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -14,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { usePalette } from '@/hooks/usePalette';
+import * as haptics from '@/lib/haptics';
 import { ensurePreloadedGlobalDuels, hydrateGlobalDuelPool } from '@/lib/globalDuelQueue';
 import { ensurePostUploadStash, hydratePostUploadStash } from '@/lib/postUploadDuels';
 import {
@@ -24,7 +24,8 @@ import {
   showVoteReward,
   subscribeVoteRewards,
 } from '@/lib/voteWallet';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export { showVoteReward };
 
@@ -88,7 +89,7 @@ function RewardCard({ reward }) {
   const plusScale = useSharedValue(0.4);
 
   useEffect(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    haptics.success();
     opacity.value = withTiming(1, { duration: 160 });
     scale.value = withSpring(1, { damping: 12, stiffness: 180 });
     plusY.value = withDelay(120, withSpring(0, { damping: 10, stiffness: 160 }));
@@ -116,7 +117,7 @@ function RewardCard({ reward }) {
           {avatar ? (
             <Image source={{ uri: avatar }} style={styles.avatar} cachePolicy="memory-disk" transition={120} />
           ) : (
-            <MaterialIcons name="how-to-vote" size={34} color={colors.primaryTextOn} />
+            <MaterialIcons name="how-to-vote" size={30} color={colors.accentTextOn} />
           )}
         </View>
         <Animated.Text style={[styles.plus, plusStyle]}>
@@ -138,44 +139,31 @@ function createStyles(colors) {
       ...StyleSheet.absoluteFillObject,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(0, 0, 0, 0.45)',
+      backgroundColor: colors.scrim,
       zIndex: 1000,
     },
     card: {
       minWidth: 220,
       maxWidth: 300,
       alignItems: 'center',
-      paddingVertical: 26,
-      paddingHorizontal: 24,
-      borderRadius: 28,
-      backgroundColor: colors.bg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      gap: 10,
-      shadowColor: '#000',
-      shadowOpacity: 0.3,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 12 },
-      elevation: 16,
+      paddingVertical: space.s6,
+      paddingHorizontal: space.s6,
+      borderRadius: radii.card,
+      backgroundColor: colors.surface,
+      gap: space.s2,
     },
     iconWrap: {
-      width: 68,
-      height: 68,
-      borderRadius: 34,
+      width: 64,
+      height: 64,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.primary,
+      backgroundColor: colors.accent,
       overflow: 'hidden',
+      marginBottom: space.s1,
     },
-    avatar: { width: 68, height: 68 },
-    plus: {
-      ...textStyles.accentTitle,
-      color: colors.primary,
-    },
-    label: {
-      ...textStyles.bodySmallStrong,
-      color: colors.text,
-      textAlign: 'center',
-    },
+    avatar: { width: 64, height: 64 },
+    plus: { ...type.displayL, color: colors.text },
+    label: { ...type.meta, color: colors.textMuted, textAlign: 'center' },
   });
 }

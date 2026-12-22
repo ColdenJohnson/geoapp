@@ -28,8 +28,6 @@ jest.mock('@react-navigation/native', () => {
   };
 });
 
-jest.mock('@/components/ui/TabBarBackground', () => ({ useBottomTabOverflow: () => 0 }));
-
 jest.mock('@/hooks/usePalette', () => ({
   usePalette: () => ({
     surface: '#111', bg: '#000', border: '#222', text: '#fff', textMuted: '#aaa', primary: '#f00', primaryTextOn: '#fff',
@@ -40,13 +38,12 @@ jest.mock('@/hooks/usePalette', () => ({
 jest.mock('@/components/vote/DuelDeck', () => {
   const React = require('react');
   const { Pressable, Text, View } = require('react-native');
-  return function MockDuelDeck({ pair, onVote, renderMeta }) {
+  return function MockDuelDeck({ pair, onVote }) {
     return (
       <View testID="duel-deck">
         {pair.map((photo, i) => (
           <Pressable key={photo._id} testID={`pick-${photo._id}`} onPress={() => onVote(i, pair)}>
             <Text>{photo._id}</Text>
-            {renderMeta ? renderMeta(photo, i) : null}
           </Pressable>
         ))}
       </View>
@@ -120,7 +117,6 @@ describe('vote tab', () => {
     expect(screen.getByTestId('pick-a')).toBeTruthy();
     expect(screen.getByText('5')).toBeTruthy();
     expect(screen.getByText('how-to-vote')).toBeTruthy();
-    expect(screen.getByText('Best sunset')).toBeTruthy();
     expect(screen.queryByText(/votes left/i)).toBeNull();
     expect(screen.queryByText(/doom/i)).toBeNull();
   });
@@ -164,7 +160,8 @@ describe('vote tab', () => {
       expect.objectContaining({ winnerPhotoId: 'b', loserPhotoId: 'a', voteToken: 'tok-ab' })
     );
     expect(screen.getByTestId('pick-c')).toBeTruthy();
-    expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.getByLabelText('4 votes')).toBeTruthy();
+    expect(screen.getByLabelText('1 voted this session')).toBeTruthy();
   });
 
   it('402 no_votes switches to the locked state and keeps the pair', async () => {
@@ -206,7 +203,8 @@ describe('vote tab', () => {
     await seed({ pool: [pair('a', 'b')] });
     const screen = render(<GlobalVoteScreen />);
     expect(screen.queryByTestId('vote-locked')).toBeNull();
-    expect(screen.queryByText('0')).toBeNull();
+    expect(screen.queryByLabelText(/^\d+ votes$/)).toBeNull();
+    expect(screen.queryByTestId('vote-locked')).toBeNull();
     expect(screen.getByTestId('duel-deck')).toBeTruthy();
     await waitFor(() => expect(api.fetchVoteWallet).toHaveBeenCalled());
   });

@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+// Split Reveal vote deck (docs/DESIGN_V2.md "Vote"). Two cover-cropped halves split by a draggable divider.
+// One swipe anywhere on the split moves the divider; the photo that grows wins when you let go past the
+// threshold (distance or a quick flick). Thumbs under the split show both photos whole; tap for a preview.
+// Used by the Vote tab and /vote_now.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Image } from 'expo-image';
+import { MaterialIcons } from '@expo/vector-icons';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -10,445 +15,431 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
-import { textStyles } from '@/theme/typography';
+import * as haptics from '@/lib/haptics';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
+import {
+  clampOffset,
+  commitProgress,
+  pairPrompts,
+  resolveSplitVote,
+} from './splitVote';
 
-const VOTE_SWIPE_THRESHOLD = 140;
-const MIN_THRESHOLD_PX = 56;
-const DIVIDER_CLAMP_PADDING = 2;
-const DRAG_RESPONSE_MULTIPLIER = 1.3;
-const COMMIT_EXPAND_DURATION_MS = 100;
-const COMMIT_HOLD_DURATION_MS = 350;
-const PHOTO_SIDE_CROP_PX = 20;
-const PHOTO_ASPECT_RATIO = 3 / 4;
-const IS_DEV_LOG = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
+// On-photo colors do not follow the theme (photos are the same in both modes).
+const ON_PHOTO = '#FFFFFF';
+const PHOTO_INK = '#1A1A1A';
 
-function clamp(value, min, max) {
-  'worklet';
-  return Math.max(min, Math.min(max, value));
-}
+const EXPAND_MS = 100;
+const SWAP_MS = 190;
+const HANDLE_SIZE = 44;
+const PROMPT_INSET = 10;
+const THUMB_W = 54;
+const THUMB_H = 72;
+const LABELS = ['A', 'B'];
+const SPRING_BACK = { damping: 20, stiffness: 260, mass: 0.8 };
 
-export default function DuelDeck({
-  pair,
-  onVote,
-  disabled = false,
-  renderId,
-  voteToken,
-  deckStyle,
-  renderMeta,
-  cardStyle,
-  imageStyle,
-  overlayStyle,
-}) {
-  const incomingPhotos = useMemo(() => (Array.isArray(pair) ? pair.slice(0, 2) : []), [pair]);
+export default function DuelDeck({ pair, onVote, disabled = false, style }) {
+  const incoming = useMemo(() => (Array.isArray(pair) ? pair.slice(0, 2) : []), [pair]);
   const { width: windowWidth } = useWindowDimensions();
-  const [photos, setPhotos] = useState(() => incomingPhotos);
-  const [deckBounds, setDeckBounds] = useState(() => ({ width: Math.max(1, windowWidth), height: 0 }));
-  const pendingPhotosRef = useRef(null);
-  const voteLockedRef = useRef(false);
-
-  const dividerX = useSharedValue(0);
-  const dismissProgress = useSharedValue(0);
-  const winnerIndex = useSharedValue(-1);
-  const isDismissing = useSharedValue(false);
-  const deckWidth = useSharedValue(Math.max(1, windowWidth));
-
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const photoStageSize = useMemo(() => {
-    const fallbackWidth = Math.max(1, windowWidth);
-    const availableWidth = Number.isFinite(deckBounds.width) && deckBounds.width > 0
-      ? deckBounds.width
-      : fallbackWidth;
-    const availableHeight = Number.isFinite(deckBounds.height) && deckBounds.height > 0
-      ? deckBounds.height
-      : availableWidth / PHOTO_ASPECT_RATIO;
+  const [photos, setPhotos] = useState(incoming);
+  const [overlay, setOverlay] = useState(null); // { kind: 'photo' | 'prompt', index }
+  const photosRef = useRef(photos);
+  const pendingRef = useRef(null);
+  const dismissingRef = useRef(false);
+  const votedRef = useRef(false);
 
-    let width = availableWidth;
-    let height = width / PHOTO_ASPECT_RATIO;
-    if (height > availableHeight) {
-      height = availableHeight;
-      width = height * PHOTO_ASPECT_RATIO;
-    }
-
-    return {
-      width: Math.max(1, width),
-      height: Math.max(1, height),
-    };
-  }, [deckBounds.height, deckBounds.width, windowWidth]);
+  const dividerX = useSharedValue(0);
+  const committing = useSharedValue(false);
+  const progress = useSharedValue(0);
+  const armed = useSharedValue(false);
+  const deckW = useSharedValue(Math.max(1, windowWidth - space.s4 * 2));
 
   useEffect(() => {
-    deckWidth.value = photoStageSize.width;
-  }, [photoStageSize.width, deckWidth]);
-
-  useEffect(() => {
-    if (IS_DEV_LOG) {
-      console.log('[dueldeck] mount', { renderId, voteTokenPrefix: typeof voteToken === 'string' ? voteToken.slice(0, 8) : 'none' });
-    }
-    return () => {
-      if (IS_DEV_LOG) {
-        console.log('[dueldeck] unmount', { renderId, voteTokenPrefix: typeof voteToken === 'string' ? voteToken.slice(0, 8) : 'none' });
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isDismissing.value) {
-      pendingPhotosRef.current = incomingPhotos;
+    // A vote is animating out: hold the old pair on screen until the swap.
+    if (dismissingRef.current) {
+      pendingRef.current = incoming;
       return;
     }
-    setPhotos(incomingPhotos);
-  }, [incomingPhotos, isDismissing]);
+    setPhotos(incoming);
+  }, [incoming]);
 
-  const resetDeckState = useCallback(() => {
+  useLayoutEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  const reset = useCallback(() => {
     dividerX.value = 0;
-    dismissProgress.value = 0;
-    winnerIndex.value = -1;
-    isDismissing.value = false;
-    voteLockedRef.current = false;
-  }, [dismissProgress, dividerX, isDismissing, winnerIndex]);
+    progress.value = 0;
+    committing.value = false;
+    armed.value = false;
+    dismissingRef.current = false;
+    votedRef.current = false;
+  }, [dividerX, progress, committing, armed]);
 
-  useEffect(() => {
-    resetDeckState();
-  }, [photos, resetDeckState]);
+  // Reset before the next pair paints so the old pair never flashes back at rest.
+  useLayoutEffect(() => {
+    reset();
+  }, [photos, reset]);
 
-  const finalizeDismiss = useCallback(() => {
-    const pending = pendingPhotosRef.current;
-    if (pending) {
-      pendingPhotosRef.current = null;
-      setPhotos(pending);
-    } else {
-      setPhotos(incomingPhotos);
-    }
-    resetDeckState();
-  }, [incomingPhotos, resetDeckState]);
+  const finalize = useCallback(() => {
+    const next = pendingRef.current || incoming;
+    pendingRef.current = null;
+    setPhotos(next);
+    if (next === photosRef.current) reset();
+  }, [incoming, reset]);
 
-  const submitVote = useCallback(
-    (targetIndex) => {
-      if (disabled || voteLockedRef.current) return;
-      if (photos.length < 2) return;
-      voteLockedRef.current = true;
-      const pairSnapshot = photos.slice(0, 2);
-      if (typeof onVote === 'function') {
-        onVote(targetIndex, pairSnapshot);
-      }
+  const submit = useCallback(
+    (index) => {
+      if (disabled || votedRef.current || photos.length < 2) return;
+      votedRef.current = true;
+      dismissingRef.current = true;
+      haptics.primary();
+      onVote?.(index, photos.slice(0, 2));
     },
     [disabled, onVote, photos]
   );
 
-  const handleDeckLayout = useCallback(
-    (event) => {
-      const width = event?.nativeEvent?.layout?.width;
-      const height = event?.nativeEvent?.layout?.height;
-      setDeckBounds((current) => {
-        const nextWidth = Number.isFinite(width) && width > 0 ? width : current.width;
-        const nextHeight = Number.isFinite(height) && height > 0 ? height : current.height;
-        if (Math.abs(current.width - nextWidth) < 0.5 && Math.abs(current.height - nextHeight) < 0.5) {
-          return current;
-        }
-        return { width: nextWidth, height: nextHeight };
-      });
-    },
-    [setDeckBounds]
-  );
+  const armTick = useCallback(() => haptics.tap(), []);
 
-  const panGesture = Gesture.Pan()
-    .enabled(photos.length >= 2 && !disabled)
+  const canVote = photos.length >= 2 && !disabled;
+
+  const pan = Gesture.Pan()
+    .enabled(canVote)
+    .activeOffsetX([-6, 6])
+    .failOffsetY([-40, 40])
     .onUpdate((event) => {
-      if (isDismissing.value) return;
-      const width = Math.max(deckWidth.value, 1);
-      const maxOffset = Math.max(0, width / 2 - DIVIDER_CLAMP_PADDING);
-      const boostedTranslation = event.translationX * DRAG_RESPONSE_MULTIPLIER;
-      dividerX.value = clamp(boostedTranslation, -maxOffset, maxOffset);
+      if (committing.value) return;
+      const half = deckW.value / 2;
+      const offset = clampOffset(event.translationX, half);
+      dividerX.value = offset;
+      const nowArmed = commitProgress(offset, half) >= 1;
+      if (nowArmed !== armed.value) {
+        armed.value = nowArmed;
+        if (nowArmed) runOnJS(armTick)();
+      }
     })
-    .onEnd(() => {
-      if (isDismissing.value) return;
-      const width = Math.max(deckWidth.value, 1);
-      const threshold = Math.min(VOTE_SWIPE_THRESHOLD, Math.max(MIN_THRESHOLD_PX, width * 0.33));
-      const absX = Math.abs(dividerX.value);
-      if (absX < threshold) {
-        dividerX.value = withSpring(0, { damping: 19, stiffness: 190 });
+    .onEnd((event) => {
+      if (committing.value) return;
+      const half = deckW.value / 2;
+      const winner = resolveSplitVote(dividerX.value, event.velocityX, half);
+      if (winner === null) {
+        dividerX.value = withSpring(0, SPRING_BACK);
+        armed.value = false;
         return;
       }
-
-      const targetIndex = dividerX.value >= 0 ? 0 : 1;
-      const targetX = targetIndex === 0 ? width / 2 : -width / 2;
-      isDismissing.value = true;
-      winnerIndex.value = targetIndex;
-      dismissProgress.value = 0;
-      dividerX.value = withTiming(targetX, { duration: COMMIT_EXPAND_DURATION_MS });
-      dismissProgress.value = withTiming(1, { duration: COMMIT_HOLD_DURATION_MS }, (finished) => {
-        if (finished) {
-          runOnJS(finalizeDismiss)();
-        }
+      committing.value = true;
+      dividerX.value = withTiming(winner === 0 ? half : -half, { duration: EXPAND_MS });
+      progress.value = withTiming(1, { duration: SWAP_MS }, (finished) => {
+        if (finished) runOnJS(finalize)();
       });
-      runOnJS(submitVote)(targetIndex);
+      runOnJS(submit)(winner);
+    })
+    .onFinalize((_event, success) => {
+      if (!success && !committing.value) dividerX.value = withSpring(0, SPRING_BACK);
     });
 
-  const fullFrameStyle = useAnimatedStyle(() => ({
-    width: Math.max(deckWidth.value, 1),
-  }));
-
-  const leftPaneStyle = useAnimatedStyle(() => {
-    const width = Math.max(deckWidth.value, 1);
-    const leftWidth = clamp(width * 0.5 + dividerX.value, 0, width);
-    return { width: leftWidth };
-  });
-
-  const rightPaneStyle = useAnimatedStyle(() => {
-    const width = Math.max(deckWidth.value, 1);
-    const leftWidth = clamp(width * 0.5 + dividerX.value, 0, width);
-    return { width: width - leftWidth };
-  });
+  const onSplitLayout = useCallback(
+    (event) => {
+      const width = event.nativeEvent.layout.width;
+      if (width > 0) deckW.value = width;
+    },
+    [deckW]
+  );
 
   const dividerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dividerX.value }],
-    opacity: isDismissing.value ? 0 : 1,
+    transform: [{ translateX: deckW.value / 2 + dividerX.value - 1.5 }],
+    opacity: committing.value ? 0 : 1,
   }));
-
-  const handleBubbleStyle = useAnimatedStyle(() => {
-    const width = Math.max(deckWidth.value, 1);
-    const threshold = Math.min(VOTE_SWIPE_THRESHOLD, Math.max(MIN_THRESHOLD_PX, width * 0.33));
-    const absX = Math.abs(dividerX.value);
-    const active = absX >= threshold;
+  const handleStyle = useAnimatedStyle(() => {
+    const p = commitProgress(dividerX.value, deckW.value / 2);
     return {
-      transform: [{ scale: 1 + Math.min(absX / 420, 0.22) }],
-      backgroundColor: active ? colors.primary : colors.bg,
-      borderColor: active ? colors.primary : colors.surface,
+      transform: [{ scale: 1 + 0.14 * p }],
+      borderColor: p >= 1 ? colors.accent : ON_PHOTO,
     };
   });
 
-  const hintStyle = useAnimatedStyle(() => {
-    const opacity = !isDismissing.value && Math.abs(dividerX.value) < 20 ? 1 : 0;
-    return { opacity };
-  });
+  if (photos.length < 2) return null;
 
-  const leftMetaStyle = useAnimatedStyle(() => ({ opacity: 1 }));
-
-  const rightMetaStyle = useAnimatedStyle(() => ({ opacity: 1 }));
-
-  const leftWinnerStyle = useAnimatedStyle(() => ({
-    opacity: winnerIndex.value === 0 ? dismissProgress.value : 0,
-  }));
-
-  const rightWinnerStyle = useAnimatedStyle(() => ({
-    opacity: winnerIndex.value === 1 ? dismissProgress.value : 0,
-  }));
-
-  if (photos.length < 2) {
-    return null;
-  }
+  const { left, right, shared } = pairPrompts(photos);
+  const prompts = [left, right];
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <View style={[styles.deckArea, deckStyle]} onLayout={handleDeckLayout}>
-        <View style={[styles.photoStage, photoStageSize]}>
-          <Animated.View style={[styles.pane, styles.leftPane, leftPaneStyle]}>
-            <Animated.View style={[styles.fullFrame, styles.leftFrame, fullFrameStyle, cardStyle]}>
-              <View style={styles.photoViewport}>
-                <View style={styles.photoCropFrame}>
-                  <Image
-                    source={{ uri: photos[0]?.file_url }}
-                    placeholder={photos[0]?.thumb_url ? { uri: photos[0].thumb_url } : undefined}
-                    placeholderContentFit="contain"
-                    recyclingKey={photos[0]?._id ? String(photos[0]._id) : undefined}
-                    transition={120}
-                    style={[styles.photo, imageStyle]}
-                    contentFit="contain"
-                    contentPosition="center"
-                    cachePolicy="memory-disk"
-                  />
-                </View>
-              </View>
-              <View style={[StyleSheet.absoluteFill, styles.photoShade, overlayStyle]} pointerEvents="none" />
-              <Animated.View style={[styles.metaSlot, leftMetaStyle]} pointerEvents="box-none">
-                {typeof renderMeta === 'function' ? renderMeta(photos[0], 0) : null}
-              </Animated.View>
-              <Animated.View style={[styles.winnerOverlay, leftWinnerStyle]} pointerEvents="none">
-                <View style={styles.winnerBadge}>
-                  <Text style={styles.winnerCheck}>✓</Text>
-                </View>
-                <Text style={styles.winnerText}>WINNER!</Text>
-              </Animated.View>
-            </Animated.View>
-          </Animated.View>
+    <View style={[styles.root, style]} testID="duel-deck">
+      {shared ? (
+        <PressableScale
+          style={styles.sharedChip}
+          onPress={() => setOverlay({ kind: 'prompt', index: 0 })}
+          accessibilityLabel={`Quest: ${shared}`}
+          testID="duel-prompt-shared"
+        >
+          <Text style={[type.title, styles.sharedText]} numberOfLines={2}>{shared}</Text>
+        </PressableScale>
+      ) : null}
 
-          <Animated.View style={[styles.pane, styles.rightPane, rightPaneStyle]}>
-            <Animated.View style={[styles.fullFrame, styles.rightFrame, fullFrameStyle, cardStyle]}>
-              <View style={styles.photoViewport}>
-                <View style={styles.photoCropFrame}>
-                  <Image
-                    source={{ uri: photos[1]?.file_url }}
-                    placeholder={photos[1]?.thumb_url ? { uri: photos[1].thumb_url } : undefined}
-                    placeholderContentFit="contain"
-                    recyclingKey={photos[1]?._id ? String(photos[1]._id) : undefined}
-                    transition={120}
-                    style={[styles.photo, imageStyle]}
-                    contentFit="contain"
-                    contentPosition="center"
-                    cachePolicy="memory-disk"
-                  />
-                </View>
-              </View>
-              <View style={[StyleSheet.absoluteFill, styles.photoShade, overlayStyle]} pointerEvents="none" />
-              <Animated.View style={[styles.metaSlot, rightMetaStyle]} pointerEvents="box-none">
-                {typeof renderMeta === 'function' ? renderMeta(photos[1], 1) : null}
-              </Animated.View>
-              <Animated.View style={[styles.winnerOverlay, rightWinnerStyle]} pointerEvents="none">
-                <View style={styles.winnerBadge}>
-                  <Text style={styles.winnerCheck}>✓</Text>
-                </View>
-                <Text style={styles.winnerText}>WINNER!</Text>
-              </Animated.View>
-            </Animated.View>
-          </Animated.View>
-
-          <Animated.View style={[styles.dividerRail, dividerStyle]} pointerEvents="none">
-            <Animated.View style={[styles.handleBubble, handleBubbleStyle]}>
-              <Text style={styles.handleGlyph}>VS</Text>
-            </Animated.View>
-            <Animated.View style={[styles.hintRow, hintStyle]}>
-              <Text style={styles.hintArrow}>‹</Text>
-              <Text style={styles.hintArrow}>›</Text>
+      <GestureDetector gesture={pan}>
+        <View style={styles.split} onLayout={onSplitLayout} collapsable={false}>
+          {[0, 1].map((index) => (
+            <Half
+              key={index}
+              index={index}
+              photo={photos[index]}
+              prompt={shared ? '' : prompts[index]}
+              dividerX={dividerX}
+              deckW={deckW}
+              colors={colors}
+              styles={styles}
+              onPromptPress={() => setOverlay({ kind: 'prompt', index })}
+            />
+          ))}
+          <Animated.View style={[styles.divider, dividerStyle]} pointerEvents="none">
+            <Animated.View style={[styles.handle, handleStyle]}>
+              <MaterialIcons name="chevron-left" size={18} color={PHOTO_INK} />
+              <MaterialIcons name="chevron-right" size={18} color={PHOTO_INK} style={styles.handleRight} />
             </Animated.View>
           </Animated.View>
         </View>
+      </GestureDetector>
+
+      <View style={styles.thumbs}>
+        {[0, 1].map((index) => (
+          <Thumb
+            key={index}
+            index={index}
+            photo={photos[index]}
+            dividerX={dividerX}
+            deckW={deckW}
+            colors={colors}
+            styles={styles}
+            onPress={() => setOverlay({ kind: 'photo', index })}
+          />
+        ))}
       </View>
-    </GestureDetector>
+
+      <Modal visible={!!overlay} transparent animationType="fade" onRequestClose={() => setOverlay(null)}>
+        <Pressable style={styles.overlay} onPress={() => setOverlay(null)} testID="duel-preview">
+          {overlay?.kind === 'photo' ? (
+            <Image
+              source={{ uri: photos[overlay.index]?.file_url }}
+              placeholder={photos[overlay.index]?.thumb_url ? { uri: photos[overlay.index].thumb_url } : undefined}
+              placeholderContentFit="contain"
+              style={styles.previewImage}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+            />
+          ) : null}
+          {overlay ? (
+            <Text style={[type.title, styles.previewPrompt]} testID="duel-preview-prompt">
+              {(overlay.kind === 'prompt' && shared) || prompts[overlay.index]}
+            </Text>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+// One half of the split. The photo frame is always full width and slides so the visible crop stays centered
+// on the pane as it resizes; the prompt plate is a fixed half-width block so text never reflows mid-drag.
+function Half({ index, photo, prompt, dividerX, deckW, colors, styles, onPromptPress }) {
+  const isLeft = index === 0;
+  const growSign = isLeft ? 1 : -1;
+
+  const paneStyle = useAnimatedStyle(() => {
+    const p = deckW.value / 2 + dividerX.value; // left pane width
+    return { width: isLeft ? p : deckW.value - p };
+  });
+  const frameStyle = useAnimatedStyle(() => {
+    const p = deckW.value / 2 + dividerX.value;
+    return { width: deckW.value, left: isLeft ? (p - deckW.value) / 2 : -p / 2 };
+  });
+  const shadeStyle = useAnimatedStyle(() => {
+    const shrink = Math.max(0, -dividerX.value * growSign) / (deckW.value / 2);
+    return { opacity: Math.min(1, shrink * 1.2) };
+  });
+  const edgeStyle = useAnimatedStyle(() => {
+    const grow = Math.max(0, dividerX.value * growSign);
+    return { opacity: commitProgress(grow, deckW.value / 2) };
+  });
+  const labelStyle = useAnimatedStyle(() => {
+    const grow = Math.max(0, dividerX.value * growSign);
+    const p = commitProgress(grow, deckW.value / 2);
+    return {
+      transform: [{ scale: 1 + 0.2 * p }],
+      backgroundColor: p >= 1 ? colors.accent : colors.overlay,
+    };
+  });
+  const plateStyle = useAnimatedStyle(() => ({
+    opacity: 1 - Math.min(1, Math.abs(dividerX.value) / (deckW.value / 2)),
+  }));
+  const plateWidthStyle = useAnimatedStyle(() => ({ width: deckW.value / 2 - PROMPT_INSET * 2 }));
+
+  return (
+    <Animated.View style={[styles.pane, isLeft ? styles.paneLeft : styles.paneRight, paneStyle]}>
+      <Animated.View style={[styles.frame, frameStyle]}>
+        <Image
+          source={{ uri: photo?.file_url }}
+          placeholder={photo?.thumb_url ? { uri: photo.thumb_url } : undefined}
+          recyclingKey={photo?._id ? String(photo._id) : undefined}
+          transition={120}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+        />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shadeStyle]} pointerEvents="none" />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.edge, edgeStyle]} pointerEvents="none" />
+      <Animated.View
+        style={[styles.label, isLeft ? styles.labelLeft : styles.labelRight, labelStyle]}
+        pointerEvents="none"
+      >
+        <Text style={styles.labelText}>{LABELS[index]}</Text>
+      </Animated.View>
+      {prompt ? (
+        <Animated.View
+          style={[styles.plateSlot, isLeft ? styles.plateLeft : styles.plateRight, plateWidthStyle, plateStyle]}
+          pointerEvents="box-none"
+        >
+          <Pressable
+            style={styles.plate}
+            onPress={onPromptPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Photo ${LABELS[index]} quest: ${prompt}`}
+            testID={`duel-prompt-${index}`}
+          >
+            <Text style={styles.plateText} numberOfLines={3}>{prompt}</Text>
+          </Pressable>
+        </Animated.View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function Thumb({ index, photo, dividerX, deckW, colors, styles, onPress }) {
+  const growSign = index === 0 ? 1 : -1;
+  const thumbStyle = useAnimatedStyle(() => {
+    const grow = Math.max(0, dividerX.value * growSign);
+    return { transform: [{ scale: 1 + 0.1 * commitProgress(grow, deckW.value / 2) }] };
+  });
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: dividerX.value * growSign > 6 ? 1 : 0,
+  }));
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityLabel={`Preview photo ${LABELS[index]}`}
+      testID={`duel-thumb-${index}`}
+      scaleTo={0.94}
+    >
+      <Animated.View style={[styles.thumb, thumbStyle]}>
+        <Image
+          source={{ uri: photo?.file_url }}
+          placeholder={photo?.thumb_url ? { uri: photo.thumb_url } : undefined}
+          recyclingKey={photo?._id ? String(photo._id) : undefined}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+        />
+        <Animated.View style={[StyleSheet.absoluteFill, styles.thumbRing, { borderColor: colors.accent }, ringStyle]} />
+      </Animated.View>
+    </PressableScale>
   );
 }
 
 function createStyles(colors) {
   return StyleSheet.create({
-    deckArea: {
+    root: { flex: 1, paddingHorizontal: space.s4, gap: space.s3 },
+    sharedChip: {
+      alignSelf: 'center',
+      maxWidth: '100%',
+      paddingHorizontal: space.s4,
+      paddingVertical: space.s2,
+      borderRadius: radii.card,
+      backgroundColor: colors.chip,
+    },
+    sharedText: { color: colors.text, textAlign: 'center' },
+    split: {
       flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      alignSelf: 'center',
-      width: '100%',
+      borderRadius: radii.card,
       overflow: 'hidden',
       backgroundColor: colors.surface,
     },
-    photoStage: {
-      position: 'relative',
-      alignSelf: 'center',
+    pane: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
+    paneLeft: { left: 0 },
+    paneRight: { right: 0 },
+    frame: { position: 'absolute', top: 0, bottom: 0 },
+    shade: { backgroundColor: colors.scrim },
+    edge: { borderWidth: 3, borderColor: colors.accent },
+    label: {
+      position: 'absolute',
+      top: space.s3,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      overflow: 'hidden',
-      backgroundColor: colors.surface,
     },
-    pane: {
+    labelLeft: { left: PROMPT_INSET },
+    labelRight: { right: PROMPT_INSET },
+    labelText: { ...type.label, fontSize: 13, color: ON_PHOTO },
+    plateSlot: { position: 'absolute', bottom: space.s3 },
+    plateLeft: { left: PROMPT_INSET },
+    plateRight: { right: PROMPT_INSET },
+    plate: {
+      paddingHorizontal: space.s2,
+      paddingVertical: 6,
+      borderRadius: radii.media - 6,
+      backgroundColor: colors.overlay,
+    },
+    plateText: { ...type.meta, color: ON_PHOTO, fontWeight: '700' },
+    divider: {
       position: 'absolute',
       top: 0,
       bottom: 0,
-      overflow: 'hidden',
-    },
-    leftPane: { left: 0 },
-    rightPane: { right: 0 },
-    fullFrame: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      backgroundColor: colors.surface,
-    },
-    leftFrame: { left: 0 },
-    rightFrame: { right: 0 },
-    photoViewport: {
-      ...StyleSheet.absoluteFillObject,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      overflow: 'hidden',
-    },
-    photoCropFrame: {
-      ...StyleSheet.absoluteFillObject,
-      // Increase this value to intentionally crop more from the left/right sides.
-      left: -PHOTO_SIDE_CROP_PX,
-      right: -PHOTO_SIDE_CROP_PX,
-      overflow: 'hidden',
-    },
-    photo: {
-      width: '100%',
-      height: '100%',
-    },
-    photoShade: {
-      backgroundColor: 'rgba(0, 0, 0, 0.24)',
-    },
-    metaSlot: {
-      position: 'absolute',
-      left: 16,
-      right: 16,
-      bottom: 12,
-    },
-    winnerOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: 'rgba(255, 107, 53, 0.36)',
+      left: 0,
+      width: 3,
+      backgroundColor: ON_PHOTO,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    winnerBadge: {
-      width: 92,
-      height: 92,
-      borderRadius: 46,
-      backgroundColor: '#FFFFFF',
-      borderWidth: 4,
-      borderColor: 'rgba(255, 255, 255, 0.9)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    winnerCheck: {
-      ...textStyles.displayLarge,
-      color: colors.primary_darkened || colors.primary,
-      marginTop: -2,
-    },
-    winnerText: {
-      marginTop: 14,
-      ...textStyles.display,
-      color: '#FFFFFF',
-    },
-    dividerRail: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      width: 2,
-      backgroundColor: colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 30,
-    },
-    handleBubble: {
-      width: 64,
-      height: 64,
-      borderRadius: 32,
-      borderWidth: 4,
-      borderColor: colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: colors.text,
-      shadowOffset: { width: 0, height: 8 },
-      shadowRadius: 16,
-      shadowOpacity: 0.25,
-      elevation: 12,
-      zIndex: 2,
-    },
-    handleGlyph: {
-      ...textStyles.titleStrong,
-      color: colors.text,
-      letterSpacing: 0.8,
-    },
-    hintRow: {
-      position: 'absolute',
-      width: 126,
+    handle: {
+      width: HANDLE_SIZE,
+      height: HANDLE_SIZE,
+      borderRadius: HANDLE_SIZE / 2,
+      backgroundColor: ON_PHOTO,
+      borderWidth: 3,
+      borderColor: ON_PHOTO,
       flexDirection: 'row',
-      justifyContent: 'space-between',
       alignItems: 'center',
-      zIndex: 1,
+      justifyContent: 'center',
+      shadowColor: PHOTO_INK,
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
     },
-    hintArrow: {
-      ...textStyles.pageTitle,
-      color: "#ffffff",
-      lineHeight: 29,
+    handleRight: { marginLeft: -6 },
+    thumbs: { flexDirection: 'row', justifyContent: 'center', gap: space.s8, paddingVertical: space.s1 },
+    thumb: {
+      width: THUMB_W,
+      height: THUMB_H,
+      borderRadius: 14,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceRaised,
     },
+    thumbRing: { borderWidth: 3, borderRadius: 14 },
+    overlay: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: space.s6,
+      gap: space.s4,
+    },
+    previewImage: { width: '100%', flex: 1, maxHeight: '80%' },
+    previewPrompt: { color: colors.text, textAlign: 'center' },
   });
 }
