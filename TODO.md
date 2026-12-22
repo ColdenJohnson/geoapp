@@ -8,6 +8,7 @@ Things deferred during the redesign. Add new items as they come up.
 - **Watermark on downloaded photos.** The old logo overlay was removed because it rendered badly. A proper version could come back later.
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
+- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
 
 ## Deploy checklist (backend → prod)
 - Run `scripts/make_all_pins_public.js --apply` against prod (privacy concept removed).

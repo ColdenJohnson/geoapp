@@ -15,6 +15,7 @@ const mockAuthInstance = {
   signInWithEmailAndPassword: jest.fn(),
   signInWithCredential: jest.fn(),
   signInWithPhoneNumber: jest.fn(),
+  settings: {},
   currentUser: { getIdToken: jest.fn(() => Promise.resolve('token-123')) },
 };
 
@@ -154,6 +155,28 @@ describe('LoginScreen', () => {
       expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+14155552671')
     );
     expect(getByText('Verify your number')).toBeTruthy();
+  });
+
+  it('keeps app verification for real numbers', async () => {
+    auth().signInWithPhoneNumber.mockResolvedValue(mockConfirmation);
+    const { getByTestId, getByText } = renderWithContext(<LoginScreen />);
+    await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
+
+    fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
+    fireEvent.press(getByText('Send verification text').parent);
+    await waitFor(() => expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+14155552671'));
+    expect(auth().settings.appVerificationDisabledForTesting).toBe(false);
+  });
+
+  it('disables app verification in dev for the e2e test number', async () => {
+    auth().signInWithPhoneNumber.mockResolvedValue(mockConfirmation);
+    const { getByTestId, getByText } = renderWithContext(<LoginScreen />);
+    await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
+
+    fireEvent.changeText(getByTestId('phone-number-input'), '6505553434');
+    fireEvent.press(getByText('Send verification text').parent);
+    await waitFor(() => expect(auth().signInWithPhoneNumber).toHaveBeenCalledWith('+16505553434'));
+    expect(auth().settings.appVerificationDisabledForTesting).toBe(true);
   });
 
   it('stays on the phone screen and renders an inline error when SMS sending fails', async () => {

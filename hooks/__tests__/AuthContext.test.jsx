@@ -9,6 +9,7 @@ const mockAuthState = {
     return jest.fn();
   }),
   onIdTokenChanged: jest.fn(() => jest.fn()),
+  signOut: jest.fn(() => Promise.resolve()),
 };
 
 jest.mock('@react-native-firebase/auth', () => {
@@ -19,6 +20,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
   setItem: jest.fn(),
   removeItem: jest.fn(),
+  clear: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@/lib/api', () => ({
@@ -403,5 +405,59 @@ describe('AuthProvider', () => {
       });
     });
     expect(result.current.achievementCelebration).toBeNull();
+  });
+  describe('when the Firebase account was deleted server-side', () => {
+    const signInAs = (fbUser) => {
+      mockAuthState.onAuthStateChanged.mockImplementationOnce((callback) => {
+        callback(fbUser);
+        return jest.fn();
+      });
+    };
+    const makeFbUser = (overrides = {}) => ({
+      uid: 'gone',
+      metadata: {},
+      getIdToken: jest.fn(() => Promise.resolve('cached-token')),
+      reload: jest.fn(() => Promise.resolve()),
+      ...overrides,
+    });
+    const renderAuth = () => renderHook(() => React.useContext(AuthContext), {
+      wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+    });
+
+    it('signs out and clears local data when reload reports user-not-found', async () => {
+      const fbUser = makeFbUser({
+        reload: jest.fn(() => Promise.reject(Object.assign(new Error('gone'), { code: 'auth/user-not-found' }))),
+      });
+      signInAs(fbUser);
+      renderAuth();
+
+      await waitFor(() => expect(AsyncStorage.clear).toHaveBeenCalled());
+      expect(fbUser.reload).toHaveBeenCalled();
+      expect(mockAuthState.signOut).toHaveBeenCalled();
+    });
+
+    it('signs out and clears local data when the token refresh reports user-disabled', async () => {
+      signInAs(makeFbUser({
+        getIdToken: jest.fn(() => Promise.reject(Object.assign(new Error('disabled'), { code: 'auth/user-disabled' }))),
+      }));
+      renderAuth();
+
+      await waitFor(() => expect(AsyncStorage.clear).toHaveBeenCalled());
+      expect(mockAuthState.signOut).toHaveBeenCalled();
+    });
+
+    it('keeps the session and local data when reload fails offline', async () => {
+      const fbUser = makeFbUser({
+        reload: jest.fn(() => Promise.reject(Object.assign(new Error('offline'), { code: 'auth/network-request-failed' }))),
+      });
+      signInAs(fbUser);
+      const { result } = renderAuth();
+
+      await waitFor(() => expect(result.current.user?.idToken).toBe('cached-token'));
+      expect(fbUser.reload).toHaveBeenCalled();
+      expect(result.current.user?.uid).toBe('gone');
+      expect(mockAuthState.signOut).not.toHaveBeenCalled();
+      expect(AsyncStorage.clear).not.toHaveBeenCalled();
+    });
   });
 });

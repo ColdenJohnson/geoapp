@@ -30,6 +30,8 @@ import { textStyles } from '@/theme/typography';
 
 const PHONE_DIGIT_MIN_LENGTH = 7;
 const CODE_LENGTH = 6;
+// Firebase test number for e2e_tester (no SMS, code 123456).
+const E2E_TEST_PHONE_NUMBER = '+16505553434';
 
 export default function LoginScreen() {
   const [step, setStep] = useState('phone');
@@ -211,6 +213,9 @@ export default function LoginScreen() {
 
       // This triggers app verification (silent APNs / reCAPTCHA) and sends the SMS.
       const e164 = `+${callingCode}${normalizedPhoneNumber}`;
+      // Dev builds skip that verification for the e2e test number: on a fresh simulator it is a
+      // reCAPTCHA challenge, which blocks scripted logins (docs/NEW_USER_TESTING.md).
+      auth().settings.appVerificationDisabledForTesting = __DEV__ && e164 === E2E_TEST_PHONE_NUMBER;
       const confirm = await auth().signInWithPhoneNumber(e164);
       setConfirmation(confirm);
       setCooldownSeconds(30);

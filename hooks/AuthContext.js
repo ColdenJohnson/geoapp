@@ -43,6 +43,9 @@ export const APP_TUTORIAL_STEPS = Object.freeze({
 });
 const APP_TUTORIAL_STEP_LIST = Object.values(APP_TUTORIAL_STEPS);
 const NEW_ACCOUNT_TUTORIAL_WINDOW_MS = 60 * 1000;
+// Firebase errors meaning the signed-in account was deleted or disabled server-side
+// (e.g. scripts/reset-new-user.sh). The device then signs out and drops local state, as a new user.
+const GONE_ACCOUNT_ERROR_CODES = new Set(['auth/user-not-found', 'auth/user-disabled']);
 
 function getAppTutorialSeenStorageKey(uid) {
   return `app_tutorial_seen_${uid}`;
@@ -389,6 +392,23 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
 
+    // Returns true when `error` says the account is gone; then signs out and clears AsyncStorage.
+    const handleGoneAccount = async (error) => {
+      if (!GONE_ACCOUNT_ERROR_CODES.has(error?.code)) return false;
+      console.warn('Firebase account no longer exists; signing out and clearing local data', error.code);
+      try {
+        await auth().signOut();
+      } catch {
+        // The native SDK may already have signed the user out.
+      }
+      try {
+        await AsyncStorage.clear();
+      } catch (clearError) {
+        console.warn('Failed to clear local data for deleted account', clearError);
+      }
+      return true;
+    };
+
     const applyTokenForUser = async (fbUser) => {
       if (!fbUser) return;
       try {
@@ -402,6 +422,7 @@ export function AuthProvider({ children }) {
         });
         await SecureStore.setItemAsync('user_token', idToken);
       } catch (error) {
+        if (await handleGoneAccount(error)) return;
         console.warn('Failed to hydrate auth token', error);
         // Offline or token refresh failed — fall back to the last cached token so the
         // user state is not left with idToken: null, which would cause incorrect gates to show.
@@ -439,6 +460,9 @@ export function AuthProvider({ children }) {
       });
       setLoadingAuth(false);
       applyTokenForUser(fbUser);
+      // A cached session survives server-side deletion until its token expires (up to an hour);
+      // reload() asks the server now. Other failures (offline) keep the session as is.
+      Promise.resolve(fbUser.reload()).catch(handleGoneAccount);
     });
 
     const unsubToken = auth().onIdTokenChanged(async (fbUser) => {
