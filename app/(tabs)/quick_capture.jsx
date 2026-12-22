@@ -209,6 +209,18 @@ export default function QuickCaptureScreen({ initialUri = null }) {
     if (inputFocused && keyboardInset > 0) scrollToForm();
   }, [inputFocused, keyboardInset, scrollToForm]);
 
+  // Keyboard gone (dismissed, or the Create/Join switch blurred the field): don't leave the preview
+  // scrolled up under the status bar.
+  const keyboardWasUp = useRef(false);
+  useEffect(() => {
+    if (keyboardInset > 0) {
+      keyboardWasUp.current = true;
+    } else if (keyboardWasUp.current) {
+      keyboardWasUp.current = false;
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  }, [keyboardInset]);
+
   // Every capture (or resumed draft) starts from a clean form: the tab stays mounted, so state from
   // the previous photo (notably the last joined quest) must never carry over as a pre-selection.
   const openPhoto = useCallback((photoUri, nextDraftId) => {
