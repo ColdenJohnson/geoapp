@@ -5,6 +5,16 @@ const systemFont = Platform.select({
   default: {},
 });
 
+// v2 display font: Nunito (rounded terminals, friendly, great numerals). Titles and display numbers ONLY;
+// everything else stays on the system font. Loaded in app/_layout.jsx via expo-font; if loading fails the
+// family name simply doesn't resolve and iOS falls back to the system font.
+// Do NOT add fontWeight next to these families: the weight is baked into the face.
+export const displayFonts = {
+  bold: 'Nunito_700Bold',
+  extraBold: 'Nunito_800ExtraBold',
+  black: 'Nunito_900Black',
+};
+
 function createTextStyle(style) {
   return {
     ...systemFont,
@@ -239,3 +249,16 @@ export const textStyles = Object.freeze({
     fontWeight: '900',
   }),
 });
+
+// v2 presets. Use these in new/migrated code (spread into a Text style and add `color` from usePalette()).
+export const type = Object.freeze({
+  displayXL: { fontFamily: displayFonts.black, fontSize: 40, lineHeight: 44, letterSpacing: -0.4 }, // profile name, big prompts
+  displayL: { fontFamily: displayFonts.extraBold, fontSize: 32, lineHeight: 36, letterSpacing: -0.3 }, // screen titles
+  displayM: { fontFamily: displayFonts.extraBold, fontSize: 24, lineHeight: 28, letterSpacing: -0.2 }, // card titles, quest prompts
+  title: { fontFamily: displayFonts.bold, fontSize: 19, lineHeight: 24 }, // section / row titles
+  body: { ...systemFont, fontSize: 16, lineHeight: 22, fontWeight: '400' },
+  bodyStrong: { ...systemFont, fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  meta: { ...systemFont, fontSize: 13, lineHeight: 18, fontWeight: '500' }, // pair with textMuted
+  label: { ...systemFont, fontSize: 15, lineHeight: 20, fontWeight: '600' }, // buttons, chips
+});
+
