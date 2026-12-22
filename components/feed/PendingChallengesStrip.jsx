@@ -1,17 +1,20 @@
 import { memo, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import Avatar from '@/components/friends/Avatar';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 const CARD_WIDTH = 124;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 4) / 3);
 
-// Friend challenges waiting on you: cover photo cards with the sender, the prompt and a shutter.
+// Friend challenges waiting on you: cover photo tiles with the sender, the prompt and a round accent shutter
+// (the one primary action of the tile). Text over the photo sits on a dark wash, so it is always the
+// on-accent white, in both modes.
 function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOpenSender }) {
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -27,10 +30,10 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOp
       renderItem={({ item: ch }) => {
         const cover = ch.cover_photo?.thumb_url || ch.cover_photo?.file_url;
         return (
-          <Pressable
+          <PressableScale
             onPress={() => onOpen?.(ch)}
-            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-            accessibilityRole="button"
+            haptic="tap"
+            style={styles.card}
             accessibilityLabel={`Challenge: ${ch.prompt || ''}`}
             testID={`pending-challenge-${ch.id}`}
           >
@@ -43,41 +46,37 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOp
                 recyclingKey={String(ch.id)}
                 transition={120}
               />
-            ) : (
-              <View style={[StyleSheet.absoluteFill, styles.noCover]}>
-                <MaterialIcons name="flag" size={40} color={colors.primary} style={styles.noCoverIcon} />
-              </View>
-            )}
+            ) : null}
             <View style={styles.scrim} />
-            <Pressable
+            <PressableScale
               onPress={() => onOpenSender?.(ch.sender?.uid)}
               hitSlop={8}
               style={styles.sender}
-              accessibilityRole="button"
               accessibilityLabel={`Open ${ch.sender?.handle ? `@${ch.sender.handle}` : 'sender'}'s profile`}
               testID={`pending-challenge-sender-${ch.id}`}
             >
-              <Avatar user={ch.sender} size={26} style={styles.senderAvatar} />
-            </Pressable>
-            <Pressable
+              <Avatar user={ch.sender} size={28} />
+            </PressableScale>
+            <PressableScale
               onPress={() => onDecline?.(ch)}
               hitSlop={10}
               style={styles.decline}
               accessibilityLabel="Decline challenge"
             >
-              <MaterialIcons name="close" size={14} color="#fff" />
-            </Pressable>
-            <Text style={styles.prompt} numberOfLines={3}>{ch.prompt}</Text>
-            <Pressable
+              <IconSymbol name="xmark" size={11} color={colors.accentTextOn} weight="bold" />
+            </PressableScale>
+            <Text style={[type.label, styles.prompt, { color: colors.accentTextOn }]} numberOfLines={3}>{ch.prompt}</Text>
+            <PressableScale
               onPress={() => onCapture?.(ch)}
               hitSlop={6}
-              style={({ pressed }) => [styles.shutter, pressed && styles.pressed]}
+              haptic="primary"
+              style={styles.shutter}
               accessibilityLabel="Take photo for challenge"
               testID={`pending-challenge-capture-${ch.id}`}
             >
-              <MaterialIcons name="photo-camera" size={18} color={colors.primaryTextOn} />
-            </Pressable>
-          </Pressable>
+              <IconSymbol name="camera.fill" size={16} color={colors.accentTextOn} />
+            </PressableScale>
+          </PressableScale>
         );
       }}
     />
@@ -87,69 +86,46 @@ function PendingChallengesStrip({ challenges, onOpen, onCapture, onDecline, onOp
 function createStyles(colors) {
   return StyleSheet.create({
     list: {
-      paddingHorizontal: spacing.md,
-      gap: spacing.sm,
-      paddingBottom: spacing.lg,
+      paddingHorizontal: space.s4,
+      gap: space.s2,
+      paddingBottom: space.s3,
     },
     card: {
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
-      borderRadius: 16,
+      borderRadius: radii.media,
       overflow: 'hidden',
-      backgroundColor: colors.bg,
-      borderWidth: 2,
-      borderColor: colors.primary,
+      backgroundColor: colors.surface,
     },
-    pressed: { opacity: 0.85 },
-    noCover: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    noCoverIcon: { opacity: 0.35 },
-    scrim: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: 'rgba(0,0,0,0.32)',
-    },
-    sender: {
-      position: 'absolute',
-      top: 8,
-      left: 8,
-    },
-    senderAvatar: {
-      borderWidth: 1.5,
-      borderColor: '#fff',
-    },
+    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay },
+    sender: { position: 'absolute', top: space.s2, left: space.s2 },
     decline: {
       position: 'absolute',
-      top: 8,
-      right: 8,
-      width: 22,
-      height: 22,
-      borderRadius: 11,
+      top: space.s2,
+      right: space.s2,
+      width: 24,
+      height: 24,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(0,0,0,0.45)',
+      backgroundColor: colors.overlay,
     },
     prompt: {
-      ...textStyles.bodyXsBold,
       position: 'absolute',
-      left: 8,
-      right: 44,
-      bottom: 9,
-      color: '#fff',
-      textShadowColor: 'rgba(0,0,0,0.6)',
-      textShadowRadius: 4,
+      left: space.s2,
+      right: 48,
+      bottom: space.s3,
     },
     shutter: {
       position: 'absolute',
-      right: 7,
-      bottom: 7,
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      right: space.s2,
+      bottom: space.s2,
+      width: 34,
+      height: 34,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.primary,
+      backgroundColor: colors.accent,
     },
   });
 }

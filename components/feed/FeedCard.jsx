@@ -1,12 +1,18 @@
-import { memo, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import Avatar, { userHandle } from '@/components/friends/Avatar';
+import FeedPhoto from '@/components/feed/FeedPhoto';
+import { CommentInput, InlineComments, ReactionPicker, ReactionPills } from '@/components/social';
+import Card from '@/components/ui/Card';
+import Chip from '@/components/ui/Chip';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
+import { DUCK } from '@/lib/social';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export function formatShortTime(value, now = Date.now()) {
   const ms = Date.parse(value);
@@ -19,153 +25,123 @@ export function formatShortTime(value, now = Date.now()) {
   return `${Math.floor(s / 604800)}w`;
 }
 
-const SOURCE_BADGES = {
-  trending: { icon: 'whatshot', label: 'Trending' },
-  same_quest: { icon: 'layers', label: 'Same quest' },
-};
+// Global items are labelled by a single muted word next to the time.
+const SOURCE_LABELS = { trending: 'Trending', same_quest: 'Same quest' };
 
-function FeedCard({ item, width, onOpen, onOpenProfile }) {
+export const CARD_MARGIN = space.s2; // between the card and the screen edge
+export const CARD_FRAME = 6; // light frame around the photo
+// Photo width for a given card width (the card's own width minus the frame).
+export const photoWidth = (cardWidth) => cardWidth - 2 * (CARD_MARGIN + CARD_FRAME);
+const PHOTO_RATIO = 1.25; // 4:5 portrait
+
+function FeedCard({ item, width, me, onOpen, onOpenQuest, onOpenProfile }) {
   const colors = usePalette();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const badge = SOURCE_BADGES[item?.source];
+  const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
-  const photoUri = photo?.file_url || photo?.thumb_url;
+  const hasPhoto = Boolean(photo?.file_url || photo?.thumb_url);
+  const canReact = hasPhoto && Boolean(photo?._id);
+  const sourceLabel = SOURCE_LABELS[item?.source];
+  const time = formatShortTime(item?.created_at);
+  const meta = [sourceLabel, time].filter(Boolean).join(' · ');
+  const w = photoWidth(width);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const open = useCallback(() => onOpen?.(item), [item, onOpen]);
+  const react = useCallback((emoji) => { reactToFeedItem(item.id, emoji); }, [item?.id]);
+  const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me); }, [item?.id, me]);
 
   return (
-    <View style={styles.card} testID={`feed-card-${item?.id}`}>
+    <Card radius="card" style={styles.card} testID={`feed-card-${item?.id}`}>
       <View style={styles.header}>
-        <Pressable
+        <PressableScale
           onPress={() => onOpenProfile?.(item?.actor?.uid)}
           style={styles.actor}
           hitSlop={6}
-          accessibilityRole="button"
+          accessibilityLabel={`Open ${userHandle(item?.actor)}'s profile`}
         >
-          <Avatar user={item?.actor} size={30} />
-          <Text style={styles.handle} numberOfLines={1}>{userHandle(item?.actor)}</Text>
-          <Text style={styles.time}>{formatShortTime(item?.created_at)}</Text>
-        </Pressable>
-        {badge ? (
-          <View style={styles.badge}>
-            <MaterialIcons name={badge.icon} size={12} color={colors.primary} />
-            <Text style={styles.badgeText}>{badge.label}</Text>
-          </View>
+          <Avatar user={item?.actor} size={28} />
+          <Text style={[type.label, styles.name, { color: colors.text }]} numberOfLines={1}>
+            {userHandle(item?.actor)}
+          </Text>
+        </PressableScale>
+        {hasPhoto && item?.prompt ? (
+          <Chip label={item.prompt} size="sm" onPress={() => onOpenQuest?.(item)} style={styles.chip} />
+        ) : <View style={styles.spacer} />}
+        <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{meta}</Text>
+        {hasPhoto ? (
+          <PressableScale onPress={open} hitSlop={8} accessibilityLabel="More" style={styles.more}>
+            <IconSymbol name="ellipsis" size={16} color={colors.textMuted} weight="bold" />
+          </PressableScale>
         ) : null}
       </View>
 
-      <Pressable onPress={() => onOpen?.(item)} disabled={!item?.pin_id} accessibilityRole="button">
-        {photoUri ? (
-          <Image
-            source={{ uri: photoUri }}
-            placeholder={photo?.thumb_url && photo.thumb_url !== photoUri ? { uri: photo.thumb_url } : undefined}
-            style={[styles.photo, { width, height: Math.round((width * 4) / 3) }]}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            recyclingKey={String(photo?._id || item?.id)}
-            transition={120}
-          />
-        ) : (
-          <View style={styles.questOnly}>
-            <MaterialIcons name="flag" size={18} color={colors.primary} />
-            <Text style={styles.questOnlyText} numberOfLines={2}>{item?.prompt}</Text>
-          </View>
-        )}
-        <View style={styles.footer}>
-          {photoUri && item?.prompt ? (
-            <Text style={styles.prompt} numberOfLines={1}>{item.prompt}</Text>
-          ) : null}
-          {item?.comment_text ? (
-            <View style={styles.commentRow}>
-              <MaterialIcons name="chat-bubble-outline" size={13} color={colors.textMuted} />
-              <Text style={styles.comment} numberOfLines={1}>{item.comment_text}</Text>
+      {hasPhoto ? (
+        <>
+          <FeedPhoto
+            photo={photo}
+            itemId={item.id}
+            width={w}
+            height={Math.round(w * PHOTO_RATIO)}
+            disabled={!item?.pin_id}
+            onOpen={open}
+            onDoubleTap={canReact ? () => react(DUCK) : undefined}
+            onLongPress={canReact ? () => setPickerOpen(true) : undefined}
+          >
+            {canReact ? (
+              <ReactionPills
+                reactions={item.reactions}
+                myReaction={item.my_reaction}
+                onPress={() => setPickerOpen(true)}
+              />
+            ) : null}
+          </FeedPhoto>
+          {canReact ? (
+            <View style={styles.social}>
+              <InlineComments comments={item.top_comments} total={item.comment_count} onOpenAll={open} />
+              <CommentInput me={me} onSubmit={comment} />
             </View>
           ) : null}
-        </View>
-      </Pressable>
-    </View>
+          {pickerOpen ? (
+            <ReactionPicker
+              visible
+              selected={item.my_reaction}
+              onSelect={react}
+              onClose={() => setPickerOpen(false)}
+            />
+          ) : null}
+        </>
+      ) : (
+        <PressableScale onPress={() => onOpenQuest?.(item)} style={styles.questOnly} accessibilityLabel="Open quest">
+          <Text style={[type.title, { color: colors.text }]} numberOfLines={3}>{item?.prompt}</Text>
+        </PressableScale>
+      )}
+    </Card>
   );
 }
 
 function createStyles(colors) {
   return StyleSheet.create({
     card: {
-      marginBottom: spacing.lg,
+      marginHorizontal: CARD_MARGIN,
+      marginBottom: space.s3,
+      padding: CARD_FRAME,
+      paddingTop: space.s2,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.sm,
-      gap: spacing.sm,
+      gap: space.s2,
+      paddingHorizontal: space.s1,
+      paddingBottom: space.s2,
+      minHeight: 36,
     },
-    actor: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      minWidth: 0,
-    },
-    handle: {
-      ...textStyles.bodySmallBold,
-      color: colors.text,
-      flexShrink: 1,
-    },
-    time: {
-      ...textStyles.bodyXs,
-      color: colors.textMuted,
-      opacity: 0.7,
-    },
-    badge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 3,
-      paddingHorizontal: 7,
-      paddingVertical: 3,
-      borderRadius: 999,
-      backgroundColor: colors.bg,
-    },
-    badgeText: {
-      ...textStyles.body2xsBold,
-      color: colors.text,
-    },
-    photo: {
-      backgroundColor: colors.bg,
-    },
-    questOnly: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginHorizontal: spacing.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      borderRadius: 14,
-      backgroundColor: colors.bg,
-    },
-    questOnlyText: {
-      ...textStyles.bodyStrong,
-      color: colors.text,
-      flex: 1,
-    },
-    footer: {
-      paddingHorizontal: spacing.md,
-      paddingTop: 8,
-      gap: 3,
-    },
-    prompt: {
-      ...textStyles.bodyStrong,
-      fontSize: 15,
-      lineHeight: 20,
-      color: colors.text,
-    },
-    commentRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-    },
-    comment: {
-      ...textStyles.bodySmall,
-      color: colors.textMuted,
-      flex: 1,
-    },
+    actor: { flexDirection: 'row', alignItems: 'center', gap: space.s2, flexShrink: 1, maxWidth: '45%' },
+    name: { flexShrink: 1 },
+    chip: { flexShrink: 1, maxWidth: '100%' },
+    spacer: { flex: 1 },
+    more: { marginLeft: 'auto', paddingHorizontal: space.s1 },
+    questOnly: { padding: space.s3, borderRadius: radii.media, backgroundColor: colors.surfaceRaised },
+    social: { gap: space.s2, paddingHorizontal: space.s1, paddingTop: space.s2, paddingBottom: space.s1 },
   });
 }
 

@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   RefreshControl,
   SafeAreaView,
   StyleSheet,
@@ -11,8 +10,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -34,13 +31,18 @@ import {
   useFeed,
 } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, openPhotoInstant } from '@/lib/navigation';
-import FeedCard from '@/components/feed/FeedCard';
+import FeedCard, { CARD_FRAME, CARD_MARGIN } from '@/components/feed/FeedCard';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import ConsentModal from '@/components/friends/ConsentModal';
+import IconButton from '@/components/ui/IconButton';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import { useTabBarInset } from '@/components/ui/tabBarMetrics';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { tap, success } from '@/lib/haptics';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
 const SUGGESTIONS_ROW_INDEX = 3;
@@ -49,6 +51,7 @@ const MAX_CONTENT_WIDTH = 520;
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
 
 function FeedSkeleton({ width, styles }) {
+  const photoSize = width - 2 * (CARD_MARGIN + CARD_FRAME);
   return (
     <View testID="feed-skeleton">
       {[0, 1].map((key) => (
@@ -57,7 +60,7 @@ function FeedSkeleton({ width, styles }) {
             <View style={styles.skeletonAvatar} />
             <View style={styles.skeletonLine} />
           </View>
-          <View style={[styles.skeletonPhoto, { width, height: Math.round((width * 4) / 3) }]} />
+          <View style={[styles.skeletonPhoto, { width: photoSize, height: Math.round(photoSize * 1.25) }]} />
         </View>
       ))}
     </View>
@@ -67,6 +70,7 @@ function FeedSkeleton({ width, styles }) {
 export default function FriendsTabScreen() {
   const {
     user,
+    profile,
     friendRequests,
     refreshFriendRequests,
     markFriendActivitySeen,
@@ -78,6 +82,7 @@ export default function FriendsTabScreen() {
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const tabBarInset = useTabBarInset();
   const { width: windowWidth } = useWindowDimensions();
   const cardWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH);
   const [refreshing, setRefreshing] = useState(false);
@@ -170,9 +175,14 @@ export default function FriendsTabScreen() {
     router.push(buildViewPhotoChallengeRoute({ pinId: challenge.pin_id, message: challenge.prompt || '' }));
   }, [router]);
 
+  const openQuest = useCallback((item) => {
+    if (!item?.pin_id) return;
+    router.push(buildViewPhotoChallengeRoute({ pinId: item.pin_id, message: item.prompt || '' }));
+  }, [router]);
+
   const captureForChallenge = useCallback((challenge) => {
     if (!challenge?.pin_id) return;
-    Haptics.selectionAsync().catch(() => {});
+    tap();
     router.push({
       pathname: '/upload',
       params: {
@@ -187,7 +197,7 @@ export default function FriendsTabScreen() {
 
   const declineChallenge = useCallback((challenge) => {
     if (!challenge?.id) return;
-    Haptics.selectionAsync().catch(() => {});
+    tap();
     removePendingChallenge(challenge.id);
     declineQuestChallenge(challenge.id).catch((error) => console.warn('Failed to decline challenge', error));
   }, []);
@@ -196,7 +206,7 @@ export default function FriendsTabScreen() {
     setPendingAdds((prev) => ({ ...prev, [uid]: true }));
     const resp = await requestFriend({ target_uid: uid });
     if (resp?.success) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      success();
       refreshFriendRequests({ force: true });
     } else {
       setPendingAdds((prev) => ({ ...prev, [uid]: false }));
@@ -207,6 +217,9 @@ export default function FriendsTabScreen() {
     removeFeedSuggestion(uid);
     dismissFriendSuggestion(uid);
   }, []);
+
+  // Own identity for the comment row avatar and optimistic comments.
+  const me = useMemo(() => ({ uid: user?.uid, ...profile }), [profile, user?.uid]);
 
   const rows = useMemo(() => {
     const itemRows = feed.items.map((item) => ({ key: `item-${item.id}`, item }));
@@ -228,8 +241,17 @@ export default function FriendsTabScreen() {
         />
       );
     }
-    return <FeedCard item={row.item} width={cardWidth} onOpen={openItem} onOpenProfile={openProfile} />;
-  }, [addSuggestion, cardWidth, dismissSuggestion, feed.suggestions, openItem, openProfile, pendingAdds, styles.suggestions]);
+    return (
+      <FeedCard
+        item={row.item}
+        width={cardWidth}
+        me={me}
+        onOpen={openItem}
+        onOpenQuest={openQuest}
+        onOpenProfile={openProfile}
+      />
+    );
+  }, [addSuggestion, cardWidth, dismissSuggestion, feed.suggestions, me, openItem, openProfile, openQuest, pendingAdds, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -248,22 +270,13 @@ export default function FriendsTabScreen() {
   const header = (
     <View>
       <View style={styles.topBar}>
-        <Text style={styles.title}>Friends</Text>
-        <Pressable
+        <IconButton
+          name="person.badge.plus"
           onPress={() => router.push('/friends')}
-          hitSlop={10}
-          style={({ pressed }) => [styles.hubButton, pressed && styles.pressed]}
-          accessibilityRole="button"
+          unread={incomingCount > 0}
           accessibilityLabel="Friends and requests"
           testID="open-friends-hub"
-        >
-          <MaterialIcons name="person-add-alt-1" size={24} color={colors.text} />
-          {incomingCount > 0 ? (
-            <View style={styles.badge} testID="friends-hub-badge">
-              <Text style={styles.badgeText}>{incomingCount > 9 ? '9+' : incomingCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
+        />
       </View>
       <PendingChallengesStrip
         challenges={feed.pendingChallenges}
@@ -276,20 +289,20 @@ export default function FriendsTabScreen() {
   );
 
   const empty = isFeedSettledEmpty(feed) ? (
-    <Pressable onPress={() => router.push('/friends')} style={styles.empty} testID="feed-empty">
-      <MaterialIcons name="group-add" size={44} color={colors.primary} />
-      <Text style={styles.emptyText}>Add friends to fill your feed</Text>
-    </Pressable>
+    <PressableScale onPress={() => router.push('/friends')} style={styles.empty} testID="feed-empty">
+      <IconSymbol name="person.2.fill" size={40} color={colors.textMuted} />
+      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>Add friends to fill your feed</Text>
+    </PressableScale>
   ) : isFeedFailedEmpty(feed) ? (
-    <Pressable
+    <PressableScale
       onPress={() => refreshFeed({ force: true })}
       style={styles.empty}
-      accessibilityRole="button"
       accessibilityLabel="Retry"
       testID="feed-error"
     >
-      <MaterialIcons name="refresh" size={40} color={colors.textMuted} />
-    </Pressable>
+      <IconSymbol name="arrow.clockwise" size={32} color={colors.textMuted} />
+      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>Can&apos;t load. Tap to retry</Text>
+    </PressableScale>
   ) : (
     <FeedSkeleton width={cardWidth} styles={styles} />
   );
@@ -303,7 +316,9 @@ export default function FriendsTabScreen() {
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={feed.loadingMore ? <ActivityIndicator style={styles.footer} color={colors.textMuted} /> : null}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarInset + space.s4 }]}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         onEndReached={onEndReached}
@@ -335,86 +350,60 @@ function createStyles(colors) {
   return StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.canvas,
     },
     content: {
       flexGrow: 1,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
-      paddingBottom: spacing['4xl'],
     },
     topBar: {
       flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.md,
-    },
-    title: {
-      ...textStyles.pageTitleCompact,
-      color: colors.primary,
-    },
-    hubButton: {
-      padding: 4,
-    },
-    pressed: { opacity: 0.6 },
-    badge: {
-      position: 'absolute',
-      top: -2,
-      right: -4,
-      minWidth: 17,
-      height: 17,
-      paddingHorizontal: 4,
-      borderRadius: 9,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    badgeText: {
-      ...textStyles.body3xsBold,
-      color: colors.primaryTextOn,
+      justifyContent: 'flex-end',
+      paddingHorizontal: space.s4,
+      paddingTop: space.s2,
+      paddingBottom: space.s3,
     },
     suggestions: {
-      marginBottom: spacing.lg,
+      marginBottom: space.s4,
     },
     footer: {
-      paddingVertical: spacing.lg,
+      paddingVertical: space.s4,
     },
     empty: {
       alignItems: 'center',
-      paddingTop: spacing['4xl'],
-      gap: spacing.sm,
-    },
-    emptyText: {
-      ...textStyles.bodySmallStrong,
-      color: colors.textMuted,
+      paddingTop: space.s16,
+      gap: space.s2,
     },
     skeletonCard: {
-      marginBottom: spacing.lg,
+      marginHorizontal: CARD_MARGIN,
+      marginBottom: space.s3,
+      padding: CARD_FRAME,
+      borderRadius: radii.card,
+      backgroundColor: colors.surface,
     },
     skeletonHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.sm,
+      gap: space.s2,
+      paddingBottom: space.s2,
     },
     skeletonAvatar: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: colors.bg,
+      width: 28,
+      height: 28,
+      borderRadius: radii.full,
+      backgroundColor: colors.chip,
     },
     skeletonLine: {
       width: 110,
       height: 10,
-      borderRadius: 5,
-      backgroundColor: colors.bg,
+      borderRadius: radii.full,
+      backgroundColor: colors.chip,
     },
     skeletonPhoto: {
-      backgroundColor: colors.bg,
+      borderRadius: radii.media,
+      backgroundColor: colors.surfaceRaised,
     },
   });
 }

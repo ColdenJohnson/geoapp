@@ -1,11 +1,13 @@
 import { memo, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import Avatar, { userHandle } from '@/components/friends/Avatar';
+import Card from '@/components/ui/Card';
+import PressableScale from '@/components/ui/PressableScale';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { spacing } from '@/theme/tokens';
-import { textStyles } from '@/theme/typography';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 // Horizontal friend suggestions: avatar, handle, mutual count, add / dismiss.
 function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProfile, style }) {
@@ -15,10 +17,7 @@ function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProf
 
   return (
     <View style={style}>
-      <View style={styles.titleRow}>
-        <MaterialIcons name="person-add-alt-1" size={15} color={colors.primary} />
-        <Text style={styles.title}>Suggested</Text>
-      </View>
+      <Text style={[type.meta, styles.title, { color: colors.textMuted }]}>Suggested</Text>
       <FlatList
         horizontal
         data={suggestions}
@@ -28,41 +27,42 @@ function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProf
         renderItem={({ item }) => {
           const pending = !!pendingUids?.[item.uid];
           return (
-            <Pressable
+            <PressableScale
               onPress={() => onOpenProfile?.(item.uid)}
-              style={styles.card}
+              style={styles.cardPress}
               testID={`suggestion-${item.uid}`}
             >
-              <Pressable
-                onPress={() => onDismiss?.(item.uid)}
-                hitSlop={8}
-                style={styles.dismiss}
-                accessibilityLabel="Dismiss suggestion"
-              >
-                <MaterialIcons name="close" size={14} color={colors.textMuted} />
-              </Pressable>
-              <Avatar user={item} size={56} />
-              <Text style={styles.handle} numberOfLines={1}>{userHandle(item)}</Text>
-              {item.mutual_count ? (
-                <View style={styles.mutual}>
-                  <MaterialIcons name="people" size={11} color={colors.textMuted} />
-                  <Text style={styles.mutualText}>{item.mutual_count}</Text>
-                </View>
-              ) : <View style={styles.mutual} />}
-              <Pressable
-                onPress={() => onAdd?.(item.uid)}
-                disabled={pending}
-                style={({ pressed }) => [styles.add, pending && styles.addPending, pressed && styles.pressed]}
-                accessibilityLabel={pending ? 'Request sent' : 'Add friend'}
-                testID={`suggestion-add-${item.uid}`}
-              >
-                <MaterialIcons
-                  name={pending ? 'check' : 'person-add'}
-                  size={16}
-                  color={pending ? colors.textMuted : colors.primaryTextOn}
-                />
-              </Pressable>
-            </Pressable>
+              <Card radius="media" style={styles.card}>
+                <PressableScale
+                  onPress={() => onDismiss?.(item.uid)}
+                  hitSlop={8}
+                  style={styles.dismiss}
+                  accessibilityLabel="Dismiss suggestion"
+                >
+                  <IconSymbol name="xmark" size={11} color={colors.textMuted} weight="bold" />
+                </PressableScale>
+                <Avatar user={item} size={56} />
+                <Text style={[type.label, styles.handle, { color: colors.text }]} numberOfLines={1}>{userHandle(item)}</Text>
+                <Text style={[type.meta, { color: colors.textMuted }]}>
+                  {item.mutual_count ? `${item.mutual_count} mutual` : ' '}
+                </Text>
+                <PressableScale
+                  onPress={() => onAdd?.(item.uid)}
+                  disabled={pending}
+                  haptic="press"
+                  style={[styles.add, { backgroundColor: pending ? colors.chip : colors.accent }]}
+                  accessibilityLabel={pending ? 'Request sent' : 'Add friend'}
+                  testID={`suggestion-add-${item.uid}`}
+                >
+                  <IconSymbol
+                    name={pending ? 'checkmark' : 'person.badge.plus'}
+                    size={14}
+                    color={pending ? colors.textMuted : colors.accentTextOn}
+                    weight="semibold"
+                  />
+                </PressableScale>
+              </Card>
+            </PressableScale>
           );
         }}
       />
@@ -72,64 +72,25 @@ function SuggestionsRow({ suggestions, pendingUids, onAdd, onDismiss, onOpenProf
 
 function createStyles(colors) {
   return StyleSheet.create({
-    titleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    title: {
-      ...textStyles.bodySmallBold,
-      color: colors.text,
-    },
-    list: {
-      paddingHorizontal: spacing.md,
-      gap: spacing.sm,
-    },
+    title: { paddingHorizontal: space.s5, marginBottom: space.s2 },
+    list: { paddingHorizontal: space.s4, gap: space.s2 },
+    cardPress: { width: 120 },
     card: {
-      width: 112,
       alignItems: 'center',
-      paddingTop: spacing.md,
-      paddingBottom: spacing.sm,
-      borderRadius: 16,
-      backgroundColor: colors.bg,
+      paddingTop: space.s4,
+      paddingBottom: space.s3,
+      paddingHorizontal: space.s2,
     },
-    dismiss: {
-      position: 'absolute',
-      top: 6,
-      right: 6,
-      zIndex: 1,
-    },
-    handle: {
-      ...textStyles.bodyXsBold,
-      color: colors.text,
-      marginTop: 6,
-      maxWidth: 96,
-    },
-    mutual: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      height: 14,
-    },
-    mutualText: {
-      ...textStyles.body2xs,
-      color: colors.textMuted,
-    },
+    dismiss: { position: 'absolute', top: space.s2, right: space.s2, zIndex: 1 },
+    handle: { marginTop: space.s2, maxWidth: 100 },
     add: {
-      marginTop: 6,
+      marginTop: space.s2,
       width: 72,
-      height: 28,
-      borderRadius: 14,
+      height: 32,
+      borderRadius: radii.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.primary,
     },
-    addPending: {
-      backgroundColor: colors.border,
-    },
-    pressed: { opacity: 0.7 },
   });
 }
 

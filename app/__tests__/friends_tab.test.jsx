@@ -146,15 +146,27 @@ describe('FriendsTabScreen (feed)', () => {
   it('opens a photo item instantly with its quest beneath', async () => {
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
     await act(async () => { await hydrateFeed('me'); });
-    const { findByText } = await renderSettled();
+    const { findByTestId } = await renderSettled();
 
-    fireEvent.press(await findByText('Prompt a'));
+    fireEvent.press(await findByTestId('feed-photo-a'));
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(2));
 
     expect(router.push).toHaveBeenNthCalledWith(1, expect.objectContaining({ pathname: '/view_photochallenge' }));
     expect(router.push).toHaveBeenNthCalledWith(2, {
       pathname: '/view_photochallenge/[pinId]/view_photo/[photoId]',
       params: { pinId: 'pin-a', photoId: 'photo-a', instant: '1' },
     });
+  });
+
+  it('opens just the quest from the quest chip', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByText } = await renderSettled();
+
+    fireEvent.press(await findByText('Prompt a'));
+
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/view_photochallenge' }));
   });
 
   it('opens just the quest for items without a photo', async () => {
@@ -172,8 +184,8 @@ describe('FriendsTabScreen (feed)', () => {
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('t', { source: 'trending' }), photoItem('s', { source: 'same_quest' })] });
     await act(async () => { await hydrateFeed('me'); });
     const { findByText } = await renderSettled();
-    expect(await findByText('Trending')).toBeTruthy();
-    expect(await findByText('Same quest')).toBeTruthy();
+    expect(await findByText(/Trending/)).toBeTruthy();
+    expect(await findByText(/Same quest/)).toBeTruthy();
   });
 
   it('shows pending challenges with capture and decline actions', async () => {
@@ -221,7 +233,7 @@ describe('FriendsTabScreen (feed)', () => {
     await act(async () => { await hydrateFeed('me'); });
     const { getByTestId } = await renderSettled({ friendRequests: { incoming: [{ uid: 'x' }, { uid: 'y' }], outgoing: [] } });
 
-    expect(getByTestId('friends-hub-badge')).toHaveTextContent('2');
+    expect(getByTestId('unread-dot')).toBeTruthy();
     fireEvent.press(getByTestId('open-friends-hub'));
     expect(router.push).toHaveBeenCalledWith('/friends');
   });
