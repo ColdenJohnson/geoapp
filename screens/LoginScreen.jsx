@@ -21,9 +21,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import IconButton from '@/components/ui/IconButton';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
 import { createFormStyles } from '@/components/ui/FormStyles';
 import { useIsDarkMode, usePalette } from '@/hooks/usePalette';
+import { showTerms } from '@/lib/terms';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -51,6 +53,7 @@ export default function LoginScreen() {
   const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [isAppleAuthAvailable, setIsAppleAuthAvailable] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [agreedToTerms, setAgreedToTerms] = useState(true);
   const codeInputRef = useRef(null);
   const lastAutoSubmittedCodeRef = useRef('');
 
@@ -405,10 +408,10 @@ export default function LoginScreen() {
           <View style={styles.appleAuthBlock}>
             <Text style={styles.altAuthLabel}>or</Text>
             <View
-              pointerEvents={isAppleLoading || isOffline ? 'none' : 'auto'}
+              pointerEvents={isAppleLoading || isOffline || !agreedToTerms ? 'none' : 'auto'}
               style={[
                 styles.appleButtonWrap,
-                (isAppleLoading || isOffline) && styles.appleButtonWrapDisabled,
+                (isAppleLoading || isOffline || !agreedToTerms) && styles.appleButtonWrapDisabled,
               ]}
             >
               <AppleAuthentication.AppleAuthenticationButton
@@ -549,11 +552,11 @@ export default function LoginScreen() {
 
   const primaryLabel = step === 'email' ? 'Log In' : 'Continue';
   const primaryAction = step === 'phone' ? requestPhoneVerification : step === 'verify' ? handleConfirmCode : handleEmailLogin;
-  const primaryDisabled = step === 'phone'
+  const primaryDisabled = !agreedToTerms || (step === 'phone'
     ? !hasValidPhoneNumber || isSendingSms
     : step === 'verify'
       ? !hasCompleteCode || isConfirmingCode || isSendingSms
-      : !hasEmailCredentials || isEmailLoading;
+      : !hasEmailCredentials || isEmailLoading);
   const keyboardOffset = Platform.OS === 'ios'
     ? Math.max(keyboardHeight - insets.bottom, 0)
     : keyboardHeight;
@@ -588,6 +591,23 @@ export default function LoginScreen() {
               loading={isPrimaryLoading}
               style={styles.primaryButton}
             />
+            {step !== 'verify' ? (
+              <View style={styles.termsRow}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: agreedToTerms }}
+                  accessibilityLabel="Agree to the Terms of Use"
+                  hitSlop={12}
+                  onPress={() => setAgreedToTerms((prev) => !prev)}
+                  testID="terms-checkbox"
+                >
+                  <IconSymbol name={agreedToTerms ? 'checkmark.square.fill' : 'square'} size={12} color={colors.textMuted} />
+                </Pressable>
+                <Text style={styles.termsText} onPress={showTerms}>
+                  I agree to the <Text style={styles.termsLink}>Terms of Use</Text>
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </SafeAreaView>
@@ -774,6 +794,21 @@ function createStyles(colors) {
     },
     primaryButton: {
       width: '100%',
+    },
+    termsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.s1,
+      marginTop: space.s2,
+    },
+    termsText: {
+      ...type.meta,
+      fontSize: 11,
+      color: colors.textMuted,
+    },
+    termsLink: {
+      textDecorationLine: 'underline',
     },
     error: {
       ...type.label,

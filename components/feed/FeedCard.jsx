@@ -11,6 +11,7 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
 import { commentOnFeedItem, reactToFeedItem, removeFeedPhoto } from '@/lib/feedStore';
 import { showActionSheet } from '@/lib/actionSheet';
+import { blockUser } from '@/lib/blockUser';
 import { shareQuest } from '@/lib/shareQuest';
 import { DUCK, reportWithReason } from '@/lib/social';
 import { radii, space } from '@/theme/tokens';
@@ -37,7 +38,7 @@ export const photoWidth = (cardWidth) => cardWidth - 2 * (CARD_MARGIN + CARD_FRA
 export const PHOTO_RATIO = 1.25; // 4:5 portrait. A card may be taller than the screen: the full prompt wins.
 export const photoHeight = (cardWidth) => Math.round(photoWidth(cardWidth) * PHOTO_RATIO);
 
-function FeedCard({ item, width, me, commentCallbacks, onOpen, onOpenQuest, onOpenProfile, onToast }) {
+function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQuest, onOpenProfile, onToast }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
   const photo = item?.photo;
@@ -62,6 +63,9 @@ function FeedCard({ item, width, me, commentCallbacks, onOpen, onOpenQuest, onOp
       item?.pin_id ? { label: 'Share', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
       canReact && !mine
         ? { label: 'Report', onPress: () => reportWithReason('photo', photo._id, (ok) => { if (ok) removeFeedPhoto(photo._id); onToast?.(ok ? 'Reported' : 'Failed to report.'); }) }
+        : null,
+      ownerUid && !mine
+        ? { label: 'Block', destructive: true, onPress: () => blockUser(ownerUid, (ok) => onToast?.(ok ? 'Blocked' : 'Failed to block.')) }
         : null,
     ]);
   }, [canReact, item, me?.uid, onOpenProfile, onOpenQuest, onToast, ownerUid, photo?._id]);
@@ -126,7 +130,7 @@ function FeedCard({ item, width, me, commentCallbacks, onOpen, onOpenQuest, onOp
           {canReact ? (
             <View style={styles.social}>
               <InlineComments comments={item.top_comments} total={item.comment_count} onOpenAll={open} />
-              <CommentInput me={me} onSubmit={comment} />
+              <CommentInput me={me} friends={friends} onSubmit={comment} />
             </View>
           ) : null}
           {pickerOpen ? (

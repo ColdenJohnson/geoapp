@@ -132,13 +132,13 @@ describe('FeedCard report', () => {
 describe('FeedCard menu', () => {
   const sheet = () => require('@/lib/actionSheet').showActionSheet.mock.calls.at(-1)[0].filter(Boolean).map((a) => a.label);
 
-  it('others\' photos: View profile, View quest, Share, Report', () => {
+  it('others\' photos: View profile, View quest, Share, Report, Block', () => {
     const { getByLabelText } = setup();
     fireEvent.press(getByLabelText('More'));
-    expect(sheet()).toEqual(['View profile', 'View quest', 'Share', 'Report']);
+    expect(sheet()).toEqual(['View profile', 'View quest', 'Share', 'Report', 'Block']);
   });
 
-  it('own photos have no Report or View profile', () => {
+  it('own photos have no Report, Block or View profile', () => {
     const { getByLabelText } = setup({ me: { uid: 'u1' } });
     fireEvent.press(getByLabelText('More'));
     expect(sheet()).toEqual(['View quest', 'Share']);

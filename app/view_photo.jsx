@@ -42,6 +42,7 @@ import { Toast, useToast } from '@/components/ui/Toast';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { showActionSheet } from '@/lib/actionSheet';
+import { blockUser } from '@/lib/blockUser';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
 import { removeFeedPhoto, setFeedPhotoReactions } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
@@ -418,6 +419,14 @@ export default function ViewPhotoScreen() {
           showToast(ok ? 'Reported' : 'Failed to report.', 2000);
         }),
       } : null,
+      !isMine && comment.created_by ? {
+        label: 'Block',
+        destructive: !canDelete,
+        onPress: () => blockUser(comment.created_by, (ok) => {
+          if (ok) comments.hide(comment);
+          showToast(ok ? 'Blocked' : 'Failed to block.', 2000);
+        }),
+      } : null,
     ]);
   }, [comments, composer, isAdmin, selectedPhoto?.created_by, showToast, user?.uid]);
 
@@ -476,6 +485,13 @@ export default function ViewPhotoScreen() {
           if (!ok) { showToast('Failed to report.', 2000); return; }
           removeFeedPhoto(selectedPhoto._id);
           showGlobalToast('Reported', 2000);
+          closePhotoDetail();
+        }) }
+        : null,
+      isOthers
+        ? { label: 'Block', destructive: true, onPress: () => blockUser(uploader, (ok) => {
+          if (!ok) { showToast('Failed to block.', 2000); return; }
+          showGlobalToast('Blocked', 2000);
           closePhotoDetail();
         }) }
         : null,

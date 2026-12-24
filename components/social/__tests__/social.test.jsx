@@ -67,4 +67,14 @@ describe('CommentInput', () => {
     fireEvent(getByTestId('comment-input'), 'submitEditing');
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it('suggests friends after @ and inserts the picked handle', () => {
+    const friends = [{ uid: 'a', handle: 'alice', display_name: 'Alice' }, { uid: 'b', handle: 'bob', display_name: 'Bob' }];
+    const { getByTestId, queryByTestId } = render(<CommentInput me={{ handle: 'me' }} friends={friends} onSubmit={jest.fn()} />);
+    fireEvent.changeText(getByTestId('comment-input'), 'nice @a');
+    expect(queryByTestId('mention-row-bob')).toBeNull();
+    fireEvent.press(getByTestId('mention-row-alice'));
+    expect(getByTestId('comment-input').props.value).toBe('nice @alice ');
+    expect(queryByTestId('mention-row-alice')).toBeNull();
+  });
 });

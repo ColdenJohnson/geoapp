@@ -158,6 +158,17 @@ describe('LoginScreen', () => {
     expect(getByText('Verify your number')).toBeTruthy();
   });
 
+  it('has the terms agreed by default, and unchecking them blocks login', async () => {
+    const { getByTestId, getByText } = renderWithContext(<LoginScreen />);
+    await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalled());
+
+    expect(getByTestId('terms-checkbox').props.accessibilityState.checked).toBe(true);
+    fireEvent.press(getByTestId('terms-checkbox'));
+    fireEvent.changeText(getByTestId('phone-number-input'), '4155552671');
+    fireEvent.press(getByText('Continue').parent);
+    expect(auth().signInWithPhoneNumber).not.toHaveBeenCalled();
+  });
+
   it('keeps app verification for real numbers', async () => {
     auth().signInWithPhoneNumber.mockResolvedValue(mockConfirmation);
     const { getByTestId, getByText } = renderWithContext(<LoginScreen />);

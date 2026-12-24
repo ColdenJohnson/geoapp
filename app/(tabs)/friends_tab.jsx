@@ -72,6 +72,7 @@ export default function FriendsTabScreen() {
   const {
     user,
     profile,
+    friends,
     friendRequests,
     refreshFriendRequests,
     markFriendActivitySeen,
@@ -271,6 +272,7 @@ export default function FriendsTabScreen() {
         item={row.item}
         width={cardWidth}
         me={me}
+        friends={friends}
         commentCallbacks={commentCallbacks}
         onOpen={openItem}
         onOpenQuest={openQuest}
@@ -278,7 +280,7 @@ export default function FriendsTabScreen() {
         onToast={showToast}
       />
     );
-  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, me, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
+  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, friends, me, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);

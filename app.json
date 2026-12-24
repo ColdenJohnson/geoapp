@@ -18,11 +18,11 @@
         "applinks:geode-backend-834952308922.us-central1.run.app"
       ],
       "infoPlist": {
-        "NSCameraUsageDescription": "SideQuest needs camera access to take and upload challenge photos.",
-        "NSPhotoLibraryUsageDescription": "SideQuest needs access to your photos so you can select and upload challenge submissions and update your profile photo.",
-        "NSPhotoLibraryAddUsageDescription": "SideQuest can save photos you capture back to your library if you choose.",
+        "NSCameraUsageDescription": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
+        "NSPhotoLibraryUsageDescription": "SideQuest uses your photo library so you can choose a profile picture and save your quest photos. For example, you can pick a photo from your library to show on your profile.",
+        "NSPhotoLibraryAddUsageDescription": "SideQuest saves photos to your library when you ask it to. For example, you can save a photo you took for a quest to your camera roll.",
         "NSLocationWhenInUseUsageDescription": "SideQuest saves where your photos were taken, for a future map of your quests.",
-        "NSContactsUsageDescription": "SideQuest uses your contacts to find friends already on the app. Your phone number is never shown to other users.",
+        "NSContactsUsageDescription": "SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend.",
         "UIBackgroundModes": ["remote-notification"],
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -61,14 +61,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "SideQuest needs camera access to take challenge photos.",
+          "cameraPermission": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
           "recordAudioAndroid": false
         }
       ],
       [
         "react-native-vision-camera",
         {
-          "cameraPermissionText": "SideQuest needs camera access to take challenge photos.",
+          "cameraPermissionText": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
           "enableMicrophonePermission": false
         }
       ],
@@ -81,14 +81,14 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "SideQuest needs access to your photos so you can select and upload submissions.",
-          "savePhotosPermission": "SideQuest can save photos you capture back to your library if you choose."
+          "photosPermission": "SideQuest uses your photo library so you can choose a profile picture and save your quest photos. For example, you can pick a photo from your library to show on your profile.",
+          "savePhotosPermission": "SideQuest saves photos to your library when you ask it to. For example, you can save a photo you took for a quest to your camera roll."
         }
       ],
       [
         "expo-contacts",
         {
-          "contactsPermission": "SideQuest uses your contacts to help you find friends already on the app."
+          "contactsPermission": "SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend."
         }
       ],
       "react-native-vision-camera",

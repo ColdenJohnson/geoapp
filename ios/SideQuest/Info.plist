@@ -62,21 +62,21 @@
       <true/>
     </dict>
     <key>NSCameraUsageDescription</key>
-    <string>SideQuest needs camera access to take challenge photos.</string>
+    <string>SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.</string>
     <key>NSContactsUsageDescription</key>
-    <string>SideQuest uses your contacts to help you find friends already on the app.</string>
+    <string>SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend.</string>
     <key>NSFaceIDUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your Face ID biometric data.</string>
+    <string>SideQuest keeps your sign-in in secure storage on this device. It does not currently use Face ID or see your face data.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2025 Colden Johnson. All rights reserved.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>SideQuest saves where your photos were taken, for a future map of your quests.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your microphone</string>
+    <string>SideQuest only takes photos. It does not record audio or use your microphone.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>SideQuest can save photos you capture back to your library if you choose.</string>
+    <string>SideQuest saves photos to your library when you ask it to. For example, you can save a photo you took for a quest to your camera roll.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>SideQuest needs access to your photos so you can select and upload submissions.</string>
+    <string>SideQuest uses your photo library so you can choose a profile picture and save your quest photos. For example, you can pick a photo from your library to show on your profile.</string>
     <key>NSUserActivityTypes</key>
     <array>
       <string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>
