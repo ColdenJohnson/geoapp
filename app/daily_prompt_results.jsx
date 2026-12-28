@@ -12,6 +12,7 @@ import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { placeColor } from '@/components/dailyPrompt/DailyPlaceBadge';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
 import ScreenHeader from '@/components/ui/ScreenHeader';
@@ -20,18 +21,6 @@ import { buildDailyPromptShareCardUrl, fetchDailyPromptResults } from '@/lib/api
 import { getAuthHeader, PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
-
-// Medal colors are meaning, not theme: same in dark and light.
-const GOLD = '#D4AF37';
-const SILVER = '#B8B8B8';
-const BRONZE = '#CD7F32';
-
-function placeColor(place) {
-  if (place === 1) return GOLD;
-  if (place === 2) return SILVER;
-  if (place === 3) return BRONZE;
-  return null;
-}
 
 // Mirrors placeLabelFor in geoapp_backend/server.js: 11-13 take 'th', otherwise 1/2/3 -> st/nd/rd.
 function placeLabelFor(place) {
