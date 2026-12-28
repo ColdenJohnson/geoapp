@@ -46,19 +46,20 @@ Before starting: ensure your IP is whitelisted in MongoDB Atlas (Network Access 
 
 ## Production Config
 
-- **API URL:** `https://api.startside.quest` (Cloud Run domain mapping)
-- **Web / share-link URL:** `https://startside.quest` (same service for now; serves universal links + App Store fallback)
+- **API URL:** `https://api.newside.quest` (Cloud Run domain mapping)
+- **Web / share-link URL:** `https://newside.quest` (the `sidequest-website` project on Cloudflare; serves the site, universal links + App Store fallback)
+- **Secondary domain:** `https://api.startside.quest` and `https://startside.quest` (both mapped to the Cloud Run service) — keep them working: builds up to 1.3.5 call this API, and old share links point here. On `startside.quest`, only `/`, `/support` and `/privacy` redirect to `newside.quest`
 - **Legacy URL:** `https://geode-backend-834952308922.us-central1.run.app` — keep it working: app builds before the custom domain still call it, and old share links point at it
-- **Health check:** `curl https://api.startside.quest/healthz/` (trailing slash required: Cloud Run reserves paths ending in `z`)
-- **DNS:** Porkbun (A/AAAA records on the bare domain, CNAME `api` → `ghs.googlehosted.com`)
+- **Health check:** `curl https://api.newside.quest/healthz/` (trailing slash required: Cloud Run reserves paths ending in `z`)
+- **DNS:** `newside.quest` on Cloudflare (`api` is a DNS-only CNAME → `ghs.googlehosted.com`); `startside.quest` on Porkbun (A/AAAA records on the bare domain, CNAME `api` → `ghs.googlehosted.com`)
 - **GCP project:** `geoapp-fb`
 - **GCP service:** `geode-backend` (Cloud Run, `us-central1`)
 - **GCP account:** `coldenbjohnson@gmail.com` (authuser=1)
 
 Frontend production URLs are set in `geoapp/.env.production`:
 ```
-EXPO_PUBLIC_BASE_URL=https://api.startside.quest
-EXPO_PUBLIC_WEB_URL=https://startside.quest
+EXPO_PUBLIC_BASE_URL=https://api.newside.quest
+EXPO_PUBLIC_WEB_URL=https://newside.quest
 ```
 
 ---

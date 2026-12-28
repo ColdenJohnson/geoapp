@@ -14,6 +14,7 @@
       "bundleIdentifier": "com.coldenjohnson.geode",
       "googleServicesFile": "./GoogleService-Info.plist",
       "associatedDomains": [
+        "applinks:newside.quest",
         "applinks:startside.quest",
         "applinks:geode-backend-834952308922.us-central1.run.app"
       ],

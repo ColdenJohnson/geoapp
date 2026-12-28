@@ -35,6 +35,13 @@ Things deferred during the redesign. Add new items as they come up.
 - Old app builds (no `X-Vote-Wallet` header) keep 15 free votes per hour through `utils/legacyCompat.js`, and get 429 `rate_limited` when they're used up. New builds get 402 `no_votes`.
 - `make_all_pins_public.js` also resets `default_pin_private` on profiles; old builds still show that toggle.
 
+## Website and domains
+See `sidequest-website/README.md` for the setup.
+- **Transfer the `newside.quest` registration from Porkbun to Cloudflare, once Cloudflare supports `.quest`.** Checked 2026-12-28: `extension_not_supported`. Even if support arrives, it can't move before 2027-02-26 (60-day lock on new domains). Recheck from `sidequest-website/`: `npx cf registrar registrations transfer-check --domains '[{"domain_name":"newside.quest"}]'`. DNS and hosting are already on Cloudflare, so only registration and renewal would move.
+- **Shared SideQuest email as owner of the Cloudflare account.** Create the shared mailbox, add it to the SideQuest account as Super Administrator, confirm it can sign in, and only then consider removing anyone.
+- **`startside.quest`**: get control from Michael first. The live app depends on it, so it must stay online. Plan: `sidequest-website/DOMAIN_MIGRATION.md`.
+- **Release the move to `newside.quest`.** It's on the local `newside-domain` branch in both repos. Before the app release, check that `https://api.newside.quest/healthz/` and `https://newside.quest/.well-known/apple-app-site-association` work. Deploy the backend branch (redirects `startside.quest`'s `/`, `/support` and `/privacy` to the new site), then follow `docs/RELEASING.md`, including its next-version-only URL step.
+
 ## Small follow-ups found in QA
 - The quest screen doesn't reload by itself when you come back online, or when a queued upload lands; pull-to-refresh works. Refetch on reconnect.
 - A "+1 vote" pop-up for the challenge *sender* falls back to "Challenge completed" when the friend's profile can't be found. It should always say "@friend completed your challenge".

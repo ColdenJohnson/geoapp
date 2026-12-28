@@ -13,7 +13,7 @@ The whole release from start to finish. Claude can do every step. The user only 
    ```
 3. **Deploy by pushing to the backend's `main`.** The Cloud Build trigger builds the image and deploys it. Watch it with `gcloud builds list --limit=1`.
    - If the new revision fails to start, Cloud Run keeps serving the old one.
-   - Check that it's up with `curl https://api.startside.quest/healthz/` (keep the trailing slash).
+   - Check that it's up with `curl https://api.newside.quest/healthz/` (keep the trailing slash). Check `https://api.startside.quest/healthz/` too: older builds still use it.
 4. **Smoke test prod twice:** once with old-app requests (no `X-App-Version` header), once with new-app requests (`X-App-Version: <version>`). For a token, use `voter@bevotes.example.test` (see CLAUDE.md).
 5. **Run the migrations** listed in `geoapp/TODO.md`.
    - Prod DB connection: `MONGO_URI="$(gcloud secrets versions access latest --secret=MONGO_URI)" node scripts/<script>.js`.
@@ -28,7 +28,7 @@ The whole release from start to finish. Claude can do every step. The user only 
 
 ## 2. App to the App Store
 1. **The backend the app needs must be live before you submit**, because App Review tests against prod.
-2. **Production URLs:** Xcode Cloud builds read `geoapp/.env.production` (`https://api.startside.quest`). `.env.local` is gitignored, so it never reaches the cloud build. Only a manual local archive would pick up `.env.local`, which overrides `.env.production`; switch it to prod first in that case.
+2. **Production URLs:** Xcode Cloud builds read `geoapp/.env.production` (`https://api.newside.quest`). `.env.local` is gitignored, so it never reaches the cloud build. Only a manual local archive would pick up `.env.local`, which overrides `.env.production`; switch it to prod first in that case.
 3. **Version:**
    - Set the marketing version in `app.json` and `ios/SideQuest/Info.plist` (`CFBundleShortVersionString`).
    - Xcode Cloud sets the build number to its run number.
@@ -41,7 +41,10 @@ The whole release from start to finish. Claude can do every step. The user only 
       - to create one: `POST /v1/appStoreVersions` with `versionString`, platform `IOS`, and the app relationship
    3. Attach the build with `PATCH /v1/appStoreVersions/<id>/relationships/build`.
    4. Set "What's New" with `PATCH /v1/appStoreVersionLocalizations/<id>` and `whatsNew`.
-   5. Submit:
+   5. **Next version only (first one on `newside.quest`):** set the new URLs. App Store Connect still has the old GitHub Pages and `startside.quest` ones. Later versions copy them, so delete this step afterwards.
+      - Support URL `https://newside.quest/support` and marketing URL `https://newside.quest`: `PATCH /v1/appStoreVersionLocalizations/<id>` with `supportUrl` and `marketingUrl`.
+      - Privacy policy URL `https://newside.quest/privacy`: `PATCH /v1/appInfoLocalizations/<id>` with `privacyPolicyUrl`. Find the id through `GET /v1/apps/6753264647/appInfos`, using the editable appInfo, then `GET /v1/appInfos/<id>/appInfoLocalizations`.
+   6. Submit:
       - `POST /v1/reviewSubmissions` with platform `IOS` and the app
       - `POST /v1/reviewSubmissionItems` with the appStoreVersion
       - `PATCH /v1/reviewSubmissions/<id>` with `submitted: true`
