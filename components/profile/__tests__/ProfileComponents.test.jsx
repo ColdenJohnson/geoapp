@@ -88,6 +88,12 @@ describe('ProfilePhotos', () => {
     expect(grid.queryByText('1287')).toBeNull();
   });
 
+  it('shows the daily quest medal and the score together on a top photo', () => {
+    const { getByTestId, getByText } = render(<ProfilePhotos topPhotos={[{ ...photo('a'), global_elo: 1287, daily_place: 2 }]} />);
+    expect(getByTestId('daily-place-2')).toBeTruthy();
+    expect(getByText('1287')).toBeTruthy();
+  });
+
   it('shows a lock when the gallery is hidden and nothing without photos', () => {
     const { getByTestId, queryByTestId } = render(<ProfilePhotos topPhotos={[]} hidden />);
     expect(getByTestId('gallery-hidden')).toBeTruthy();
