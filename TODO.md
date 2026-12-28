@@ -4,7 +4,19 @@ Things deferred during the redesign. Add new items as they come up.
 
 ## ACTION NEEDED: open the daily drop push to everyone
 **"New daily quest just dropped" and "Your daily quest was featured" go only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).** The featured pop-up in the app is not affected.
-Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all`. It takes effect at the next 9am ET drop; quests already released don't resend. (`geoapp_backend/utils/dailyPromptNotices.js`)
+It's unset in production since the 2026-12-29 deploy, so nobody gets them yet. Two steps, both with `gcloud run services update geode-backend --region=us-central1 --update-env-vars=DAILY_DROP_PUSH_UIDS=<value>`:
+1. **Try it on the owner's phone:** set it to the owner's uid. That looks like the account with the handle `colden`, but only the owner can confirm it.
+2. **Open it to everyone** once the owner approves: set it to `all`.
+
+It takes effect at the next 9am ET drop; quests already released don't resend. (`geoapp_backend/utils/dailyPromptNotices.js`)
+
+## Owner: left over from the 2026-12-29 release
+Backend and website are live, and 1.3.6 is on TestFlight. Not submitted for review.
+- **Confirm the admin inbox:** open Cloudflare's email in `hq_sidequest@proton.me` and click the link. Until then `newside.quest/admin` can't send a sign-in code. Then sign in once: email login hasn't been tested end to end.
+- **Fill in the dashboard's past:** `node scripts/backfill_daily_activity.js --apply --expect-db geode_prod` (dry run on 2026-12-29: 2,114 user-days).
+- **App Store downloads on the dashboard:** needs the vendor number (see "Admin dashboard and tracking").
+- **Before submitting 1.3.6:** review the privacy policy and App Store privacy answers, and set the new URLs (`docs/RELEASING.md`, step 5.5).
+- **Try by hand on a phone:** double tap on a feed photo, taking a daily photo from a locked card, and the unlock animation. The simulator couldn't check these.
 
 ## Product / design
 - **Vote screen layout redesign.** Layout mockups are in `docs/vote-mockups/`; pick a direction. Photos must stay 3:4.
@@ -24,7 +36,6 @@ Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all
 
 ## Deploy checklist (backend → prod)
 - **Deploy branch is now `redesign-v2`** (built on `redesign`): feed reactions/comments/owner, `/activity` + unread, comment edit/delete, reports + hiding reported content, suggestion fixes, `/healthz`. The v2 app (TestFlight 333+) needs it for the feed social data, Notifications, reports and comment edits.
-- **Daily quest update:** set `DAILY_DROP_PUSH_UIDS` to the owner's uid. New DailyPromptChallenge indexes: unique `{release_at}` on quests released by the new code (one release per day) and partial `{suggested_by, suggester_popup}`. No migration: quests released before the deploy get no pushes, no creator and no place badges.
 - New indexes on deploy: PhotoReaction `{photo_id, createdAt}`, Report (partial unique on open reports). New field `UserProfile.activity_seen_at`.
 - Run `scripts/make_all_pins_public.js --apply` against prod (privacy concept removed).
 - Run `scripts/backfill_thumbnails.js --apply` against prod (adds `thumb_url` to existing photos). It needs credentials with write access to the `geoapp-fb` bucket.
@@ -47,9 +58,8 @@ Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all
 
 ## Admin dashboard and tracking
 How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
-- Backend: set `ADMIN_PROXY_SECRET` and `ADMIN_LOGIN=email_code` on Cloud Run, then deploy. New collections and indexes are created on startup.
+- Done 2026-12-29: backend settings and deploy, website secret and deploy, Email Routing on.
 - Run `node scripts/backfill_daily_activity.js` (dry run), then with `--apply --expect-db geode_prod`, so the charts cover the time before tracking.
-- Website: set up the login (`sidequest-website/README.md`, "Admin login"), then `npm run deploy`.
 - App: sessions, the sign-in steps and the banned screen need the next app release.
 - Downloads: add the four `ASC_*` settings. The vendor number is in App Store Connect under Payments and Financial Reports.
 - Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
