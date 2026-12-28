@@ -3,7 +3,7 @@
 Things deferred during the redesign. Add new items as they come up.
 
 ## ACTION NEEDED: open the daily drop push to everyone
-**"New daily quest just dropped" goes only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).**
+**"New daily quest just dropped" and "Your daily quest was featured" go only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).** The featured pop-up in the app is not affected.
 Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all`. It takes effect at the next 9am ET drop; quests already released don't resend. (`geoapp_backend/utils/dailyPromptNotices.js`)
 
 ## Product / design
@@ -24,7 +24,7 @@ Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all
 
 ## Deploy checklist (backend → prod)
 - **Deploy branch is now `redesign-v2`** (built on `redesign`): feed reactions/comments/owner, `/activity` + unread, comment edit/delete, reports + hiding reported content, suggestion fixes, `/healthz`. The v2 app (TestFlight 333+) needs it for the feed social data, Notifications, reports and comment edits.
-- **Daily quest update:** set `DAILY_DROP_PUSH_UIDS` to the owner's uid. New DailyPromptChallenge indexes: unique `{release_at}` (one release per day; before deploying, check that no two released prompts share a `release_at`, or the index won't build) and partial `{suggested_by, suggester_popup}`. No migration: quests released before the deploy get no pushes, no creator and no place badges.
+- **Daily quest update:** set `DAILY_DROP_PUSH_UIDS` to the owner's uid. New DailyPromptChallenge indexes: unique `{release_at}` on quests released by the new code (one release per day) and partial `{suggested_by, suggester_popup}`. No migration: quests released before the deploy get no pushes, no creator and no place badges.
 - New indexes on deploy: PhotoReaction `{photo_id, createdAt}`, Report (partial unique on open reports). New field `UserProfile.activity_seen_at`.
 - Run `scripts/make_all_pins_public.js --apply` against prod (privacy concept removed).
 - Run `scripts/backfill_thumbnails.js --apply` against prod (adds `thumb_url` to existing photos). It needs credentials with write access to the `geoapp-fb` bucket.
