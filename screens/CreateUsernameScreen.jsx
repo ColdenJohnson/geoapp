@@ -18,6 +18,7 @@ import { createFormStyles } from '@/components/ui/FormStyles';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { searchUserByHandle, setUserHandle, updateUserProfile } from '@/lib/api';
+import { trackStep } from '@/lib/analytics';
 import {
   findExactHandleMatch,
   getHandleValidationMessage,
@@ -149,6 +150,7 @@ export default function CreateUsernameScreen() {
       }
 
       setProfile(updatedProfile);
+      trackStep('username_created');
     } catch (error) {
       console.error('Failed to complete username setup:', error);
       setSaveError('Unable to save that handle right now.');
