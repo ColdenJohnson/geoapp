@@ -9,7 +9,7 @@ Things deferred during the redesign. Add new items as they come up.
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
 - **Photo locations for a future map.** Locations are collected quietly, with no UI: one iOS prompt after ~7 days and ~10 photos (`lib/locationConsent.js`), then each upload stores `photo_location` privately on the photo. A map can be built on this data later.
-- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
+- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop. For every new step, call `trackStep('<id>')` (`lib/analytics.js`) and add the id to `geoapp_backend/utils/journeySteps.js`, so the dashboard shows where people drop off.
 
 ## Remove legacy compat: **2027-01-06**
 - Follow step 4 of `geoapp_backend/docs/BACKEND_RELEASES.md`: count `[legacy-compat]` log lines in Cloud Run for the last 7 days. If old builds are near zero, remove it.
@@ -34,6 +34,16 @@ Things deferred during the redesign. Add new items as they come up.
 - `MAX_GLOBAL_VOTES_PER_HOUR` env var is no longer used. Remove it from Cloud Run.
 - Old app builds (no `X-Vote-Wallet` header) keep 15 free votes per hour through `utils/legacyCompat.js`, and get 429 `rate_limited` when they're used up. New builds get 402 `no_votes`.
 - `make_all_pins_public.js` also resets `default_pin_private` on profiles; old builds still show that toggle.
+
+## Admin dashboard and tracking
+How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
+- Backend: set `ADMIN_PROXY_SECRET` and `ADMIN_LOGIN=email_code` on Cloud Run, then deploy. New collections and indexes are created on startup.
+- Run `node scripts/backfill_daily_activity.js` (dry run), then with `--apply --expect-db geode_prod`, so the charts cover the time before tracking.
+- Website: set up the login (`sidequest-website/README.md`, "Admin login"), then `npm run deploy`.
+- App: sessions, the sign-in steps and the banned screen need the next app release.
+- Downloads: add the four `ASC_*` settings. The vendor number is in App Store Connect under Payments and Financial Reports.
+- Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
+- Consider turning off email/password sign-up in the Firebase console: the app doesn't offer it, and it makes new accounts free for someone who is banned.
 
 ## Website and domains
 See `sidequest-website/README.md` for the setup.
