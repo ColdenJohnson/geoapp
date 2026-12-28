@@ -56,7 +56,7 @@ export default function SuggestPromptScreen() {
         <View style={styles.centered}>
           <IconSymbol name="checkmark.circle.fill" size={44} color={colors.success} />
           <Text style={styles.title}>Thanks!</Text>
-          <Text style={styles.body}>We'll review it. If it's picked, it becomes a daily challenge.</Text>
+          <Text style={[styles.body, { textAlign: 'center' }]}>We'll review it. If it's picked, it becomes a daily challenge.</Text>
           <PillButton label="Done" onPress={() => goBackOrHome(router)} style={styles.doneButton} />
         </View>
       ) : (
