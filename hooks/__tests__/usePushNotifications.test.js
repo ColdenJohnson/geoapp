@@ -156,6 +156,37 @@ describe('usePushNotifications', () => {
     }));
   });
 
+  it('opens the Daily segment from a daily quest push', async () => {
+    const response = {
+      notification: {
+        request: { content: { data: { route: '/(tabs)/active_challenges', scope: 'daily', challengeId: 'c1' } } },
+      },
+    };
+
+    const { __mocks__: { responseListeners } } = Notifications;
+
+    render(<TestHarness user={{ uid: 'user-3' }} />);
+
+    await waitFor(() => {
+      expect(responseListeners.length).toBeGreaterThan(0);
+    });
+
+    responseListeners.forEach((cb) => cb(response));
+
+    await waitFor(() =>
+      expect(testingRouter.push).toHaveBeenCalledWith({
+        pathname: '/(tabs)/active_challenges',
+        params: { challengeId: 'c1', scope: 'daily' },
+      })
+    );
+
+    expect(logNotificationEvent).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'opened',
+      route: '/(tabs)/active_challenges',
+      uid: 'user-3',
+    }));
+  });
+
   it('handles cold-start notification by routing once navigation is ready', async () => {
     const response = {
       notification: {

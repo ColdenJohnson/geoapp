@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 
+import DailyPlaceBadge from '@/components/dailyPrompt/DailyPlaceBadge';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
@@ -41,6 +42,7 @@ export const Tile = memo(function Tile({ photo, size, index, onPress, testIDPref
           transition={100}
         />
       ) : null}
+      <DailyPlaceBadge place={photo?.daily_place} size={22} style={{ position: 'absolute', top: 6, left: 6 }} />
     </PressableScale>
   );
 });

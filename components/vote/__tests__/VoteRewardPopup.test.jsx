@@ -89,4 +89,20 @@ describe('VoteRewardPopup', () => {
     expect(api.markVoteRewardsSeen).not.toHaveBeenCalled();
     screen.unmount();
   });
+
+  it('shows the featured daily quest without touching the vote balance, and marks it seen its own way', () => {
+    api.fetchVoteWallet.mockResolvedValue({ balance: 1, unseenRewards: [] });
+    const onSeen = jest.fn();
+    const screen = render(<VoteRewardPopup uid="u1" />);
+    act(() => {
+      showVoteReward({ id: 'daily_featured:c1', source: 'daily_featured', prompt: 'Best shadow', onSeen }, { markSeen: true });
+    });
+    expect(screen.getByText('Your daily quest was featured')).toBeTruthy();
+    expect(screen.getByText('Best shadow')).toBeTruthy();
+    expect(screen.queryByText(/vote/)).toBeNull();
+    fireEvent.press(screen.getByTestId('vote-reward-popup'));
+    expect(onSeen).toHaveBeenCalledTimes(1);
+    expect(api.markVoteRewardsSeen).not.toHaveBeenCalled();
+    screen.unmount();
+  });
 });

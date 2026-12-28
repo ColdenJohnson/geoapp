@@ -52,6 +52,11 @@ describe('FloatingTabBar', () => {
     expect(none.queryByTestId('profile-tab-dot')).toBeNull();
   });
 
+  it('keeps a sticky dot on the focused tab', () => {
+    expect(setup({ badges: { active_challenges: true } }).queryByTestId('active_challenges-tab-dot')).toBeNull();
+    expect(setup({ badges: { active_challenges: 'sticky' } }).queryByTestId('active_challenges-tab-dot')).toBeTruthy();
+  });
+
   it('hides itself while quick capture is focused', () => {
     const { queryByLabelText } = setup({ index: 4 });
     expect(queryByLabelText('Quick capture')).toBeNull();

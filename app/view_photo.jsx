@@ -16,6 +16,7 @@ import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 
+import DailyPlaceBadge from '@/components/dailyPrompt/DailyPlaceBadge';
 import CommentComposer from '@/components/photo/CommentComposer';
 import CommentRow from '@/components/photo/CommentRow';
 import MentionPicker from '@/components/photo/MentionPicker';
@@ -553,6 +554,7 @@ export default function ViewPhotoScreen() {
                 onDoubleTap={handleDoubleTap}
                 onLongPress={openReactionPicker}
               >
+                <DailyPlaceBadge place={selectedPhoto?.daily_place} size={32} style={styles.dailyPlace} />
                 {selectedPhotoCanComment ? (
                   <ReactionPills reactions={reactions} myReaction={myReaction} onPress={openReactionPicker} />
                 ) : null}
@@ -634,6 +636,7 @@ function createStyles(colors) {
       paddingTop: space.s1,
       paddingBottom: space.s6,
     },
+    dailyPlace: { position: 'absolute', top: space.s3, left: space.s3 },
     hero: {
       gap: space.s3,
       marginBottom: space.s2,

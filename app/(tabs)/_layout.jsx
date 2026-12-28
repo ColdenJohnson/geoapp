@@ -4,6 +4,7 @@ import React, { useContext } from 'react';
 import FloatingTabBar from '@/components/ui/FloatingTabBar';
 import { AuthContext } from '@/hooks/AuthContext';
 import { useActivityUnreadSync } from '@/lib/activity';
+import { useDailyPromptSync, useQuestsTabDot } from '@/lib/dailyPrompt';
 import { useProfileUnread } from '@/lib/tabBadges';
 
 export const unstable_settings = {
@@ -13,13 +14,19 @@ export const unstable_settings = {
 // Floating pill tab bar + separate camera button live in components/ui/FloatingTabBar.jsx.
 // Tabs here only declare the routes and titles (titles double as accessibility labels).
 function ShellTabBar(props) {
-  const { hasUnseenFriendActivity } = useContext(AuthContext);
+  const { hasUnseenFriendActivity, user } = useContext(AuthContext);
   const profileUnread = useProfileUnread();
+  const newDaily = useQuestsTabDot();
   useActivityUnreadSync();
+  useDailyPromptSync(user?.uid);
   return (
     <FloatingTabBar
       {...props}
-      badges={{ friends_tab: Boolean(hasUnseenFriendActivity), profile: profileUnread }}
+      badges={{
+        active_challenges: newDaily && 'sticky',
+        friends_tab: Boolean(hasUnseenFriendActivity),
+        profile: profileUnread,
+      }}
     />
   );
 }

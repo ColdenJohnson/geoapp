@@ -1,9 +1,10 @@
 // components/quests/ScopeSwitch.jsx
 // Quiet segmented pill (Friends / Explore / Daily). The raised segment slides under the selected label.
-// No accent: the active state is just a lighter segment and full-strength text.
+// No accent: the active state is just a lighter segment and full-strength text. `option.dot` adds an unread dot.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 
+import UnreadDot from '@/components/ui/UnreadDot';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -72,9 +73,14 @@ export default function ScopeSwitch({ options, value, onChange, style }) {
             accessibilityLabel={`Show ${option.label} quests`}
             testID={`quest-scope-${option.id}`}
           >
-            <Text style={[type.label, { color: selected ? colors.text : colors.textMuted }]} numberOfLines={1}>
-              {option.label}
-            </Text>
+            <View>
+              <Text style={[type.label, { color: selected ? colors.text : colors.textMuted }]} numberOfLines={1}>
+                {option.label}
+              </Text>
+              {option.dot ? (
+                <UnreadDot size={7} testID={`quest-scope-${option.id}-dot`} style={{ position: 'absolute', top: 1, right: -9 }} />
+              ) : null}
+            </View>
           </Pressable>
         );
       })}

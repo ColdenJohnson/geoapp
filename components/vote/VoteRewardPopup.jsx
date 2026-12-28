@@ -31,6 +31,7 @@ export { showVoteReward };
 
 const WARM_DELAY_MS = 3000;
 const AUTO_DISMISS_MS = 2800;
+const FEATURED_DISMISS_MS = 5000; // a sentence and the prompt, not just "+1"
 
 export function describeVoteReward(reward) {
   const handle = reward?.friend?.handle ? `@${reward.friend.handle}` : null;
@@ -41,6 +42,7 @@ export function describeVoteReward(reward) {
     return handle ? `Challenge from ${handle} done` : 'Challenge done';
   }
   if (reward?.source === 'daily_prompt') return 'Daily prompt';
+  if (reward?.source === 'daily_featured') return reward.prompt || null;
   return null;
 }
 
@@ -87,6 +89,8 @@ function RewardCard({ reward }) {
   const opacity = useSharedValue(0);
   const plusY = useSharedValue(18);
   const plusScale = useSharedValue(0.4);
+  // The user's suggested daily quest went live (lib/dailyPrompt.js): no votes involved.
+  const featured = reward.source === 'daily_featured';
 
   useEffect(() => {
     haptics.success();
@@ -97,9 +101,9 @@ function RewardCard({ reward }) {
       120,
       withSequence(withSpring(1.25, { damping: 6, stiffness: 220 }), withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }))
     );
-    const timer = globalThis.setTimeout(dismissActiveVoteReward, AUTO_DISMISS_MS);
+    const timer = globalThis.setTimeout(dismissActiveVoteReward, featured ? FEATURED_DISMISS_MS : AUTO_DISMISS_MS);
     return () => globalThis.clearTimeout(timer);
-  }, [opacity, plusScale, plusY, scale]);
+  }, [featured, opacity, plusScale, plusY, scale]);
 
   const cardStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }));
   const plusStyle = useAnimatedStyle(() => ({
@@ -117,11 +121,11 @@ function RewardCard({ reward }) {
           {avatar ? (
             <Image source={{ uri: avatar }} style={styles.avatar} cachePolicy="memory-disk" transition={120} />
           ) : (
-            <MaterialIcons name="how-to-vote" size={30} color={colors.accentTextOn} />
+            <MaterialIcons name={featured ? 'star' : 'how-to-vote'} size={30} color={colors.accentTextOn} />
           )}
         </View>
-        <Animated.Text style={[styles.plus, plusStyle]}>
-          {`+${amount} vote${amount === 1 ? '' : 's'}`}
+        <Animated.Text style={[styles.plus, featured && styles.headline, plusStyle]}>
+          {featured ? 'Your daily quest was featured' : `+${amount} vote${amount === 1 ? '' : 's'}`}
         </Animated.Text>
         {label ? (
           <Text style={styles.label} numberOfLines={2}>
@@ -164,6 +168,7 @@ function createStyles(colors) {
     },
     avatar: { width: 64, height: 64 },
     plus: { ...type.displayL, color: colors.text },
+    headline: { ...type.displayM, textAlign: 'center' },
     label: { ...type.meta, color: colors.textMuted, textAlign: 'center' },
   });
 }

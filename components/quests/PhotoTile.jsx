@@ -5,6 +5,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
+import DailyPlaceBadge from '@/components/dailyPrompt/DailyPlaceBadge';
 import { MediaPill } from '@/components/quests/MediaChrome';
 import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -54,6 +55,7 @@ export default function PhotoTile({ photo, width, height, onPress }) {
           transition={120}
         />
         {pendingState ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} /> : null}
+        <DailyPlaceBadge place={photo?.daily_place} style={styles.place} />
         <View style={styles.meta} pointerEvents="none">
           <MediaPill style={{ flexShrink: 1, height: 26, paddingHorizontal: space.s3, justifyContent: 'center' }}>
             <Text style={[type.meta, { color: colors.onMedia, fontWeight: '600' }]} numberOfLines={1}>
@@ -81,6 +83,7 @@ export default function PhotoTile({ photo, width, height, onPress }) {
 }
 
 const styles = StyleSheet.create({
+  place: { position: 'absolute', top: space.s2, left: space.s2 },
   meta: {
     position: 'absolute',
     left: space.s2,
