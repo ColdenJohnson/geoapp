@@ -23,6 +23,8 @@ import {
   normalizeThemePreference,
 } from '@/theme/themePreference';
 import { ThemeContext } from '@/hooks/ThemeContext';
+import { trackSignedIn, trackStep } from '@/lib/analytics';
+import { isAccountDisabledError, setBanned } from '@/lib/banned';
 import { clearDailyVoteOptions, prefetchDailyVoteOptions } from '@/lib/dailyVoteCache';
 
 // Delay after sign-in before warming daily vote options, so app load stays unaffected.
@@ -42,6 +44,11 @@ export const APP_TUTORIAL_STEPS = Object.freeze({
   PROFILE_EDIT: 'profile_edit',
 });
 const APP_TUTORIAL_STEP_LIST = Object.values(APP_TUTORIAL_STEPS);
+const TUTORIAL_ANALYTICS_STEPS = {
+  [APP_TUTORIAL_STEPS.QUESTS_TAB]: 'tip_quests',
+  [APP_TUTORIAL_STEPS.FRIENDS_ADD]: 'tip_friends',
+  [APP_TUTORIAL_STEPS.PROFILE_EDIT]: 'tip_profile',
+};
 const NEW_ACCOUNT_TUTORIAL_WINDOW_MS = 60 * 1000;
 // Firebase errors meaning the signed-in account was deleted or disabled server-side
 // (e.g. scripts/reset-new-user.sh). The device then signs out and drops local state, as a new user.
@@ -398,6 +405,7 @@ export function AuthProvider({ children }) {
     // Returns true when `error` says the account is gone; then signs out and clears AsyncStorage.
     const handleGoneAccount = async (error) => {
       if (!GONE_ACCOUNT_ERROR_CODES.has(error?.code)) return false;
+      if (isAccountDisabledError(error)) setBanned(true);
       console.warn('Firebase account no longer exists; signing out and clearing local data', error.code);
       try {
         await auth().signOut();
@@ -463,6 +471,7 @@ export function AuthProvider({ children }) {
       });
       setLoadingAuth(false);
       applyTokenForUser(fbUser);
+      trackSignedIn(fbUser, isNewAccountSession(fbUser?.metadata));
       // A cached session survives server-side deletion until its token expires (up to an hour);
       // reload() asks the server now. Other failures (offline) keep the session as is.
       Promise.resolve(fbUser.reload()).catch(handleGoneAccount);
@@ -944,6 +953,7 @@ export function AuthProvider({ children }) {
     if (getForcedAppTutorialVisibility() || !user?.uid) {
       return;
     }
+    trackStep(TUTORIAL_ANALYTICS_STEPS[expectedStep]);
 
     const visibleSteps = getVisibleTutorialSteps(nextVisibility);
 

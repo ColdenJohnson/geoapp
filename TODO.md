@@ -13,7 +13,7 @@ Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
 - **Photo locations for a future map.** Locations are collected quietly, with no UI: one iOS prompt after ~7 days and ~10 photos (`lib/locationConsent.js`), then each upload stores `photo_location` privately on the photo. A map can be built on this data later.
-- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop.
+- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop. For every new step, call `trackStep('<id>')` (`lib/analytics.js`) and add the id to `geoapp_backend/utils/journeySteps.js`, so the dashboard shows where people drop off.
 
 ## Remove legacy compat: **2027-01-06**
 - Follow step 4 of `geoapp_backend/docs/BACKEND_RELEASES.md`: count `[legacy-compat]` log lines in Cloud Run for the last 7 days. If old builds are near zero, remove it.
@@ -44,6 +44,16 @@ Once the owner has approved it on their own phone, set `DAILY_DROP_PUSH_UIDS=all
 ## Friends feed: after its release
 - Deploy the backend before the app build that uses it. New collection `feedviews` (unique `{uid, photo_id}`, 60-day TTL) and a new index DailyPromptSubmission `{uid, createdAt}`; Mongoose builds both on startup. No migration.
 - Before tuning, see how many photos can be suggested: `node scripts/feed_pool_stats.js --expect-db geode_prod` (read-only, prints counts). All the numbers to tune are in `geoapp_backend/utils/feedConfig.js`.
+
+## Admin dashboard and tracking
+How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
+- Backend: set `ADMIN_PROXY_SECRET` and `ADMIN_LOGIN=email_code` on Cloud Run, then deploy. New collections and indexes are created on startup.
+- Run `node scripts/backfill_daily_activity.js` (dry run), then with `--apply --expect-db geode_prod`, so the charts cover the time before tracking.
+- Website: set up the login (`sidequest-website/README.md`, "Admin login"), then `npm run deploy`.
+- App: sessions, the sign-in steps and the banned screen need the next app release.
+- Downloads: add the four `ASC_*` settings. The vendor number is in App Store Connect under Payments and Financial Reports.
+- Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
+- Consider turning off email/password sign-up in the Firebase console: the app doesn't offer it, and it makes new accounts free for someone who is banned.
 
 ## Website and domains
 See `sidequest-website/README.md` for the setup.

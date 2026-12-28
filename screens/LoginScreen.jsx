@@ -25,6 +25,8 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
 import { createFormStyles } from '@/components/ui/FormStyles';
 import { useIsDarkMode, usePalette } from '@/hooks/usePalette';
+import { trackStep } from '@/lib/analytics';
+import { isAccountDisabledError, setBanned } from '@/lib/banned';
 import { showTerms } from '@/lib/terms';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -65,6 +67,8 @@ export default function LoginScreen() {
   ), [isDarkMode]);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const formStyles = useMemo(() => createFormStyles(colors), [colors]);
+
+  useEffect(() => { trackStep('login_viewed'); }, []);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return undefined;
@@ -220,10 +224,12 @@ export default function LoginScreen() {
       auth().settings.appVerificationDisabledForTesting = __DEV__ && e164 === E2E_TEST_PHONE_NUMBER;
       const confirm = await auth().signInWithPhoneNumber(e164);
       setConfirmation(confirm);
+      trackStep('code_requested');
       setCooldownSeconds(30);
       setStep('verify');
     } catch (err) {
       setConfirmation(null);
+      if (isAccountDisabledError(err)) setBanned(true);
       setErrorMsg(err?.message || String(err));
     } finally {
       setIsSendingSms(false);
@@ -242,6 +248,7 @@ export default function LoginScreen() {
       await persistCurrentUserToken('Email login succeeded, but we could not finish signing you in. Please try again.');
       // AuthContext is sourced from Firebase listeners; avoid writing a partial user object here.
     } catch (err) {
+      if (isAccountDisabledError(err)) setBanned(true);
       setErrorMsg(err?.message || String(err));
     } finally {
       setIsEmailLoading(false);
@@ -264,6 +271,7 @@ export default function LoginScreen() {
       await persistCurrentUserToken('Verification succeeded, but we could not finish signing you in. Please try again.');
       // AuthContext is sourced from Firebase listeners; avoid writing a partial user object here.
     } catch (err) {
+      if (isAccountDisabledError(err)) setBanned(true);
       setErrorMsg(err?.message || String(err));
     } finally {
       setIsConfirmingCode(false);
@@ -320,6 +328,7 @@ export default function LoginScreen() {
       if (err?.code === 'ERR_REQUEST_CANCELED') {
         return;
       }
+      if (isAccountDisabledError(err)) setBanned(true);
       setErrorMsg(err?.message || String(err));
     } finally {
       setIsAppleLoading(false);

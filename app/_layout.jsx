@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthContext, AuthProvider } from '../hooks/AuthContext';
 import CreateUsernameScreen from '../screens/CreateUsernameScreen';
 import LoginScreen from '../screens/LoginScreen';
+import BannedScreen from '../screens/BannedScreen';
 import '../config/logging';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { usePalette } from '@/hooks/usePalette';
@@ -24,6 +25,8 @@ import { instantAnimationOptions } from '@/lib/navigation';
 import { useFonts } from 'expo-font';
 import NetInfo from '@react-native-community/netinfo';
 import { PUBLIC_BASE_URL } from '@/lib/apiClient';
+import { useSessionTracking } from '@/lib/analytics';
+import { useBanned } from '@/lib/banned';
 import { setGlobalToastListener } from '@/lib/globalToast';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
@@ -127,6 +130,8 @@ function RootLayoutContent() {
     dismissAchievementCelebration,
   } = useContext(AuthContext);
   usePushNotifications(user);
+  useSessionTracking(user?.uid);
+  const banned = useBanned();
 
   useEffect(() => {
     let isActive = true;
@@ -196,6 +201,15 @@ function RootLayoutContent() {
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
           <Image source={require('../assets/images/icon.png')} style={{ width: 200, height: 200 }} />
         </View>
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.bg} />
+      </>
+    );
+  }
+
+  if (banned) {
+    return (
+      <>
+        <BannedScreen signedIn={Boolean(user)} />
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.bg} />
       </>
     );
