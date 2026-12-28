@@ -33,6 +33,8 @@ const WARM_DELAY_MS = 3000;
 const AUTO_DISMISS_MS = 2800;
 
 export function describeVoteReward(reward) {
+  // Several rewards from one photo (see showVoteReward): one line each.
+  if (reward?.parts) return [...new Set(reward.parts.map(describeVoteReward).filter(Boolean))].join('\n');
   const handle = reward?.friend?.handle ? `@${reward.friend.handle}` : null;
   if (reward?.source === 'challenge_sender') {
     return handle ? `${handle} completed your challenge` : 'Challenge completed';
@@ -41,6 +43,7 @@ export function describeVoteReward(reward) {
     return handle ? `Challenge from ${handle} done` : 'Challenge done';
   }
   if (reward?.source === 'daily_prompt') return 'Daily prompt';
+  if (reward?.source === 'first_upload') return 'First photo in this quest';
   return null;
 }
 
@@ -124,7 +127,7 @@ function RewardCard({ reward }) {
           {`+${amount} vote${amount === 1 ? '' : 's'}`}
         </Animated.Text>
         {label ? (
-          <Text style={styles.label} numberOfLines={2}>
+          <Text style={styles.label} numberOfLines={3}>
             {label}
           </Text>
         ) : null}

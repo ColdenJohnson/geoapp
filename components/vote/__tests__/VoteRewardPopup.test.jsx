@@ -78,6 +78,22 @@ describe('VoteRewardPopup', () => {
     screen.unmount();
   });
 
+  it('shows a challenge and a first photo from one upload as a single +2', () => {
+    api.fetchVoteWallet.mockResolvedValue({ balance: 1, unseenRewards: [] });
+    const screen = render(<VoteRewardPopup uid="u1" />);
+    act(() => {
+      showVoteReward([
+        { id: 'both1', source: 'challenge_completed', amount: 1, pin_id: 'p9', friend: friend('di') },
+        { id: 'both2', source: 'first_upload', amount: 1, pin_id: 'p9' },
+      ]);
+    });
+    expect(screen.getByText('+2 votes')).toBeTruthy();
+    expect(screen.getByText('Challenge from @di done\nFirst photo in this quest')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('vote-reward-popup'));
+    expect(screen.queryByTestId('vote-reward-popup')).toBeNull();
+    screen.unmount();
+  });
+
   it('showVoteReward from an upload result pops immediately', () => {
     api.fetchVoteWallet.mockResolvedValue({ balance: 1, unseenRewards: [] });
     const screen = render(<VoteRewardPopup uid="u1" />);

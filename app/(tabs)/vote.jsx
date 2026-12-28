@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { voteGlobalDuel } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
 import DuelDeck from '@/components/vote/DuelDeck';
+import VoteCountdown from '@/components/vote/VoteCountdown';
 import IconButton from '@/components/ui/IconButton';
 import PillButton from '@/components/ui/PillButton';
 import { useTabBarInset } from '@/components/ui/tabBarMetrics';
@@ -20,13 +21,27 @@ import {
   restoreGlobalDuelPair,
   subscribeGlobalDuelPool,
 } from '@/lib/globalDuelQueue';
-import { getVoteBalance, refreshVoteWallet, setVoteBalance, subscribeVoteWallet } from '@/lib/voteWallet';
+import {
+  applyVoteWallet,
+  getVoteBalance,
+  getVoteRefillAt,
+  hasNewDailyVotes,
+  markDailyVotesSeen,
+  refreshVoteWallet,
+  setVoteBalance,
+  subscribeVoteWallet,
+} from '@/lib/voteWallet';
+
+const REFILL_RETRY_MS = 15 * 1000;
 
 export default function GlobalVoteScreen() {
   const router = useRouter();
   const duel = useSyncExternalStore(subscribeGlobalDuelPool, getCurrentGlobalDuelPair);
   const refilling = useSyncExternalStore(subscribeGlobalDuelPool, isGlobalDuelPoolRefilling);
   const balance = useSyncExternalStore(subscribeVoteWallet, getVoteBalance);
+  const refillAt = useSyncExternalStore(subscribeVoteWallet, getVoteRefillAt);
+  const newDailyVotes = useSyncExternalStore(subscribeVoteWallet, hasNewDailyVotes);
+  const votesInFlightRef = useRef(0);
   const isScreenFocused = useIsFocused();
   const tabBarInset = useTabBarInset();
   const [votedCount, setVotedCount] = useState(0);
@@ -44,6 +59,23 @@ export default function GlobalVoteScreen() {
     }, [])
   );
 
+  // Opening the tab (or a daily reset while it's open) clears its dot.
+  useEffect(() => {
+    if (isScreenFocused && newDailyVotes) markDailyVotesSeen();
+  }, [isScreenFocused, newDailyVotes]);
+
+  // Pick up new free votes the moment they land; retries while offline.
+  useEffect(() => {
+    if (!isScreenFocused || !refillAt) return undefined;
+    let timer;
+    const refresh = () => {
+      refreshVoteWallet();
+      timer = globalThis.setTimeout(refresh, REFILL_RETRY_MS);
+    };
+    timer = globalThis.setTimeout(refresh, Math.max(0, refillAt - Date.now()));
+    return () => globalThis.clearTimeout(timer);
+  }, [isScreenFocused, refillAt]);
+
   const chooseByIndex = useCallback(
     async (winnerIndex, pairOverride) => {
       const active = duel;
@@ -56,13 +88,16 @@ export default function GlobalVoteScreen() {
       setVotedCount((count) => count + 1);
       if (Number.isFinite(balance)) setVoteBalance(balance - 1);
       // The next pair is already on screen; the vote submits in the background.
+      votesInFlightRef.current += 1;
       const result = await voteGlobalDuel({
         winnerPhotoId: winner._id,
         loserPhotoId: loser._id,
         voteToken: active.voteToken,
         expiresAt: active.expiresAt,
       });
-      if (Number.isFinite(result?.balance)) setVoteBalance(result.balance);
+      votesInFlightRef.current -= 1;
+      // With more votes still in flight this balance is already behind; the last answer settles it.
+      if (votesInFlightRef.current === 0 || result?.error === 'no_votes') applyVoteWallet(result);
       if (result?.error === 'no_votes') {
         // Not counted: keep the pair for later and show the locked state.
         restoreGlobalDuelPair(active);
@@ -95,17 +130,18 @@ export default function GlobalVoteScreen() {
   if (balance === 0) {
     body = (
       <View style={styles.centered} testID="vote-locked">
-        <View style={styles.lockBadge}>
-          <MaterialIcons name="lock" size={28} color={colors.text} />
+        <View style={styles.lockedCopy}>
+          <Text style={[type.displayL, styles.lockedText]}>We don’t do doomscrolling here.</Text>
+          <Text style={[type.body, styles.lockedHint]}>Go make something. Every new quest you join earns a vote.</Text>
         </View>
-        <Text style={[type.displayM, styles.lockedText]}>Unlock votes by completing quests or challenging friends</Text>
         <View style={styles.lockedActions}>
-          <PillButton label="Go to quests" onPress={() => router.navigate('/(tabs)/active_challenges')} />
+          <PillButton label="Upload a photo" onPress={() => router.navigate('/(tabs)/quick_capture')} />
           <PillButton
-            label="Challenge a friend"
+            label="Complete a quest"
             variant="secondary"
-            onPress={() => router.navigate('/(tabs)/friends_tab')}
+            onPress={() => router.navigate('/(tabs)/active_challenges')}
           />
+          <PillButton label="Invite a friend" variant="secondary" onPress={() => router.push('/friends')} />
         </View>
       </View>
     );
@@ -139,9 +175,9 @@ export default function GlobalVoteScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         <View style={styles.topBar}>
-          {balanceChip}
+          {balance === 0 ? <VoteCountdown refillAt={refillAt} /> : progressChip}
           <View style={styles.spacer} />
-          {balance === 0 ? null : progressChip}
+          {balanceChip}
         </View>
         {body}
       </View>
@@ -154,7 +190,7 @@ function createStyles(colors) {
     safe: { flex: 1, backgroundColor: colors.canvas },
     container: { flex: 1, backgroundColor: colors.canvas },
     topBar: {
-      height: 52,
+      minHeight: 52,
       paddingHorizontal: space.s4,
       flexDirection: 'row',
       alignItems: 'center',
@@ -172,15 +208,9 @@ function createStyles(colors) {
     chipText: { ...type.label, color: colors.text },
     deck: { flex: 1 },
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s5, paddingHorizontal: space.s8 },
-    lockBadge: {
-      width: 72,
-      height: 72,
-      borderRadius: radii.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.chip,
-    },
+    lockedCopy: { gap: space.s2 },
     lockedText: { color: colors.text, textAlign: 'center' },
-    lockedActions: { alignItems: 'center', gap: space.s2, marginTop: space.s2 },
+    lockedHint: { color: colors.textMuted, textAlign: 'center' },
+    lockedActions: { alignSelf: 'stretch', gap: space.s2, marginTop: space.s2 },
   });
 }

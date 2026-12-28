@@ -474,6 +474,8 @@ export function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
         senderHandle: typeof rawBanner.sender_handle === 'string' && rawBanner.sender_handle
           ? rawBanner.sender_handle
           : null,
+        // Completing it would also be the viewer's first photo here (+1 vote, see lib/challengeCompletion.js).
+        firstUpload: pin?.viewer_has_uploaded === false,
       }
     : null;
 

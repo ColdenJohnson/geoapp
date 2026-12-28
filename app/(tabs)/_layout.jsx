@@ -1,10 +1,11 @@
 import { Tabs } from 'expo-router';
-import React, { useContext } from 'react';
+import React, { useContext, useSyncExternalStore } from 'react';
 
 import FloatingTabBar from '@/components/ui/FloatingTabBar';
 import { AuthContext } from '@/hooks/AuthContext';
 import { useActivityUnreadSync } from '@/lib/activity';
 import { useProfileUnread } from '@/lib/tabBadges';
+import { hasNewDailyVotes, subscribeVoteWallet } from '@/lib/voteWallet';
 
 export const unstable_settings = {
   initialRouteName: 'active_challenges',
@@ -15,11 +16,12 @@ export const unstable_settings = {
 function ShellTabBar(props) {
   const { hasUnseenFriendActivity } = useContext(AuthContext);
   const profileUnread = useProfileUnread();
+  const newDailyVotes = useSyncExternalStore(subscribeVoteWallet, hasNewDailyVotes);
   useActivityUnreadSync();
   return (
     <FloatingTabBar
       {...props}
-      badges={{ friends_tab: Boolean(hasUnseenFriendActivity), profile: profileUnread }}
+      badges={{ friends_tab: Boolean(hasUnseenFriendActivity), profile: profileUnread, vote: newDailyVotes }}
     />
   );
 }

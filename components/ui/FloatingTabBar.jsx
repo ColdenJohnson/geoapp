@@ -3,7 +3,7 @@
 // right. Floats above content (absolute; content scrolls underneath, pad with useTabBarInset()).
 // Used as the `tabBar` of app/(tabs)/_layout.jsx. The camera button navigates to the `quick_capture` tab
 // route exactly like the old center tab did (that screen hides the bar while focused).
-// Unread dots: Friends (AuthContext) and Profile (lib/tabBadges) via the `badges` prop.
+// Unread dots: Friends (AuthContext), Profile (lib/tabBadges) and Vote (lib/voteWallet) via the `badges` prop.
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
