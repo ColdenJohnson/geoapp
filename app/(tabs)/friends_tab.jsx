@@ -331,20 +331,22 @@ export default function FriendsTabScreen() {
   // Report what was really seen: half a card on screen for a second.
   const setVisibleItems = useSeenItems(markFeedSeen);
   const visibleIdsRef = useRef([]);
+  const coveredRef = useRef(false); // the notifications intro is over the feed
+  coveredRef.current = notificationsIntroVisible;
   const onSeenItemsChanged = useRef(({ viewableItems }) => {
     visibleIdsRef.current = viewableItems.map((v) => v.item?.item?.id).filter(Boolean);
-    setVisibleItems(visibleIdsRef.current);
+    if (!coveredRef.current) setVisibleItems(visibleIdsRef.current);
   }).current;
   const viewabilityPairs = useRef([
     { viewabilityConfig: PREFETCH_VIEWABILITY, onViewableItemsChanged },
     { viewabilityConfig: SEEN_VIEWABILITY, onViewableItemsChanged: onSeenItemsChanged },
   ]).current;
-  // A daily card that unlocks while on screen keeps its id: count it from now on as a new sight.
+  // Start over when the intro closes, and when a daily card on screen unlocks (it keeps its id but is a new sight).
   const lockedIds = feed.items.filter((item) => item.type === 'daily_locked').map((item) => item.id).join();
   useEffect(() => {
     setVisibleItems([]);
-    setVisibleItems(visibleIdsRef.current);
-  }, [lockedIds, setVisibleItems]);
+    if (!notificationsIntroVisible) setVisibleItems(visibleIdsRef.current);
+  }, [lockedIds, notificationsIntroVisible, setVisibleItems]);
 
   const onEndReached = useCallback(() => {
     if (hasScrolledRef.current) loadMoreFeed();
