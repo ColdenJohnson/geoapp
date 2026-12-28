@@ -1,45 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
 
+import Avatar from '@/components/friends/Avatar';
 import Card from '@/components/ui/Card';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
 import PressableScale from '@/components/ui/PressableScale';
-import { fetchDailyPromptState } from '@/lib/api';
-import { subscribeUploadQueue } from '@/lib/uploadQueue';
+import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
+import { markDailyOpened, refreshDailyPrompt, useDailyPromptState } from '@/lib/dailyPrompt';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-export function DailyPromptTab() {
+export function DailyPromptTab({ bottomInset = 0 }) {
   const router = useRouter();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { height: windowHeight } = useWindowDimensions();
-  const [state, setState] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const isFocused = useIsFocused();
+  const state = useDailyPromptState(); // shared with the "new daily" dots; submits and votes refresh it
+  const todayId = state?.today?.challengeId;
 
-  const load = useCallback(async () => {
-    const result = await fetchDailyPromptState();
-    setState(result);
-    setLoading(false);
-  }, []);
+  useFocusEffect(useCallback(() => { refreshDailyPrompt(); }, []));
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  // Submits/votes go through the upload queue, so the focus refetch can run before they land.
-  // Refetch whenever a queued daily item finishes (leaves the queue).
+  // Seeing Daily clears the Quests tab dot (the segment dot stays until you submit).
   useEffect(() => {
-    let pendingDaily = null;
-    return subscribeUploadQueue((items) => {
-      const count = items.filter((i) => i.type === 'daily_submit' || i.type === 'daily_vote').length;
-      if (pendingDaily !== null && count < pendingDaily) load();
-      pendingDaily = count;
-    });
-  }, [load]);
+    if (isFocused) markDailyOpened(todayId);
+  }, [isFocused, todayId]);
 
-  if (loading) {
+  if (!state) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={colors.textMuted} />
@@ -47,7 +38,8 @@ export function DailyPromptTab() {
     );
   }
 
-  const { today, yesterday, twoDaysAgo } = state || {};
+  const { today, yesterday, twoDaysAgo } = state;
+  const hasCards = Boolean(today || yesterday || twoDaysAgo);
   const openToday = () => router.push({
     pathname: '/daily_prompt_submit',
     params: {
@@ -69,9 +61,12 @@ export function DailyPromptTab() {
   });
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      contentContainerStyle={[styles.container, { paddingBottom: bottomInset + space.s4 }]}
+      showsVerticalScrollIndicator={false}
+    >
       {today ? (
-        <DayCard eyebrow="Today" prompt={today.prompt} onPress={openToday} disabled={today.viewerHasSubmitted} styles={styles}>
+        <DayCard eyebrow="Today" prompt={today.prompt} creator={today.creator} onPress={openToday} disabled={today.viewerHasSubmitted} styles={styles}>
           {today.viewerHasSubmitted ? (
             <View style={styles.cardStatusRow}>
               <IconSymbol name="checkmark.circle.fill" size={18} color={colors.success} />
@@ -86,22 +81,15 @@ export function DailyPromptTab() {
               closesAt={today.submissionsCloseAt}
               // Submissions closing is also when voting on this prompt opens.
               label={today.viewerHasSubmitted ? 'Voting opening soon' : 'Time left to submit'}
-              onExpire={load}
+              onExpire={refreshDailyPrompt}
               styles={styles}
             />
           ) : null}
         </DayCard>
       ) : (
         // RN percentage margins resolve against width, so offset by 20% of the window height.
-        <View style={[styles.emptyState, { marginTop: windowHeight * 0.2 }]}>
+        <View style={[styles.emptyState, hasCards ? null : { marginTop: windowHeight * 0.2 }]}>
           <Text style={styles.emptyTitle}>No challenge yet.</Text>
-          <PillButton
-            label="Suggest one"
-            variant="secondary"
-            size="sm"
-            onPress={() => router.push('/suggest_prompt')}
-            accessibilityLabel="Suggest a daily challenge"
-          />
         </View>
       )}
 
@@ -109,6 +97,7 @@ export function DailyPromptTab() {
         <DayCard
           eyebrow="Yesterday"
           prompt={yesterday.prompt}
+          creator={yesterday.creator}
           onPress={openYesterday}
           disabled={yesterday.viewerHasVoted || !yesterday.unlockedByTodaySubmission}
           styles={styles}
@@ -130,22 +119,52 @@ export function DailyPromptTab() {
       ) : null}
 
       {twoDaysAgo ? (
-        <DayCard eyebrow="Results" prompt={twoDaysAgo.prompt} onPress={openResults} styles={styles}>
+        <DayCard eyebrow="Results" prompt={twoDaysAgo.prompt} creator={twoDaysAgo.creator} onPress={openResults} styles={styles}>
           <PillButton label="View results" variant="secondary" size="sm" onPress={openResults} style={styles.cardCta} />
         </DayCard>
       ) : null}
-    </View>
+
+      <PillButton
+        label="Suggest a daily challenge"
+        variant="secondary"
+        size="sm"
+        onPress={() => router.push('/suggest_prompt')}
+        style={styles.suggest}
+      />
+    </ScrollView>
   );
 }
 
-function DayCard({ eyebrow, prompt, onPress, disabled = false, styles, children }) {
+function DayCard({ eyebrow, prompt, creator, onPress, disabled = false, styles, children }) {
   return (
     <PressableScale onPress={onPress} disabled={disabled} scaleTo={0.98} accessibilityLabel={`${eyebrow}: ${prompt}`}>
       <Card padded style={styles.card}>
         <Text style={styles.cardEyebrow}>{eyebrow}</Text>
         <Text style={styles.cardPrompt} numberOfLines={3}>{prompt}</Text>
+        {creator ? <CreatorRow creator={creator} styles={styles} /> : null}
         {children}
       </Card>
+    </PressableScale>
+  );
+}
+
+// Who suggested this daily. Admin prompts have no creator, so no row.
+function CreatorRow({ creator, styles }) {
+  const router = useRouter();
+  const { user } = useContext(AuthContext);
+  const openProfile = () => router.push(creator.uid === user?.uid
+    ? '/(tabs)/profile'
+    : { pathname: '/user_profile/[uid]', params: { uid: creator.uid } });
+  return (
+    <PressableScale
+      onPress={openProfile}
+      hitSlop={8}
+      accessibilityLabel={`Suggested by @${creator.handle}`}
+      testID="daily-creator"
+      style={styles.creator}
+    >
+      <Avatar user={creator} size={24} />
+      <Text style={styles.creatorHandle} numberOfLines={1}>@{creator.handle}</Text>
     </PressableScale>
   );
 }
@@ -196,6 +215,9 @@ function createStyles(colors) {
     card: { padding: space.s5, gap: space.s2 },
     cardEyebrow: { ...type.meta, color: colors.textMuted },
     cardPrompt: { ...type.displayM, color: colors.text },
+    creator: { flexDirection: 'row', alignItems: 'center', gap: space.s2, alignSelf: 'flex-start', maxWidth: '100%' },
+    creatorHandle: { ...type.label, color: colors.text, flexShrink: 1 },
+    suggest: { alignSelf: 'center', marginTop: space.s1 },
     cardCta: { alignSelf: 'flex-start', marginTop: space.s2 },
     emptyState: { alignItems: 'center', gap: space.s3, paddingVertical: space.s6 },
     emptyTitle: { ...type.title, color: colors.text, textAlign: 'center' },

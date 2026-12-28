@@ -79,6 +79,7 @@ export async function ensurePushRegistration(user) {
 
 const ROUTABLE_PATHS = new Set([
   '/',
+  '/(tabs)/active_challenges',
   '/(tabs)/vote',
   '/(tabs)/profile',
   '/view_photochallenge',
@@ -118,6 +119,9 @@ function buildNavigationTarget(data) {
   }
   if (data?.challengeId != null) {
     params.challengeId = `${data.challengeId}`;
+  }
+  if (data?.scope != null) {
+    params.scope = `${data.scope}`; // Quests tab: which segment to open (daily quest pushes)
   }
 
   return { pathname: normalizedRoute, params };

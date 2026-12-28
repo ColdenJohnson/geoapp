@@ -4,6 +4,8 @@
 // Used as the `tabBar` of app/(tabs)/_layout.jsx. The camera button navigates to the `quick_capture` tab
 // route exactly like the old center tab did (that screen hides the bar while focused).
 // Unread dots: Friends (AuthContext), Profile (lib/tabBadges) and Vote (lib/voteWallet) via the `badges` prop.
+// true = hidden while that tab is focused; 'sticky' = shown even then (Quests: the new thing is in its Daily scope,
+// not on the tab itself).
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -72,7 +74,7 @@ export default function FloatingTabBar({ state, descriptors, navigation, badges 
                   size={26}
                   color={focused ? colors.text : colors.textMuted}
                 />
-                {badges[route.name] && !focused ? (
+                {badges[route.name] && (!focused || badges[route.name] === 'sticky') ? (
                   <View pointerEvents="none" style={styles.dot}>
                     <UnreadDot testID={`${route.name.replace('_tab', '')}-tab-dot`} />
                   </View>

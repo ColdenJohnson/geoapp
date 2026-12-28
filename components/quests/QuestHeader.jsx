@@ -17,6 +17,7 @@ import { type } from '@/theme/typography';
 export default function QuestHeader({
   scope,
   onScopeChange,
+  dailyDot = false,
   searchOpen,
   onToggleSearch,
   searchValue,
@@ -37,11 +38,12 @@ export default function QuestHeader({
   const colors = usePalette();
   const isDaily = scope === 'daily';
   const showFilters = scope === 'explore';
+  const scopes = QUEST_SCOPES.map((option) => (option.id === 'daily' ? { ...option, dot: dailyDot } : option));
 
   return (
     <View style={{ paddingHorizontal: space.s5, paddingBottom: space.s2, gap: space.s3 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
-        <ScopeSwitch options={QUEST_SCOPES} value={scope} onChange={onScopeChange} style={{ flex: 1 }} />
+        <ScopeSwitch options={scopes} value={scope} onChange={onScopeChange} style={{ flex: 1 }} />
         {isDaily ? null : (
           <>
             <IconButton

@@ -25,6 +25,7 @@ import {
   saveQuest,
   unsaveQuest
 } from '@/lib/api';
+import { useDailySegmentDot } from '@/lib/dailyPrompt';
 import { press, tap } from '@/lib/haptics';
 import { buildViewPhotoChallengeRoute, claimNavigation } from '@/lib/navigation';
 import { useLocationPrompt } from '@/lib/locationConsent';
@@ -115,8 +116,12 @@ export default function ActiveChallengesScreen() {
   // `?scope=daily` (e.g. Back from daily results) opens a specific scope tab.
   const { scope: scopeParam } = useLocalSearchParams();
   useEffect(() => {
-    if (QUEST_SCOPES.some((scope) => scope.id === scopeParam)) setSelectedQuestScope(scopeParam);
-  }, [scopeParam]);
+    if (!QUEST_SCOPES.some((scope) => scope.id === scopeParam)) return;
+    setSelectedQuestScope(scopeParam);
+    // Consumed: the next link with the same scope must switch again even if you moved away in between.
+    router.setParams({ scope: undefined });
+  }, [router, scopeParam]);
+  const dailyDot = useDailySegmentDot();
   const [searchOpen, setSearchOpen] = useState(false);
   const [showSavedQueueHint, setShowSavedQueueHint] = useState(false);
   const [friendSelectorQuest, setFriendSelectorQuest] = useState(null);
@@ -1022,6 +1027,7 @@ export default function ActiveChallengesScreen() {
         <QuestHeader
           scope={selectedQuestScope}
           onScopeChange={handleQuestScopePress}
+          dailyDot={dailyDot}
           searchOpen={searchOpen}
           onToggleSearch={handleToggleSearch}
           searchValue={questSearchInput}
@@ -1041,9 +1047,7 @@ export default function ActiveChallengesScreen() {
         />
 
         {selectedQuestScope === 'daily' ? (
-          <View style={{ flex: 1, paddingBottom: tabBarInset }}>
-            <DailyPromptTab />
-          </View>
+          <DailyPromptTab bottomInset={tabBarInset} />
         ) : null}
         {/* The deck stays mounted (just hidden) while Daily is showing: remounting its cards, photos and
             blurred controls is what made Daily -> Explore/Friends pause. */}
