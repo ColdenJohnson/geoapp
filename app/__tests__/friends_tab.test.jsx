@@ -1,9 +1,10 @@
 /* eslint-env jest */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { FlatList } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { declineQuestChallenge, fetchFeed, requestFriend } from '@/lib/api';
+import { declineQuestChallenge, fetchFeed, reportFeedViews, requestFriend } from '@/lib/api';
 import { getNotificationPermissionStatus } from '@/hooks/usePushNotifications';
 import { feedCacheKey, hydrateFeed } from '@/lib/feedStore';
 import { resetNavigationLock } from '@/lib/navigation';
@@ -47,6 +48,7 @@ jest.mock('@/hooks/usePushNotifications', () => ({
 
 jest.mock('@/lib/api', () => ({
   fetchFeed: jest.fn(),
+  reportFeedViews: jest.fn(async () => {}),
   declineQuestChallenge: jest.fn(async () => ({ success: true })),
   dismissFriendSuggestion: jest.fn(async () => ({ success: true })),
   requestFriend: jest.fn(async () => ({ success: true })),
@@ -247,5 +249,70 @@ describe('FriendsTabScreen (feed)', () => {
 
     expect(markFriendActivitySeen).toHaveBeenCalled();
     expect(await findByTestId('notifications-consent-overlay')).toBeTruthy();
+  });
+
+  it('ends with "You\'re all caught up", only when there is no next page', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')], nextCursor: 'c1' });
+    await act(async () => { await hydrateFeed('me'); });
+    const { queryByTestId, UNSAFE_getByType } = await renderSettled();
+    expect(queryByTestId('feed-caught-up')).toBeNull();
+
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('b')] });
+    const list = UNSAFE_getByType(FlatList);
+    await act(async () => { list.props.onScrollBeginDrag(); list.props.onEndReached(); });
+    expect(queryByTestId('feed-caught-up')).toBeTruthy();
+  });
+
+  it('reports a card after a second half on screen, not on load', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a'), photoItem('b')] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { UNSAFE_getByType } = await renderSettled();
+    const seen = UNSAFE_getByType(FlatList).props.viewabilityConfigCallbackPairs
+      .find((pair) => pair.viewabilityConfig.itemVisiblePercentThreshold === 50);
+    jest.useFakeTimers();
+    try {
+      seen.onViewableItemsChanged({ viewableItems: [{ item: { key: 'item-a', item: photoItem('a') } }, { item: { key: 'suggestions' } }] });
+      jest.advanceTimersByTime(900);
+      expect(reportFeedViews).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(100 + 3000);
+      expect(reportFeedViews).toHaveBeenCalledWith(['a']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a locked daily card opens the submit camera for that quest', async () => {
+    fetchFeed.mockResolvedValue({
+      ...emptyPage,
+      items: [photoItem('d', { type: 'daily_locked', photo: null, pin_id: null, daily: { challenge_id: 'dc1', place: null } })],
+    });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByTestId } = await renderSettled();
+    fireEvent.press(await findByTestId('feed-daily-locked'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/daily_prompt_submit', params: { challengeId: 'dc1', prompt: 'Prompt d' } });
+  });
+
+  it('coming back halfway down keeps your place; at the top it refreshes', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
+    await act(async () => { await hydrateFeed('me'); });
+    const first = await renderSettled();
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 5 * 60 * 1000);
+    fetchFeed.mockClear();
+    const scroll = (y) => first.UNSAFE_getByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    const refocus = () => act(async () => {
+      first.rerender(
+        <AuthContext.Provider value={{ user: { uid: 'me' }, refreshFriendRequests: jest.fn(), markFriendActivitySeen: jest.fn(), isAppTutorialStepVisible: () => false }}>
+          <FriendsTabScreen />
+        </AuthContext.Provider>
+      );
+    });
+    scroll(2000);
+    await refocus();
+    expect(fetchFeed).not.toHaveBeenCalled();
+    scroll(0);
+    await refocus();
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
   });
 });

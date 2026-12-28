@@ -36,6 +36,10 @@ Things deferred during the redesign. Add new items as they come up.
 - Old app builds (no `X-Vote-Wallet` header) keep 15 free votes per hour through `utils/legacyCompat.js`, and get 429 `rate_limited` when they're used up. New builds get 402 `no_votes`.
 - `make_all_pins_public.js` also resets `default_pin_private` on profiles; old builds still show that toggle.
 
+## Friends feed: after its release
+- Deploy the backend before the app build that uses it. New collection `feedviews` (unique `{uid, photo_id}`, 60-day TTL) and a new index DailyPromptSubmission `{uid, createdAt}`; Mongoose builds both on startup. No migration.
+- Before tuning, see how many photos can be suggested: `node scripts/feed_pool_stats.js --expect-db geode_prod` (read-only, prints counts). All the numbers to tune are in `geoapp_backend/utils/feedConfig.js`.
+
 ## Website and domains
 See `sidequest-website/README.md` for the setup.
 - **Transfer the `newside.quest` registration from Porkbun to Cloudflare, once Cloudflare supports `.quest`.** Checked 2026-12-28: `extension_not_supported`. Even if support arrives, it can't move before 2027-02-26 (60-day lock on new domains). Recheck from `sidequest-website/`: `npx cf registrar registrations transfer-check --domains '[{"domain_name":"newside.quest"}]'`. DNS and hosting are already on Cloudflare, so only registration and renewal would move.

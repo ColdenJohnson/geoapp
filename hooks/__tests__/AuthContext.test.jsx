@@ -130,6 +130,26 @@ describe('AuthProvider', () => {
     expect(result.current.hasUnseenFriendActivity).toBe(false);
   });
 
+  it('the friends tab dot compares the newest friend post, wherever it is on the page', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    fetchUsersByUID.mockResolvedValue({ uid: 'dot', name: 'Jane' });
+    // Unseen posts come first, so an older one can be above the newest (already seen) one.
+    fetchFeed.mockResolvedValue({
+      items: [
+        { id: 'unseen', source: 'friend', created_at: '2026-04-01T00:00:00.000Z' },
+        { id: 'suggested', source: 'trending', created_at: '2026-04-09T00:00:00.000Z' },
+        { id: 'seen', source: 'friend', created_at: '2026-04-07T00:00:00.000Z' },
+      ],
+      suggestions: [], pendingChallenges: [], nextCursor: null,
+    });
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => { result.current.setUser({ uid: 'dot' }); });
+    await waitFor(() => expect(result.current.hasUnseenFriendActivity).toBe(true));
+    await act(async () => { result.current.markFriendActivitySeen(); });
+    const saved = AsyncStorage.setItem.mock.calls.filter(([key]) => /dot$/.test(key) && /activity|friend/i.test(key)).map(([, value]) => value);
+    expect(saved).toContain('2026-04-07T00:00:00.000Z');
+  });
+
   it('does not show the tutorial by default when no seen flag exists for an existing account', async () => {
     const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
     fetchUsersByUID.mockResolvedValue({ uid: 'abc', name: 'Jane', theme_preference: 'light' });

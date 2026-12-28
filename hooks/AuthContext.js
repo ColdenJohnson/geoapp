@@ -130,8 +130,11 @@ function isNewAccountSession(metadata) {
 }
 
 function getNewestFriendFeedCreatedAt(items) {
-  const newest = (Array.isArray(items) ? items : []).find((item) => !item?.source || item.source === 'friend');
-  return newest?.created_at ?? null;
+  // Not simply the first one: unseen posts come before newer ones that were already seen.
+  const times = (Array.isArray(items) ? items : [])
+    .filter((item) => !item?.source || item.source === 'friend')
+    .map((item) => item?.created_at || '');
+  return times.sort().at(-1) || null;
 }
 
 function parseAchievementCatalogCache(rawValue) {
@@ -891,9 +894,13 @@ export function AuthProvider({ children }) {
     setHasUnseenFriendActivity(false);
     if (!user?.uid) return;
     const watermark = getNewestFriendFeedCreatedAt(getFeedState().items) ?? new Date().toISOString();
-    AsyncStorage.setItem(getFriendActivityWatermarkKey(user.uid), watermark).catch((e) => {
-      console.warn('Failed to save friend activity watermark', e);
-    });
+    const key = getFriendActivityWatermarkKey(user.uid);
+    // Only ever moves forward: page 1 can hold older posts than last time (unseen ones come first).
+    AsyncStorage.getItem(key)
+      .then((saved) => (!saved || watermark > saved ? AsyncStorage.setItem(key, watermark) : null))
+      .catch((e) => {
+        console.warn('Failed to save friend activity watermark', e);
+      });
   }, [user?.uid]);
 
   // Friends tab dot: after each network refresh of the feed, compare its newest friend item
