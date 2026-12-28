@@ -102,7 +102,9 @@ function RewardCard({ reward }) {
     plusY.value = withDelay(120, withSpring(0, { damping: 10, stiffness: 160 }));
     plusScale.value = withDelay(
       120,
-      withSequence(withSpring(1.25, { damping: 6, stiffness: 220 }), withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }))
+      featured
+        ? withTiming(1, { duration: 180 }) // the bounce would push a whole sentence past the card
+        : withSequence(withSpring(1.25, { damping: 6, stiffness: 220 }), withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }))
     );
     const timer = globalThis.setTimeout(dismissActiveVoteReward, featured ? FEATURED_DISMISS_MS : AUTO_DISMISS_MS);
     return () => globalThis.clearTimeout(timer);
