@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   RefreshControl,
   SafeAreaView,
@@ -22,15 +23,18 @@ import {
 import { dismissFriendSuggestion, requestFriend } from '@/lib/api';
 import {
   declineChallenge as declineChallengeOptimistic,
+  flushFeedViews,
+  getFeedState,
   isFeedFailedEmpty,
   isFeedSettledEmpty,
   loadMoreFeed,
+  markFeedSeen,
   prefetchFeedImages,
   refreshFeed,
   removeFeedSuggestion,
   useFeed,
 } from '@/lib/feedStore';
-import { buildViewPhotoChallengeRoute, openPhotoInstant } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, claimNavigation, openPhotoInstant } from '@/lib/navigation';
 import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } from '@/components/feed/FeedCard';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
@@ -41,6 +45,7 @@ import PressableScale from '@/components/ui/PressableScale';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { useTabBarInset } from '@/components/ui/tabBarMetrics';
 import { usePalette } from '@/hooks/usePalette';
+import useSeenItems from '@/hooks/useSeenItems';
 import { tap, success } from '@/lib/haptics';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -49,7 +54,10 @@ const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
 const SUGGESTIONS_ROW_INDEX = 2; // after two cards: cards are tall now, so deeper than this is never seen
 const PREFETCH_AHEAD = 3;
 const MAX_CONTENT_WIDTH = 520;
-const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
+const PREFETCH_VIEWABILITY = { itemVisiblePercentThreshold: 30 };
+const SEEN_VIEWABILITY = { itemVisiblePercentThreshold: 50, minimumViewTime: 0 }; // useSeenItems adds the 1 second
+const SCROLLED_Y = 400; // past this, coming back keeps the user's place...
+const KEEP_PLACE_MS = 30 * 60 * 1000; // ...unless the feed is older than this
 
 function FeedSkeleton({ width, photoHeight, styles }) {
   const photoSize = width - 2 * (CARD_MARGIN + CARD_FRAME);
@@ -95,6 +103,8 @@ export default function FriendsTabScreen() {
   const [notificationsIntroVisible, setNotificationsIntroVisible] = useState(false);
   const [notificationsBusy, setNotificationsBusy] = useState(false);
   const hasScrolledRef = useRef(false);
+  const listRef = useRef(null);
+  const scrollYRef = useRef(0);
   const notificationsCheckedRef = useRef(false);
   const incomingCount = friendRequests?.incoming?.length || 0;
 
@@ -110,12 +120,28 @@ export default function FriendsTabScreen() {
     }
   }, [advanceAppTutorial, isAppTutorialStepVisible]);
 
+  // Coming back to the feed. A refresh reorders it (what was just seen moves down), so don't do that to
+  // someone halfway down who only looked at a photo; after a longer break start over at the top.
+  const revisit = useCallback(() => {
+    if (scrollYRef.current > SCROLLED_Y) {
+      if (Date.now() - (getFeedState().fetchedAt || 0) < KEEP_PLACE_MS) return;
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      scrollYRef.current = 0;
+    }
+    refreshFeed();
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       markFriendActivitySeen();
-      refreshFeed();
+      revisit();
       refreshFriendRequests({ force: false });
-    }, [markFriendActivitySeen, refreshFriendRequests])
+      const subscription = AppState.addEventListener('change', (next) => (next === 'active' ? revisit() : flushFeedViews()));
+      return () => {
+        subscription?.remove?.();
+        flushFeedViews();
+      };
+    }, [markFriendActivitySeen, refreshFriendRequests, revisit])
   );
 
   // First visit: explain notifications before the system prompt.
@@ -165,6 +191,7 @@ export default function FriendsTabScreen() {
 
   const openItem = useCallback((item) => {
     if (!item?.pin_id) return;
+    markFeedSeen(item.id);
     openPhotoInstant(router, {
       pinId: item.pin_id,
       photoId: item.photo?._id,
@@ -188,6 +215,14 @@ export default function FriendsTabScreen() {
   const openQuest = useCallback((item) => {
     if (!item?.pin_id) return;
     router.push(buildViewPhotoChallengeRoute({ pinId: item.pin_id, message: item.prompt || '' }));
+  }, [router]);
+
+  const openDaily = useCallback((item) => {
+    if (!item?.daily?.challenge_id || !claimNavigation()) return;
+    router.push({
+      pathname: '/daily_prompt_submit',
+      params: { challengeId: item.daily.challenge_id, prompt: item.prompt || '' },
+    });
   }, [router]);
 
   const captureForChallenge = useCallback((challenge) => {
@@ -276,11 +311,12 @@ export default function FriendsTabScreen() {
         commentCallbacks={commentCallbacks}
         onOpen={openItem}
         onOpenQuest={openQuest}
+        onOpenDaily={openDaily}
         onOpenProfile={openProfile}
         onToast={showToast}
       />
     );
-  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, friends, me, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
+  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, friends, me, openDaily, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -291,6 +327,24 @@ export default function FriendsTabScreen() {
     const upcoming = rowsRef.current.slice(last + 1, last + 1 + PREFETCH_AHEAD).map((row) => row.item).filter(Boolean);
     prefetchFeedImages(upcoming);
   }).current;
+
+  // Report what was really seen: half a card on screen for a second.
+  const setVisibleItems = useSeenItems(markFeedSeen);
+  const visibleIdsRef = useRef([]);
+  const onSeenItemsChanged = useRef(({ viewableItems }) => {
+    visibleIdsRef.current = viewableItems.map((v) => v.item?.item?.id).filter(Boolean);
+    setVisibleItems(visibleIdsRef.current);
+  }).current;
+  const viewabilityPairs = useRef([
+    { viewabilityConfig: PREFETCH_VIEWABILITY, onViewableItemsChanged },
+    { viewabilityConfig: SEEN_VIEWABILITY, onViewableItemsChanged: onSeenItemsChanged },
+  ]).current;
+  // A daily card that unlocks while on screen keeps its id: count it from now on as a new sight.
+  const lockedIds = feed.items.filter((item) => item.type === 'daily_locked').map((item) => item.id).join();
+  useEffect(() => {
+    setVisibleItems([]);
+    setVisibleItems(visibleIdsRef.current);
+  }, [lockedIds, setVisibleItems]);
 
   const onEndReached = useCallback(() => {
     if (hasScrolledRef.current) loadMoreFeed();
@@ -331,15 +385,26 @@ export default function FriendsTabScreen() {
     <FeedSkeleton width={cardWidth} photoHeight={photoHeight} styles={styles} />
   );
 
+  const atEnd = feed.items.length > 0 && !feed.nextCursor && Number.isFinite(feed.fetchedAt);
+  const footer = feed.loadingMore ? (
+    <ActivityIndicator style={styles.footer} color={colors.textMuted} />
+  ) : atEnd ? (
+    <View style={styles.caughtUp} testID="feed-caught-up">
+      <IconSymbol name="checkmark.circle.fill" size={24} color={colors.textMuted} />
+      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>You&apos;re all caught up</Text>
+    </View>
+  ) : null;
+
   return (
     <SafeAreaView style={styles.container}>
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={renderRow}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        ListFooterComponent={feed.loadingMore ? <ActivityIndicator style={styles.footer} color={colors.textMuted} /> : null}
+        ListFooterComponent={footer}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarInset + space.s4 }]}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -348,8 +413,9 @@ export default function FriendsTabScreen() {
         onEndReached={onEndReached}
         onEndReachedThreshold={1.5}
         onScrollBeginDrag={() => { hasScrolledRef.current = true; }}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={VIEWABILITY_CONFIG}
+        onScroll={(event) => { scrollYRef.current = event.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={100}
+        viewabilityConfigCallbackPairs={viewabilityPairs}
         initialNumToRender={3}
         maxToRenderPerBatch={4}
         windowSize={7}
@@ -395,6 +461,11 @@ function createStyles(colors) {
     },
     footer: {
       paddingVertical: space.s4,
+    },
+    caughtUp: {
+      alignItems: 'center',
+      gap: space.s2,
+      paddingVertical: space.s8,
     },
     empty: {
       alignItems: 'center',

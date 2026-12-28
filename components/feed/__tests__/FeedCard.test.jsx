@@ -16,6 +16,7 @@ jest.mock('@/lib/feedStore', () => ({
   reactToFeedItem: jest.fn(),
   commentOnFeedItem: jest.fn(),
   removeFeedPhoto: jest.fn(),
+  removeFeedUser: jest.fn(),
 }));
 
 const item = {
@@ -142,5 +143,81 @@ describe('FeedCard menu', () => {
     const { getByLabelText } = setup({ me: { uid: 'u1' } });
     fireEvent.press(getByLabelText('More'));
     expect(sheet()).toEqual(['View quest', 'Share']);
+  });
+});
+
+describe('FeedCard reaction control', () => {
+  it('is bottom right with a touch area well beyond the pills', () => {
+    const { StyleSheet } = require('react-native');
+    const { getByTestId } = setup();
+    const pills = getByTestId('reaction-pills');
+    const { paddingLeft, paddingTop } = StyleSheet.flatten(pills.props.style);
+    expect(Math.min(paddingLeft, paddingTop)).toBeGreaterThanOrEqual(40);
+    let overlay = pills.parent;
+    while (overlay && !StyleSheet.flatten(overlay.props.style)?.justifyContent) overlay = overlay.parent;
+    expect(StyleSheet.flatten(overlay.props.style)).toMatchObject({ justifyContent: 'flex-end', alignItems: 'flex-end' });
+    fireEvent.press(pills);
+    expect(getByTestId('reaction-picker')).toBeTruthy();
+  });
+});
+
+describe('FeedCard daily quest', () => {
+  const locked = {
+    ...item, id: 'daily:s1', type: 'daily_locked', photo: null, pin_id: null, prompt: 'Something round',
+    reactions: [], comment_count: 0, top_comments: [], daily: { challenge_id: 'c1', place: null },
+  };
+  const unlocked = { ...locked, type: 'daily', photo: { _id: null, file_url: 'https://img/d.jpg', thumb_url: null, created_by: 'u1' } };
+
+  it('locked: a compact row, no photo, that opens the submit camera', () => {
+    const onOpenDaily = jest.fn();
+    const { getByText, getByTestId, queryByTestId } = setup({ item: locked, onOpenDaily });
+    expect(getByText('@ana completed the daily quest')).toBeTruthy();
+    expect(getByText('Submit yours to see it')).toBeTruthy();
+    expect(queryByTestId('feed-photo-daily:s1')).toBeNull();
+    fireEvent.press(getByTestId('feed-daily-locked'));
+    expect(onOpenDaily).toHaveBeenCalledWith(locked);
+  });
+
+  it('unlocks in place into the photo, with no controls that could fail; tapping shows it full screen', () => {
+    jest.useFakeTimers();
+    const { getByText, getByTestId, queryByTestId, getByLabelText, onOpen, rerender } = setup({ item: locked });
+    rerender(<FeedCard item={unlocked} width={393} me={{ uid: 'me' }} onOpen={onOpen} />);
+    expect(getByText(/Daily Quest/)).toBeTruthy();
+    expect(getByText(/Something round/)).toBeTruthy();
+    expect(queryByTestId('reaction-pills')).toBeNull();
+    expect(queryByTestId('comment-input')).toBeNull();
+    fireEvent.press(getByTestId('feed-photo-daily:s1'));
+    act(() => { jest.advanceTimersByTime(DOUBLE_TAP_MS + 5); });
+    expect(getByLabelText('Close')).toBeTruthy();
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.press(getByLabelText('More'));
+    const labels = require('@/lib/actionSheet').showActionSheet.mock.calls.at(-1)[0].filter(Boolean).map((a) => a.label);
+    expect(labels).toEqual(['View profile', 'Report user', 'Block']);
+    jest.useRealTimers();
+  });
+
+  it('winner: a normal photo card with the 1st medal and no source badge', () => {
+    const { getByText, getByTestId, queryByText } = setup({
+      item: { ...item, id: 'winner:c1', type: 'daily_winner', source: 'trending', daily: { challenge_id: 'c1', place: 1 } },
+    });
+    expect(getByText('won the daily quest')).toBeTruthy();
+    expect(getByTestId('daily-place-1')).toBeTruthy();
+    expect(getByTestId('reaction-pills')).toBeTruthy();
+    expect(queryByText('Trending')).toBeNull();
+  });
+
+  it('2nd/3rd: a row with the medal and no photo; tapping opens the photo', () => {
+    const { getByText, getByTestId, queryByTestId, onOpen } = setup({ item: { ...item, type: 'daily_place', daily: { challenge_id: 'c1', place: 2 } } });
+    expect(getByText('@ana placed 2nd in the daily quest')).toBeTruthy();
+    expect(getByTestId('daily-place-2')).toBeTruthy();
+    expect(queryByTestId('feed-photo-a')).toBeNull();
+    fireEvent.press(getByTestId('feed-daily-place'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('a friend of a friend gets their own label', () => {
+    const { getByText, queryByText } = setup({ item: { ...item, source: 'trending', label: 'friend_of_friend' } });
+    expect(getByText('Friend of a friend')).toBeTruthy();
+    expect(queryByText('Trending')).toBeNull();
   });
 });

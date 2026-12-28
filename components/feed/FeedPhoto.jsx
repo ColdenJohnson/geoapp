@@ -75,5 +75,5 @@ const styles = StyleSheet.create({
   frame: { borderRadius: radii.media, overflow: 'hidden' },
   pop: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   popEmoji: { fontSize: 96 },
-  overlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', alignItems: 'flex-start', padding: 8 },
+  overlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', alignItems: 'flex-end' },
 });

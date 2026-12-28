@@ -7,7 +7,8 @@
 //   myReaction  emoji | null        your pill gets an accent ring
 //   onPress     () => void          open the picker
 //   max         number (default 4)  pills shown before the rest collapse into "+N" (the picker still has all)
-//   style       container style (position it yourself, e.g. absolute bottom-left over a photo)
+//   style       container style (position it yourself, e.g. absolute bottom-left over a photo). Padding here is
+//               tappable, so it's how you make the touch area bigger than the pills
 // testIDs: `reaction-pills`, `reaction-pill-<emoji>`
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
