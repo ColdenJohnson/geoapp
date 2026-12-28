@@ -30,7 +30,7 @@ export default function ProfilePhotos({ topPhotos, onPressPhoto, hidden = false,
           <SectionLabel>Top</SectionLabel>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: GRID_GAP }} testID="profile-top-photos">
             {top.map((photo, index) => (
-              <Tile key={String(photo._id)} photo={photo} size={tile} index={index} onPress={onPressPhoto} testIDPrefix="top-photo" />
+              <Tile key={String(photo._id)} photo={photo} size={tile} index={index} onPress={onPressPhoto} showElo testIDPrefix="top-photo" />
             ))}
           </View>
         </>

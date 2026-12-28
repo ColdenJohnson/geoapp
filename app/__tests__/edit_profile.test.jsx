@@ -129,6 +129,13 @@ describe('EditProfileScreen', () => {
     await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { theme_preference: 'light' }));
   });
 
+  it('shows hide gallery on for a new user and lets them turn it off', async () => {
+    const { getByRole } = renderScreen({ profile: { hide_gallery: true } });
+    expect(getByRole('switch').props.value).toBe(true);
+    fireEvent(getByRole('switch'), 'valueChange', false);
+    await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { hide_gallery: false }));
+  });
+
   it('persists the hide gallery toggle and drops the removed settings', async () => {
     const { getByRole, queryByText } = renderScreen();
 

@@ -4,6 +4,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 
 import AchievementsRow from '@/components/profile/AchievementsRow';
 import ProfileHeader, { buildProfileStats } from '@/components/profile/ProfileHeader';
+import PhotoGrid from '@/components/profile/PhotoGrid';
 import ProfilePhotos from '@/components/profile/ProfilePhotos';
 import { AchievementsCatalogModal } from '@/components/ui/AchievementsCatalogModal';
 import { achievementSymbol } from '@/components/profile/achievementSymbols';
@@ -75,6 +76,16 @@ describe('ProfilePhotos', () => {
     const { getByTestId } = render(<ProfilePhotos topPhotos={[photo('a'), photo('b')]} onPressPhoto={onPressPhoto} showAllLabel />);
     fireEvent.press(getByTestId('top-photo-a'));
     expect(onPressPhoto).toHaveBeenCalledWith(expect.objectContaining({ _id: 'a' }));
+  });
+
+  it('shows the score on top photos but not on the full gallery grid', () => {
+    const rated = { ...photo('a'), global_elo: 1287 };
+    const top = render(<ProfilePhotos topPhotos={[rated, photo('b')]} />);
+    expect(top.getByText('1287')).toBeTruthy();
+    expect(top.getByText('1000')).toBeTruthy(); // never voted on, same fallback as quest tiles
+    const grid = render(<PhotoGrid photos={[rated]} />);
+    expect(grid.getByTestId('grid-photo-a')).toBeTruthy();
+    expect(grid.queryByText('1287')).toBeNull();
   });
 
   it('shows a lock when the gallery is hidden and nothing without photos', () => {

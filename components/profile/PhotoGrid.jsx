@@ -1,10 +1,13 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 
+import { MediaPill } from '@/components/quests/MediaChrome';
+import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
 export const GRID_COLUMNS = 3;
 export const GRID_GAP = space.s2;
@@ -17,7 +20,8 @@ export function gridTileSize(width) {
   return { width: tileWidth, height: Math.round((tileWidth * 4) / 3) };
 }
 
-export const Tile = memo(function Tile({ photo, size, index, onPress, testIDPrefix = 'grid-photo' }) {
+// `showElo` adds the score pill (a smaller version of the one on quest photo tiles).
+export const Tile = memo(function Tile({ photo, size, index, onPress, showElo = false, testIDPrefix = 'grid-photo' }) {
   const colors = usePalette();
   const uri = photo?.thumb_url || photo?.file_url;
   return (
@@ -40,6 +44,17 @@ export const Tile = memo(function Tile({ photo, size, index, onPress, testIDPref
           recyclingKey={String(photo._id)}
           transition={100}
         />
+      ) : null}
+      {showElo ? (
+        <MediaPill
+          pointerEvents="none"
+          style={{ position: 'absolute', right: space.s2, bottom: space.s2, height: 22, paddingHorizontal: space.s2, flexDirection: 'row', alignItems: 'center', gap: 3 }}
+        >
+          <IconSymbol name="trophy.fill" size={10} color={colors.onMedia} />
+          <Text style={[type.meta, { color: colors.onMedia, fontWeight: '600', fontSize: 12, lineHeight: 16 }]} maxFontSizeMultiplier={1.2}>
+            {Number.isFinite(photo?.global_elo) ? photo.global_elo : 1000}
+          </Text>
+        </MediaPill>
       ) : null}
     </PressableScale>
   );
