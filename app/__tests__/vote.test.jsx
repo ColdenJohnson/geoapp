@@ -87,11 +87,11 @@ const pair = (a, b) => ({
 });
 
 let uidCounter = 0;
-async function seed({ pool = [], balance } = {}) {
+async function seed({ pool = [], balance, ...wallet } = {}) {
   uidCounter += 1;
   const uid = `u${uidCounter}`;
   mockStore.set(`global_duel_pool_v2:${uid}`, JSON.stringify({ pool, stash: [], consumed: [] }));
-  if (balance !== undefined) mockStore.set(`vote_wallet_v1:${uid}`, JSON.stringify({ balance }));
+  if (balance !== undefined) mockStore.set(`vote_wallet_v1:${uid}`, JSON.stringify({ balance, ...wallet }));
   await poolModule.hydrateGlobalDuelPool(uid);
   await walletModule.hydrateVoteWallet(uid);
 }
@@ -188,15 +188,72 @@ describe('vote tab', () => {
     expect(screen.getByText('5')).toBeTruthy();
   });
 
-  it('locked state links to Quests and Friends', async () => {
+  it('out of votes: explains what to do, links to it, and keeps the 0 balance visible', async () => {
     await seed({ pool: [pair('a', 'b')], balance: 0 });
     const screen = render(<GlobalVoteScreen />);
-    expect(screen.getByText('Unlock votes by completing quests or challenging friends')).toBeTruthy();
+    expect(screen.getByText('We don’t do doomscrolling here.')).toBeTruthy();
     expect(screen.queryByTestId('duel-deck')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Go to quests'));
+    expect(screen.getByLabelText('0 votes')).toBeTruthy();
+    expect(screen.queryByTestId('vote-countdown')).toBeNull(); // not known yet
+    fireEvent.press(screen.getByLabelText('Upload a photo'));
+    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/quick_capture');
+    fireEvent.press(screen.getByLabelText('Complete a quest'));
     expect(router.navigate).toHaveBeenCalledWith('/(tabs)/active_challenges');
-    fireEvent.press(screen.getByLabelText('Challenge a friend'));
-    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/friends_tab');
+    fireEvent.press(screen.getByLabelText('Invite a friend'));
+    expect(router.push).toHaveBeenCalledWith('/friends');
+  });
+
+  it('spending the last vote starts the countdown, and the screen refills itself when it ends', async () => {
+    jest.useFakeTimers();
+    try {
+      await seed({ pool: [pair('a', 'b'), pair('c', 'd')], balance: 1 });
+      api.voteGlobalDuel.mockResolvedValue({ success: true, balance: 0, refillInMs: 90 * 1000, freeDay: '2026-12-29' });
+      const screen = render(<GlobalVoteScreen />);
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('pick-a'));
+      });
+      expect(screen.getByTestId('vote-locked')).toBeTruthy();
+      expect(screen.getByLabelText('New votes in 01:30')).toBeTruthy();
+      act(() => jest.advanceTimersByTime(10 * 1000));
+      expect(screen.getByLabelText('New votes in 01:20')).toBeTruthy();
+
+      // Offline when it ends: stays locked, then retries.
+      await act(async () => pending.splice(0).forEach((settle) => settle()));
+      api.fetchVoteWallet.mockClear();
+      api.fetchVoteWallet.mockRejectedValueOnce(new Error('offline'));
+      api.fetchVoteWallet.mockResolvedValue({ balance: 5, refillInMs: 3600 * 1000, freeDay: '2026-12-29', unseenRewards: [] });
+      await act(async () => jest.advanceTimersByTime(80 * 1000));
+      expect(api.fetchVoteWallet).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('vote-locked')).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(15 * 1000));
+      expect(api.fetchVoteWallet).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('vote-locked')).toBeNull();
+      expect(screen.getByLabelText('5 votes')).toBeTruthy();
+      expect(screen.getByTestId('duel-deck')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('answers of quick votes that arrive while others are in flight do not bump the balance back up', async () => {
+    await seed({ pool: [pair('a', 'b'), pair('c', 'd'), pair('e', 'f')], balance: 2 });
+    const answers = [];
+    api.voteGlobalDuel.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const screen = render(<GlobalVoteScreen />);
+    fireEvent.press(screen.getByTestId('pick-a'));
+    fireEvent.press(screen.getByTestId('pick-c'));
+    expect(screen.getByTestId('vote-locked')).toBeTruthy();
+    await act(async () => answers[0]({ success: true, balance: 1, refillInMs: 1000 }));
+    expect(screen.getByTestId('vote-locked')).toBeTruthy();
+    await act(async () => answers[1]({ success: true, balance: 0, refillInMs: 1000 }));
+    expect(screen.getByTestId('vote-locked')).toBeTruthy();
+  });
+
+  it('opening the tab clears its daily-reset dot', async () => {
+    await seed({ pool: [pair('a', 'b')], balance: 3, freeDay: '2026-12-29', seenDay: '2026-12-28' });
+    expect(walletModule.hasNewDailyVotes()).toBe(true);
+    render(<GlobalVoteScreen />);
+    expect(walletModule.hasNewDailyVotes()).toBe(false);
   });
 
   it('does not show a 0 or locked state while the balance is unknown', async () => {

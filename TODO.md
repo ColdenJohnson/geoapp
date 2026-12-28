@@ -32,6 +32,7 @@ Things deferred during the redesign. Add new items as they come up.
 - New indexes are built by Mongoose on startup; check they finish on prod.
 - `/photo/watermark` is kept only for old app versions. Remove it once they're gone.
 - `MAX_GLOBAL_VOTES_PER_HOUR` env var is no longer used. Remove it from Cloud Run.
+- **Free votes** (10 a day, +5 an hour; rules in `geoapp_backend/utils/freeVotes.js`): deploy the backend before the app. New collection `freevotepools`; no migration, everyone starts with a full pool. 1.3.5 gets free votes too, but it sends no timezone, so its day starts at midnight US Eastern.
 - Old app builds (no `X-Vote-Wallet` header) keep 15 free votes per hour through `utils/legacyCompat.js`, and get 429 `rate_limited` when they're used up. New builds get 402 `no_votes`.
 - `make_all_pins_public.js` also resets `default_pin_private` on profiles; old builds still show that toggle.
 
