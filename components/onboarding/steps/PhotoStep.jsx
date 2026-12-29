@@ -1,16 +1,143 @@
-// STUB: APP-B replaces this.
-import React from 'react';
+// The profile photo: examples of real people pass by, then pick, fit in the circle, and done. The photo shows at once; the small copy
+// is made and uploaded in the background, so nobody waits for it.
+import React, { useCallback, useContext, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+
+import Arrive from '@/components/onboarding/Arrive';
+import PhotoCircle from '@/components/onboarding/PhotoCircle';
+import ExamplePhotos from '@/components/onboarding/photo/ExamplePhotos';
+import PhotoCropper from '@/components/onboarding/photo/PhotoCropper';
+import SourceButton from '@/components/onboarding/photo/SourceButton';
+import usePhotoPicker, { BAD_PHOTO } from '@/components/onboarding/photo/usePhotoPicker';
+import QuietButton from '@/components/onboarding/profile/QuietButton';
+import StepTitle from '@/components/onboarding/profile/StepTitle';
 import RingButton from '@/components/onboarding/RingButton';
 import StepScreen from '@/components/onboarding/StepScreen';
+import { AuthContext } from '@/hooks/AuthContext';
+import { usePalette } from '@/hooks/usePalette';
+import { light } from '@/lib/onboarding/feel';
+import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
-export default function PhotoStep({ onSkip }) {
+const TITLES = {
+  examples: { heading: 'Put a face to it', accentWord: 'face', sub: 'So friends know it’s really you.' },
+  fit: { heading: 'Put a face to it', accentWord: 'face', sub: 'Drag and pinch to fit' },
+  done: { heading: 'There you are', accentWord: 'are' },
+};
+
+export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }) {
+  const colors = usePalette();
+  const { user, profile, patchProfile } = useContext(AuthContext);
+  const [mode, setMode] = useState(flow.get('photoUri') ? 'done' : 'examples'); // 'done' at once: resumed after a kill
+  const [photo, setPhoto] = useState(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [stage, setStage] = useState(null);
+  const source = useRef('library');
+  const cropper = useRef(null);
+  const dragging = useSharedValue(0);
+
+  const onPicked = useCallback((picked, from) => {
+    source.current = from;
+    setPhoto(picked);
+    setMode('fit');
+  }, []);
+  const { pick, busy, error, setError } = usePhotoPicker(onPicked);
+
+  const reject = useCallback(() => {
+    setPhoto(null);
+    setMode('examples');
+    setError(BAD_PHOTO);
+  }, [setError]);
+
+  const confirm = () => {
+    if (mode !== 'fit' || !cropper.current) return;
+    const rect = cropper.current.getRect();
+    setMode('done');
+    cropPhoto(user.uid, photo, rect)
+      .then((uri) => {
+        flow.set('photoUri', uri);
+        sendProfilePhoto(user.uid, uri, patchProfile);
+      })
+      .catch((cause) => {
+        console.warn('Could not crop the photo', cause?.message);
+        reject();
+      });
+  };
+
+  const size = stage ? Math.round(Math.min(stage.width * 0.65, stage.height - space.s12)) : 0;
+  const name = flow.get('name') || profile?.display_name;
+  const handle = flow.get('handle') || profile?.handle;
+  // While a finger is on the photo, everything but the photo steps back.
+  const aside = useAnimatedStyle(() => ({ opacity: 1 - dragging.value }));
+
   return (
     <StepScreen
       testID="step-photo"
-      heading="Put a face to it"
-      accentWord="face"
-      sub="So friends know it’s really you."
-      footer={<RingButton label="Later" onPress={() => onSkip()} testID="photo-skip" />}
-    />
+      onBack={mode === 'fit' ? () => { setPhoto(null); setMode('examples'); } : undefined}
+      footer={(
+        <Animated.View style={[styles.footer, aside]}>
+          {error ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.error, { color: colors.danger }]}>{error}</Text> : null}
+          {mode === 'examples' ? (
+            <>
+              <SourceButton isOpen={isOpen} onOpen={() => { light(); setIsOpen(true); }} onPick={pick} busy={busy} reduceMotion={reduceMotion} />
+              <QuietButton label="Later" onPress={() => onSkip()} testID="photo-skip" />
+            </>
+          ) : null}
+          {mode === 'fit' ? (
+            <>
+              <RingButton label="Looks good" onPress={confirm} haptic={null} testID="photo-confirm" />
+              <QuietButton label="Pick another" onPress={() => pick(source.current)} testID="photo-another" />
+            </>
+          ) : null}
+          {mode === 'done' ? <RingButton label="Continue" onPress={() => onNext('added')} testID="photo-next" /> : null}
+        </Animated.View>
+      )}
+    >
+      <Animated.View style={aside}><StepTitle {...TITLES[mode]} /></Animated.View>
+      <View
+        testID="photo-stage"
+        style={styles.stage}
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          // Once: the photo must not jump when the title or the buttons change height.
+          setStage((now) => now ?? { width, height });
+        }}
+      >
+        {stage && mode === 'examples' ? <ExamplePhotos size={size} active={active} reduceMotion={reduceMotion} /> : null}
+        {stage && photo && mode !== 'examples' ? (
+          <PhotoCropper
+            key={photo.uri}
+            ref={cropper}
+            photo={photo}
+            size={size}
+            width={stage.width}
+            height={stage.height}
+            dragging={dragging}
+            locked={mode === 'done'}
+            reduceMotion={reduceMotion}
+            onError={reject}
+          />
+        ) : null}
+        {stage && !photo && mode === 'done' ? <PhotoCircle uri={flow.get('photoUri')} size={size} pop /> : null}
+      </View>
+      <View style={styles.person}>
+        {mode === 'done' ? (
+          <Arrive delay={260} rise={12} duration={260} style={styles.person}>
+            <Text numberOfLines={1} style={[type.displayL, { color: colors.text }]}>{name || handle}</Text>
+            {handle ? <Text numberOfLines={1} style={[type.body, { color: colors.textMuted }]}>{`@${handle}`}</Text> : null}
+          </Arrive>
+        ) : null}
+      </View>
+    </StepScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  footer: { gap: space.s2 },
+  error: { textAlign: 'center' },
+  // Out to the edges of the screen, past StepScreen's padding.
+  stage: { flex: 1, minHeight: 240, marginHorizontal: -space.s6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  person: { minHeight: 62, alignItems: 'center' },
+});
