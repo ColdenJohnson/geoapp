@@ -59,6 +59,7 @@ Backend and website are live, and 1.3.6 is on TestFlight. Not submitted for revi
 ## Daily quest photos in the feed (normal cards, 1st to 3rd place for everyone)
 - Deploy the backend before the app build that uses it. No migration and no new index: comments and reactions on a daily photo use the submission's id and the daily quest's id, which publishing reuses.
 - **Remove the 1.3.6 feed shape around 2027-01-12**, once no builds up to 336 are left: the `v3` flags in `geoapp_backend/utils/feed.js` and on `/feed` and `/feed/daily` (keep the `v3` side; `v=2` is what those builds send).
+- `v=3` also has the "all caught up" line. Below it come suggestions only, so watch how fast people run out: `node scripts/feed_pool_stats.js --expect-db geode_prod`.
 
 ## Admin dashboard and tracking
 How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
