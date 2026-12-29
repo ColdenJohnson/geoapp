@@ -188,7 +188,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
       {hasInvited ? <RingButton label="Continue" onPress={handleContinue} testID="invite-next" /> : (
         <>
           {isSure ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.centered, { color: colors.textMuted }]}>Going solo? You can invite people later.</Text> : null}
-          <PillButton label={isSure ? 'Skip anyway' : 'Skip'} variant="ghost" haptic={null} onPress={handleSkip} testID="invite-skip" />
+          <PillButton label={isSure ? 'Skip anyway' : 'Skip'} variant="ghost" haptic={null} onPress={handleSkip} style={styles.skip} testID="invite-skip" />
         </>
       )}
     </>
@@ -270,6 +270,7 @@ const styles = StyleSheet.create({
   preview: { padding: space.s4, gap: space.s1, borderRadius: radii.media, borderBottomLeftRadius: space.s1 },
   access: { flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s4, borderRadius: radii.group },
   search: { gap: space.s2, paddingTop: space.s1 },
+  skip: { marginVertical: 4 }, // as tall as Continue, so nothing moves when they swap
   more: { alignSelf: 'center' },
   empty: { textAlign: 'center', paddingVertical: space.s6 },
 });
