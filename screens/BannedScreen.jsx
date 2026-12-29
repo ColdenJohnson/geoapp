@@ -11,7 +11,7 @@ import { setBanned } from '@/lib/banned';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-export const SUPPORT_EMAIL = 'hq_sidequest@proton.me';
+export const SUPPORT_EMAIL = 'support@newside.quest';
 
 export default function BannedScreen({ signedIn }) {
   const colors = usePalette();

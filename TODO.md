@@ -3,8 +3,8 @@
 Things deferred during the redesign. Add new items as they come up.
 
 ## ACTION NEEDED: open the daily drop push to everyone
-**"New daily quest just dropped" and "Your daily quest was featured" go only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).** The featured pop-up in the app is not affected.
-It's unset in production since the 2026-12-29 deploy, so nobody gets them yet. Two steps, both with `gcloud run services update geode-backend --region=us-central1 --update-env-vars=DAILY_DROP_PUSH_UIDS=<value>`:
+**"New daily quest just dropped" goes only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).** The featured pop-up in the app is not affected.
+It's unset in production since the 2026-12-29 deploy, so nobody gets it yet. Two steps, both with `gcloud run services update geode-backend --region=us-central1 --update-env-vars=DAILY_DROP_PUSH_UIDS=<value>`:
 1. **Try it on the owner's phone:** set it to the owner's uid. That looks like the account with the handle `colden`, but only the owner can confirm it.
 2. **Open it to everyone** once the owner approves: set it to `all`.
 

@@ -37,7 +37,7 @@ it('says what happened, how to appeal, and logs out', async () => {
   const { getByText } = render(<><BannedScreen signedIn /><Probe /></>);
   expect(getByText('Your account is banned')).toBeTruthy();
   fireEvent.press(getByText('Email us'));
-  expect(Linking.openURL).toHaveBeenCalledWith('mailto:hq_sidequest@proton.me');
+  expect(Linking.openURL).toHaveBeenCalledWith('mailto:support@newside.quest');
   fireEvent.press(getByText('Log out'));
   await waitFor(() => expect(getByText('fine')).toBeTruthy());
   expect(mockSignOut).toHaveBeenCalled();

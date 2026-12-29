@@ -11,6 +11,7 @@ import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
 import Animated, {
   runOnJS,
+  runOnUI,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -55,6 +56,10 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [photos, setPhotos] = useState(incoming);
+  // After a hold-swipe vote the next pair is mounted at rest on top of the split: hidden ('loading') while the check
+  // shows, then 'shown' in the same commit as the swap. It covers the frames in which the split under it still has the
+  // old position or the old photos, and goes away once the split has settled.
+  const [cover, setCover] = useState(null); // null | 'loading' | 'shown'
   const [overlay, setOverlay] = useState(null); // { index } of the prompt shown in full
   const photosRef = useRef(photos);
   const pendingRef = useRef(null);
@@ -69,6 +74,8 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const preview = useSharedValue(-1); // side whose check shows while a hold-swipe is past the threshold (vote on release)
   const holding = useSharedValue(false); // a thumb is held: the pan must not fight it
   const suppressed = useSharedValue(false); // a pan that began during a hold is ignored until it ends, even after release
+  const restDivider = useSharedValue(0); // fixed values for the cover's halves
+  const restSide = useSharedValue(-1);
   const panning = useSharedValue(false); // the pan is live: a thumb hold must not fight it
   const deckW = useSharedValue(Math.max(1, windowWidth - space.s4 * 2));
 
@@ -91,29 +98,42 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
     committing.value = false;
     armed.value = false;
     winnerSide.value = -1;
+    preview.value = -1;
     dismissingRef.current = false;
     votedRef.current = false;
-  }, [dividerX, progress, committing, armed, winnerSide]);
+  }, [dividerX, progress, committing, armed, winnerSide, preview]);
 
   // Reset before the next pair paints so the old pair never flashes back at rest.
   useLayoutEffect(() => {
     reset();
   }, [photos, reset]);
 
-  const finalize = useCallback(() => {
+  // The reset above lands on the UI thread a frame later; the cover can go after that.
+  const removeCover = useCallback(() => setCover(null), []);
+  useEffect(() => {
+    if (cover !== 'shown') return;
+    runOnUI(() => {
+      'worklet';
+      requestAnimationFrame(() => runOnJS(removeCover)());
+    })();
+  }, [cover, removeCover]);
+
+  const finalize = useCallback((held) => {
     const next = pendingRef.current || incoming;
     pendingRef.current = null;
     setPhotos(next);
+    setCover(held && next !== photosRef.current ? 'shown' : null);
     // `holdResult`: with no next pair (vote_now closes right after) stay on the result instead of snapping back to center.
     if (next === photosRef.current && !holdResult) reset();
   }, [holdResult, incoming, reset]);
 
   const submit = useCallback(
-    (index) => {
+    (index, held) => {
       if (disabled || votedRef.current || photos.length < 2) return;
       votedRef.current = true;
       dismissingRef.current = true;
       haptics.primary();
+      if (held) setCover('loading');
       onVote?.(index, photos.slice(0, 2));
     },
     [disabled, onVote, photos]
@@ -124,16 +144,16 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
   const canVote = photos.length >= 2 && !disabled;
 
   // Check-mark commit animation + vote, shared by the split swipe and the hold-then-swipe (UI thread).
-  const commit = (winner) => {
+  const commit = (winner, held = false) => {
     'worklet';
     const half = deckW.value / 2;
     committing.value = true;
     winnerSide.value = winner;
     dividerX.value = withTiming(winner === 0 ? half : -half, { duration: EXPAND_MS });
     progress.value = withTiming(1, { duration: SWAP_MS }, (finished) => {
-      if (finished) runOnJS(finalize)();
+      if (finished) runOnJS(finalize)(held);
     });
-    runOnJS(submit)(winner);
+    runOnJS(submit)(winner, held);
   };
 
   const pan = Gesture.Pan()
@@ -197,6 +217,8 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
 
   const { left, right, shared } = pairPrompts(photos);
   const prompts = [left, right];
+  const coverPhotos = cover && incoming.length === 2 && (cover === 'shown' || incoming !== photos) ? incoming : null;
+  const coverPrompts = coverPhotos ? pairPrompts(coverPhotos) : null;
 
   return (
     <View style={[styles.root, style]} testID="duel-deck">
@@ -224,6 +246,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
               winnerSide={winnerSide}
               preview={preview}
               progress={progress}
+              transition={cover ? 0 : 120}
               colors={colors}
               styles={styles}
               onPromptPress={() => setOverlay({ index })}
@@ -235,6 +258,37 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
               <MaterialIcons name="chevron-right" size={18} color={PHOTO_INK} style={styles.handleRight} />
             </Animated.View>
           </Animated.View>
+          {coverPhotos ? (
+            <View
+              style={[StyleSheet.absoluteFill, styles.cover, { opacity: cover === 'shown' ? 1 : 0 }]}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              testID="duel-cover"
+            >
+              {[0, 1].map((index) => (
+                <Half
+                  key={index}
+                  index={index}
+                  photo={coverPhotos[index]}
+                  prompt={coverPrompts.shared ? '' : index === 0 ? coverPrompts.left : coverPrompts.right}
+                  dividerX={restDivider}
+                  deckW={deckW}
+                  winnerSide={restSide}
+                  preview={restSide}
+                  progress={restDivider}
+                  transition={0}
+                  colors={colors}
+                  styles={styles}
+                />
+              ))}
+              <View style={[styles.divider, styles.dividerRest]}>
+                <View style={styles.handle}>
+                  <MaterialIcons name="chevron-left" size={18} color={PHOTO_INK} />
+                  <MaterialIcons name="chevron-right" size={18} color={PHOTO_INK} style={styles.handleRight} />
+                </View>
+              </View>
+            </View>
+          ) : null}
         </View>
       </GestureDetector>
 
@@ -274,7 +328,7 @@ export default function DuelDeck({ pair, onVote, disabled = false, holdResult = 
 
 // One half of the split. The photo frame is always full width and slides so the visible crop stays centered
 // on the pane as it resizes; the prompt plate is a fixed half-width block so text never reflows mid-drag.
-function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, progress, colors, styles, onPromptPress }) {
+function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, progress, transition, colors, styles, onPromptPress }) {
   const isLeft = index === 0;
   const growSign = isLeft ? 1 : -1;
 
@@ -297,7 +351,7 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, prog
   // Chosen beat (or hold-swipe preview): the winner gets a check badge that pops in while the loser has slid away.
   const badgeStyle = useAnimatedStyle(() => {
     const chosen = winnerSide.value === index ? Math.min(1, progress.value * 2.5) : 0;
-    const p = chosen || (preview.value === index ? 1 : 0);
+    const p = preview.value === index ? 1 : chosen;
     return { opacity: p, transform: [{ scale: 0.6 + 0.4 * p }] };
   });
   const plateStyle = useAnimatedStyle(() => ({
@@ -312,7 +366,7 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, prog
           source={{ uri: photo?.file_url }}
           placeholder={photo?.thumb_url ? { uri: photo.thumb_url } : undefined}
           recyclingKey={photo?._id ? String(photo._id) : undefined}
-          transition={120}
+          transition={transition}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
@@ -367,10 +421,11 @@ function Thumb({ index, photo, dividerX, deckW, enabled, holding, preview, panni
     })
     .onEnd((event, success) => {
       if (!holding.value || committing.value || !success) return;
-      if (isHoldSwipe(index, event.translationX, event.translationY)) commit(index);
+      if (isHoldSwipe(index, event.translationX, event.translationY)) commit(index, true);
     })
     .onFinalize(() => {
-      preview.value = -1;
+      // On a vote the check stays up until the next pair; clearing it here made it blink out and fade back in.
+      if (!committing.value) preview.value = -1;
       if (!holding.value) return;
       holding.value = false;
       if (!committing.value) dividerX.value = withSpring(0, SPRING_BACK);
@@ -421,6 +476,7 @@ function createStyles(colors) {
       overflow: 'hidden',
       backgroundColor: colors.surface,
     },
+    cover: { backgroundColor: colors.surface },
     pane: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
     paneLeft: { left: 0 },
     paneRight: { right: 0 },
@@ -459,6 +515,7 @@ function createStyles(colors) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    dividerRest: { left: '50%', marginLeft: -1.5 },
     handle: {
       width: HANDLE_SIZE,
       height: HANDLE_SIZE,

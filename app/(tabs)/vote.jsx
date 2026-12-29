@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -22,13 +22,13 @@ import {
   subscribeGlobalDuelPool,
 } from '@/lib/globalDuelQueue';
 import {
-  applyVoteWallet,
+  finishVote,
   getVoteBalance,
   getVoteRefillAt,
   hasNewDailyVotes,
   markDailyVotesSeen,
   refreshVoteWallet,
-  setVoteBalance,
+  startVote,
   subscribeVoteWallet,
 } from '@/lib/voteWallet';
 
@@ -41,10 +41,8 @@ export default function GlobalVoteScreen() {
   const balance = useSyncExternalStore(subscribeVoteWallet, getVoteBalance);
   const refillAt = useSyncExternalStore(subscribeVoteWallet, getVoteRefillAt);
   const newDailyVotes = useSyncExternalStore(subscribeVoteWallet, hasNewDailyVotes);
-  const votesInFlightRef = useRef(0);
   const isScreenFocused = useIsFocused();
   const tabBarInset = useTabBarInset();
-  const [votedCount, setVotedCount] = useState(0);
 
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -85,19 +83,15 @@ export default function GlobalVoteScreen() {
       if (!active || !winner?._id || !loser?._id) return;
 
       advanceGlobalDuelQueue();
-      setVotedCount((count) => count + 1);
-      if (Number.isFinite(balance)) setVoteBalance(balance - 1);
       // The next pair is already on screen; the vote submits in the background.
-      votesInFlightRef.current += 1;
+      startVote();
       const result = await voteGlobalDuel({
         winnerPhotoId: winner._id,
         loserPhotoId: loser._id,
         voteToken: active.voteToken,
         expiresAt: active.expiresAt,
       });
-      votesInFlightRef.current -= 1;
-      // With more votes still in flight this balance is already behind; the last answer settles it.
-      if (votesInFlightRef.current === 0 || result?.error === 'no_votes') applyVoteWallet(result);
+      finishVote(result);
       if (result?.error === 'no_votes') {
         // Not counted: keep the pair for later and show the locked state.
         restoreGlobalDuelPair(active);
@@ -105,44 +99,34 @@ export default function GlobalVoteScreen() {
         if (!result?.invalidVoteToken && result?.error !== 'photo_gone') {
           console.warn('Global vote failed', result?.status, result?.error);
         }
-        // Not counted: resync the optimistic balance with the server.
-        if (!Number.isFinite(result?.balance)) refreshVoteWallet();
       }
     },
-    [balance, duel, photos]
+    [duel, photos]
   );
 
-  const balanceChip = Number.isFinite(balance) ? (
-    <View style={styles.chip} accessibilityLabel={`${balance} votes`}>
-      <MaterialIcons name="how-to-vote" size={16} color={colors.text} />
-      <Text style={styles.chipText}>{balance}</Text>
-    </View>
-  ) : null;
-
-  const progressChip = (
-    <View style={styles.chip} accessibilityLabel={`${votedCount} voted this session`} testID="vote-progress">
-      <MaterialIcons name="check-circle" size={16} color={colors.textMuted} />
-      <Text style={styles.chipText}>{votedCount}</Text>
-    </View>
-  );
+  // Top left: the votes left (free + earned), or the countdown once there are none. While the refill time
+  // isn't known yet (e.g. the last vote is still being counted) it stays on "0 votes left".
+  let votesLeft = null;
+  if (balance === 0 && refillAt) {
+    votesLeft = <VoteCountdown refillAt={refillAt} />;
+  } else if (Number.isFinite(balance)) {
+    votesLeft = (
+      <View style={styles.chip} testID="votes-left">
+        <MaterialIcons name="how-to-vote" size={16} color={colors.text} />
+        <Text style={styles.chipText}>{`${balance} vote${balance === 1 ? '' : 's'} left`}</Text>
+      </View>
+    );
+  }
 
   let body;
   if (balance === 0) {
     body = (
-      <View style={styles.centered} testID="vote-locked">
+      <View style={[styles.centered, { paddingBottom: tabBarInset }]} testID="vote-locked">
         <View style={styles.lockedCopy}>
           <Text style={[type.displayL, styles.lockedText]}>We don’t do doomscrolling here.</Text>
-          <Text style={[type.body, styles.lockedHint]}>Go make something. Every new quest you join earns a vote.</Text>
+          <Text style={[type.body, styles.lockedHint]}>Touch some grass. Challenge a friend. Create!</Text>
         </View>
-        <View style={styles.lockedActions}>
-          <PillButton label="Upload a photo" onPress={() => router.navigate('/(tabs)/quick_capture')} />
-          <PillButton
-            label="Complete a quest"
-            variant="secondary"
-            onPress={() => router.navigate('/(tabs)/active_challenges')}
-          />
-          <PillButton label="Invite a friend" variant="secondary" onPress={() => router.push('/friends')} />
-        </View>
+        <PillButton label="Invite a friend" onPress={() => router.push('/friends')} />
       </View>
     );
   } else if (photos.length < 2) {
@@ -175,9 +159,7 @@ export default function GlobalVoteScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         <View style={styles.topBar}>
-          {balance === 0 ? <VoteCountdown refillAt={refillAt} /> : progressChip}
-          <View style={styles.spacer} />
-          {balanceChip}
+          {votesLeft}
         </View>
         {body}
       </View>
@@ -195,7 +177,6 @@ function createStyles(colors) {
       flexDirection: 'row',
       alignItems: 'center',
     },
-    spacer: { flex: 1 },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -210,7 +191,7 @@ function createStyles(colors) {
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s5, paddingHorizontal: space.s8 },
     lockedCopy: { gap: space.s2 },
     lockedText: { color: colors.text, textAlign: 'center' },
-    lockedHint: { color: colors.textMuted, textAlign: 'center' },
-    lockedActions: { alignSelf: 'stretch', gap: space.s2, marginTop: space.s2 },
+    // Wider than the headline, so it stays on one line on a 375pt screen.
+    lockedHint: { color: colors.textMuted, textAlign: 'center', marginHorizontal: -space.s4 },
   });
 }

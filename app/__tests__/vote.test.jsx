@@ -109,15 +109,14 @@ afterEach(async () => {
 });
 
 describe('vote tab', () => {
-  it('renders the first persisted pair instantly with the balance chip and no allowance text', async () => {
+  it('renders the first persisted pair instantly with only the votes left above it', async () => {
     api.fetchGlobalDuelPool.mockImplementation(() => hang({ items: [], balance: null }));
     await seed({ pool: [pair('a', 'b'), pair('c', 'd')], balance: 5 });
     const screen = render(<GlobalVoteScreen />);
     expect(screen.getByTestId('duel-deck')).toBeTruthy();
     expect(screen.getByTestId('pick-a')).toBeTruthy();
-    expect(screen.getByText('5')).toBeTruthy();
-    expect(screen.getByText('how-to-vote')).toBeTruthy();
-    expect(screen.queryByText(/votes left/i)).toBeNull();
+    expect(screen.getByText('5 votes left')).toBeTruthy();
+    expect(screen.queryAllByText(/\d/)).toHaveLength(1);
     expect(screen.queryByText(/doom/i)).toBeNull();
   });
 
@@ -131,7 +130,7 @@ describe('vote tab', () => {
       resolveFetch({ items: [pair('x', 'y')], balance: 3 });
     });
     expect(screen.getByTestId('pick-x')).toBeTruthy();
-    expect(screen.getByText('3')).toBeTruthy();
+    expect(screen.getByText('3 votes left')).toBeTruthy();
   });
 
   it('does not loop refills when a refill comes back empty (offline / 500)', async () => {
@@ -160,8 +159,8 @@ describe('vote tab', () => {
       expect.objectContaining({ winnerPhotoId: 'b', loserPhotoId: 'a', voteToken: 'tok-ab' })
     );
     expect(screen.getByTestId('pick-c')).toBeTruthy();
-    expect(screen.getByLabelText('4 votes')).toBeTruthy();
-    expect(screen.getByLabelText('1 voted this session')).toBeTruthy();
+    expect(screen.getByText('4 votes left')).toBeTruthy();
+    expect(screen.queryAllByText(/\d/)).toHaveLength(1);
   });
 
   it('402 no_votes switches to the locked state and keeps the pair', async () => {
@@ -185,20 +184,45 @@ describe('vote tab', () => {
     });
     expect(screen.getByTestId('pick-c')).toBeTruthy();
     expect(api.fetchVoteWallet).toHaveBeenCalled();
-    expect(screen.getByText('5')).toBeTruthy();
+    expect(screen.getByText('5 votes left')).toBeTruthy();
   });
 
-  it('out of votes: explains what to do, links to it, and keeps the 0 balance visible', async () => {
+  it('while votes remain there is no countdown, even with a refill on the way', async () => {
+    await seed({ pool: [pair('a', 'b')], balance: 1, refillAt: Date.now() + 60 * 1000 });
+    const screen = render(<GlobalVoteScreen />);
+    expect(screen.getByText('1 vote left')).toBeTruthy();
+    expect(screen.queryByTestId('vote-countdown')).toBeNull();
+  });
+
+  it('drops at once with each swipe, and gives votes back when they fail offline', async () => {
+    await seed({ pool: [pair('a', 'b'), pair('c', 'd'), pair('e', 'f')], balance: 2, refillAt: Date.now() + 60 * 1000 });
+    api.fetchVoteWallet.mockRejectedValue(new Error('offline'));
+    const answers = [];
+    api.voteGlobalDuel.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const screen = render(<GlobalVoteScreen />);
+    fireEvent.press(screen.getByTestId('pick-a'));
+    expect(screen.getByText('1 vote left')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('pick-c'));
+    expect(screen.getByTestId('vote-countdown')).toBeTruthy();
+    expect(screen.queryByTestId('votes-left')).toBeNull();
+    await act(async () => answers[0]({ success: false, balance: null }));
+    expect(screen.getByText('1 vote left')).toBeTruthy();
+    expect(screen.queryByTestId('vote-countdown')).toBeNull();
+    await act(async () => answers[1]({ success: false, balance: null }));
+    expect(screen.getByText('2 votes left')).toBeTruthy();
+    expect(screen.getByTestId('pick-e')).toBeTruthy();
+  });
+
+  it('out of votes: says what to do instead, with one button that opens Friends', async () => {
     await seed({ pool: [pair('a', 'b')], balance: 0 });
     const screen = render(<GlobalVoteScreen />);
     expect(screen.getByText('We don’t do doomscrolling here.')).toBeTruthy();
+    expect(screen.getByText('Touch some grass. Challenge a friend. Create!')).toBeTruthy();
     expect(screen.queryByTestId('duel-deck')).toBeNull();
-    expect(screen.getByLabelText('0 votes')).toBeTruthy();
-    expect(screen.queryByTestId('vote-countdown')).toBeNull(); // not known yet
-    fireEvent.press(screen.getByLabelText('Upload a photo'));
-    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/quick_capture');
-    fireEvent.press(screen.getByLabelText('Complete a quest'));
-    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/active_challenges');
+    expect(screen.getByText('0 votes left')).toBeTruthy(); // the refill time isn't known yet
+    expect(screen.queryByTestId('vote-countdown')).toBeNull();
+    expect(screen.queryByLabelText('Upload a photo')).toBeNull();
+    expect(screen.queryByLabelText('Complete a quest')).toBeNull();
     fireEvent.press(screen.getByLabelText('Invite a friend'));
     expect(router.push).toHaveBeenCalledWith('/friends');
   });
@@ -214,6 +238,7 @@ describe('vote tab', () => {
       });
       expect(screen.getByTestId('vote-locked')).toBeTruthy();
       expect(screen.getByLabelText('New votes in 01:30')).toBeTruthy();
+      expect(screen.queryByTestId('votes-left')).toBeNull();
       act(() => jest.advanceTimersByTime(10 * 1000));
       expect(screen.getByLabelText('New votes in 01:20')).toBeTruthy();
 
@@ -228,7 +253,8 @@ describe('vote tab', () => {
       await act(async () => jest.advanceTimersByTime(15 * 1000));
       expect(api.fetchVoteWallet).toHaveBeenCalledTimes(2);
       expect(screen.queryByTestId('vote-locked')).toBeNull();
-      expect(screen.getByLabelText('5 votes')).toBeTruthy();
+      expect(screen.getByText('5 votes left')).toBeTruthy();
+      expect(screen.queryByTestId('vote-countdown')).toBeNull();
       expect(screen.getByTestId('duel-deck')).toBeTruthy();
     } finally {
       jest.useRealTimers();
@@ -249,6 +275,25 @@ describe('vote tab', () => {
     expect(screen.getByTestId('vote-locked')).toBeTruthy();
   });
 
+  it('a wallet fetched while a vote is on its way does not bump the number back up', async () => {
+    // The first swipe also refills the pool, whose answer carries the balance from before the vote.
+    let resolvePool;
+    api.fetchGlobalDuelPool.mockReturnValue(new Promise((resolve) => { resolvePool = resolve; }));
+    let resolveWallet;
+    api.fetchVoteWallet.mockReturnValueOnce(new Promise((resolve) => { resolveWallet = resolve; }));
+    await seed({ pool: [pair('a', 'b'), pair('c', 'd')], balance: 5 });
+    let answer;
+    api.voteGlobalDuel.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const screen = render(<GlobalVoteScreen />);
+    await act(async () => {});
+    fireEvent.press(screen.getByTestId('pick-a'));
+    await act(async () => resolvePool({ items: [pair('e', 'f')], balance: 5 }));
+    expect(screen.getByText('4 votes left')).toBeTruthy();
+    await act(async () => answer({ success: true, balance: 4 }));
+    await act(async () => resolveWallet({ balance: 5, unseenRewards: [] }));
+    expect(screen.getByText('4 votes left')).toBeTruthy();
+  });
+
   it('opening the tab clears its daily-reset dot', async () => {
     await seed({ pool: [pair('a', 'b')], balance: 3, freeDay: '2026-12-29', seenDay: '2026-12-28' });
     expect(walletModule.hasNewDailyVotes()).toBe(true);
@@ -260,7 +305,7 @@ describe('vote tab', () => {
     await seed({ pool: [pair('a', 'b')] });
     const screen = render(<GlobalVoteScreen />);
     expect(screen.queryByTestId('vote-locked')).toBeNull();
-    expect(screen.queryByLabelText(/^\d+ votes$/)).toBeNull();
+    expect(screen.queryByText(/votes? left/)).toBeNull();
     expect(screen.queryByTestId('vote-locked')).toBeNull();
     expect(screen.getByTestId('duel-deck')).toBeTruthy();
     await waitFor(() => expect(api.fetchVoteWallet).toHaveBeenCalled());
