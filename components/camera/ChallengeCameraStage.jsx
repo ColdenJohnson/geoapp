@@ -52,6 +52,7 @@ function formatTimerLabel(seconds) {
 
 export default function ChallengeCameraStage({
   promptText = '',
+  hint = null, // shown instead of the prompt
   onPhotoCaptured,
   disabled = false,
   onClose,
@@ -329,9 +330,9 @@ export default function ChallengeCameraStage({
       </View>
 
       <View style={styles.controls}>
-        {promptText ? (
+        {hint || (promptText ? (
           <Text style={styles.promptText} numberOfLines={2}>{promptText}</Text>
-        ) : null}
+        ) : null)}
         <View style={styles.shutterRow}>
           <View style={styles.sideSlotLeft}>{bottomLeft}</View>
           <PressableScale
