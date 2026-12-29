@@ -162,10 +162,11 @@ function Overlay({ target }) {
 
   const layers = [];
   if (under) {
+    // The same elements as when it is the step on screen, so React keeps it: the video stays loaded, the login page keeps its place.
     layers.push(
-      <View key={under} style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Fade key={under} duration={0} style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {slot(under, { active: false, leaving: false })}
-      </View>,
+      </Fade>,
     );
   }
   if (isSheet) {

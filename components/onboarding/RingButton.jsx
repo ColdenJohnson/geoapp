@@ -20,7 +20,8 @@ const DARK_MS = 700;
 const BAND = 0.7; // width of the light, as a share of the button
 
 export default function RingButton({
-  label, onPress, loading = false, disabled = false, ring = true, testID, on = 'canvas', haptic = 'primary', style,
+  label, onPress, loading = false, disabled = false, ring = true, testID, on = 'canvas', haptic = 'primary', style, accessibilityHint,
+  children, // instead of the label, which VoiceOver still reads
 }) {
   const colors = usePalette();
   const { active, reduceMotion } = useContext(StepContext);
@@ -46,6 +47,7 @@ export default function RingButton({
   return (
     <PressableScale
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       testID={testID}
       haptic={haptic}
       disabled={disabled || loading}
@@ -67,7 +69,7 @@ export default function RingButton({
       <View style={[styles.gap, { backgroundColor: colors[on] }]}>
         <View style={[styles.fill, { backgroundColor: colors.accent }]}>
           {loading ? <ActivityIndicator size="small" color={colors.accentTextOn} /> : null}
-          <Text style={[type.label, styles.label, { color: colors.accentTextOn }]}>{label}</Text>
+          {children || <Text style={[type.label, styles.label, { color: colors.accentTextOn }]}>{label}</Text>}
         </View>
       </View>
     </PressableScale>
