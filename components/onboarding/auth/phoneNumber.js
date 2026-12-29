@@ -34,7 +34,13 @@ function splitInternational(digits, current) {
   return null;
 }
 
-const format = (digits, country) => new AsYouType(country).input(digits);
+function format(digits, country) {
+  const national = new AsYouType(country).input(digits);
+  if (national !== digits) return national;
+  // Many countries only have a format for numbers with their leading 0. Without it, use the international one.
+  const code = `+${callingCode(country)}`;
+  return new AsYouType().input(code + digits).slice(code.length).trim();
+}
 
 // What the field becomes when its text changes from `value.text` to `next`. value: { country, text }.
 export function editNumber({ country, text }, next) {

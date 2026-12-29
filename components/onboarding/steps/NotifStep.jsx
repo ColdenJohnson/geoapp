@@ -1,5 +1,5 @@
-// STUB (works, final copy): APP-A owns this file.
 import React from 'react';
+import NotifPreview from '@/components/onboarding/auth/NotifPreview';
 import PermissionPrimer from '@/components/onboarding/PermissionPrimer';
 import { requestNotifications } from '@/lib/onboarding/permissions';
 
@@ -31,5 +31,14 @@ const DECLINES = [
 ];
 
 export default function NotifStep({ onNext }) {
-  return <PermissionPrimer testID="step-notif" card={CARD} declines={DECLINES} request={requestNotifications} onResult={onNext} />;
+  return (
+    <PermissionPrimer
+      testID="step-notif"
+      card={CARD}
+      declines={DECLINES}
+      request={requestNotifications}
+      background={<NotifPreview />}
+      onResult={onNext}
+    />
+  );
 }

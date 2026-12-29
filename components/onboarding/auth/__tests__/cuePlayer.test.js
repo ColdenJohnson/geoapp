@@ -1,4 +1,4 @@
-/* eslint-env jest */
+/* eslint-env jest, node */
 import * as Haptics from 'expo-haptics';
 import CoreHaptics from 'react-native-haptic-feedback';
 import { createCuePlayer } from '../cuePlayer';
