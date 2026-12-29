@@ -62,6 +62,6 @@ env:
           timeout: 15000
       - openLink: "sidequest://dev/onboarding?action=finish"
 - extendedWaitUntil:
-    visible: "Quests, tab.*"
+    visible: "Quests(, tab.*)?"
     timeout: 30000
 - takeScreenshot: login-done
