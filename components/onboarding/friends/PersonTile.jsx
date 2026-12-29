@@ -42,9 +42,9 @@ function PersonTile({ person, width, selected, onToggle, index }) {
         accessibilityLabel={`${name}. ${reason}`}
         testID={`person-${person.uid}`}
       >
-        <View style={[styles.frame, { borderColor: selected ? colors.accent : 'transparent' }]}>
-          <View style={[styles.photo, { backgroundColor: colors.chip }]}>
-            <Text allowFontScaling={false} style={{ fontFamily: displayFonts.black, fontSize: width * 0.4, color: selected ? colors.text : colors.textMuted }}>
+        <View>
+          <View style={[styles.photo, { backgroundColor: colors.chip, opacity: selected ? 1 : 0.55 }]}>
+            <Text allowFontScaling={false} style={{ fontFamily: displayFonts.black, fontSize: width * 0.4, color: colors.text }}>
               {name.replace(/^@/, '').charAt(0).toUpperCase()}
             </Text>
             {person.photo_url ? (
@@ -65,7 +65,6 @@ function PersonTile({ person, width, selected, onToggle, index }) {
 export default memo(PersonTile);
 
 const styles = StyleSheet.create({
-  frame: { borderWidth: 2.5, borderRadius: radii.media + 5, padding: 2.5 },
   photo: { width: '100%', aspectRatio: 1, borderRadius: radii.media, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   tick: {
     position: 'absolute', right: -4, bottom: -4, width: TICK, height: TICK, borderRadius: TICK / 2, borderWidth: 2.5,

@@ -52,7 +52,7 @@ function Ring({ running, repeat, scale }) {
   }, [grown, repeat, running]);
   const size = RING_R * 2 * scale;
   const animated = useAnimatedStyle(() => ({
-    opacity: grown.value === 0 ? 0 : 0.9 * (1 - grown.value) + 0.05,
+    opacity: grown.value === 0 ? 0 : 0.9 * (1 - grown.value),
     transform: [{ scale: 0.25 + 0.75 * grown.value }],
   }));
   return (

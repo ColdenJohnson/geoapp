@@ -22,6 +22,7 @@ export default function SearchField({ value, onChangeText, placeholder, busy = f
         autoCorrect={false}
         returnKeyType="search"
         selectionColor={colors.accent}
+        keyboardAppearance={colors.scheme}
         style={[textStyles.input, styles.input, { color: colors.text }]}
         {...rest}
       />

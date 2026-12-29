@@ -72,6 +72,7 @@ export default function InviteCodeSheet({ visible, onClose, onClaimed }) {
             returnKeyType="done"
             onSubmitEditing={() => submit()}
             selectionColor={colors.accent}
+            keyboardAppearance={colors.scheme}
             style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceRaised }]}
             testID="invite-code-input"
           />

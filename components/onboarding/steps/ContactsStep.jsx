@@ -2,9 +2,11 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { contactsIntroKey } from '@/components/friends/useContactsFlow';
+import Arrive from '@/components/onboarding/Arrive';
 import Orbit from '@/components/onboarding/friends/Orbit';
 import { countKnown, findPeople } from '@/components/onboarding/friends/people';
 import { useMe } from '@/components/onboarding/friends/useMe';
@@ -46,6 +48,7 @@ const DECLINES = [
 ];
 const ACCESS = { granted: 'full', limited: 'limited' };
 const LOOK_MS = 1500; // at least one full ring, also when the answer is instant
+const PHOTOS_MS = 1200;
 const FOUND_MS = 1900;
 const EARLY_MS = 2800; // a sentence to read
 
@@ -97,6 +100,10 @@ export default function ContactsStep({ onNext, flow }) {
     }
     const count = countKnown(people);
     if (count) {
+      // Their photos should be there when they take their places. A slow connection doesn't hold it up.
+      const photos = [...people.invitedBy, ...people.items].slice(0, 6).map((person) => person.photo_url).filter(Boolean);
+      await Promise.race([Image.prefetch?.(photos), new Promise((resolve) => { later(resolve, PHOTOS_MS); })]);
+      if (gone.current) return;
       const text = `Found ${count} ${count === 1 ? 'person' : 'people'} you may know`;
       setFound({ people: [...people.invitedBy, ...people.items], text, accent: String(count) });
       setStage('found');
@@ -123,7 +130,9 @@ export default function ContactsStep({ onNext, flow }) {
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]} testID="step-contacts">
       <Animated.View style={[styles.scene, { height: height * 0.56 }, scene]}>
-        <Orbit uri={me.photo_url} name={me.display_name} stage={stage} people={found.people} scale={scale} photoSize={132 * scale} />
+        <Arrive duration={300} style={styles.fill}>
+          <Orbit uri={me.photo_url} name={me.display_name} stage={stage} people={found.people} scale={scale} photoSize={132 * scale} />
+        </Arrive>
       </Animated.View>
       {stage !== 'idle' ? (
         <View style={[styles.words, { top: height * 0.7 }]}>

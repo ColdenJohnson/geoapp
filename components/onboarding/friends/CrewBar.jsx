@@ -1,6 +1,7 @@
 // How big the crew is so far. Fills up to six.
 import React, { useContext, useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { StepContext } from '@/components/onboarding/stepContext';
@@ -27,6 +28,7 @@ export default function CrewBar({ count }) {
   const bar = useAnimatedStyle(() => ({ width: `${filled.value * 100}%` }));
   return (
     <View style={styles.wrap} accessible accessibilityLabel={`${crewText(count)}. ${count} picked`}>
+      <LinearGradient pointerEvents="none" colors={[`${colors.canvas}00`, colors.canvas]} style={styles.fade} />
       <View style={styles.row}>
         <Text style={[type.label, styles.text, { color: colors.text }]}>{crewText(count)}</Text>
         {count ? <Text style={[type.label, { color: colors.textMuted }]}>{count}</Text> : null}
@@ -40,6 +42,7 @@ export default function CrewBar({ count }) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.s2, marginBottom: space.s2 },
+  fade: { position: 'absolute', left: -space.s6, right: -space.s6, top: -space.s2 - 28, height: 28 }, // the grid runs out under it
   row: { flexDirection: 'row' },
   text: { flex: 1 },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },

@@ -12,7 +12,7 @@ import { medium } from '@/lib/onboarding/feel';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const SIZE = 48;
+const SIZE = 44;
 const MEET_MS = 700;
 
 export default function InvitedBy({ person, me, onUndo }) {
@@ -37,7 +37,7 @@ export default function InvitedBy({ person, me, onUndo }) {
         <Animated.View style={left}><Avatar user={person} size={SIZE} style={ring} /></Animated.View>
         <Animated.View style={[styles.me, right]}><Avatar user={me} size={SIZE} style={ring} /></Animated.View>
       </View>
-      <Text style={[type.bodyStrong, styles.text, { color: colors.text }]}>
+      <Text style={[type.label, styles.text, { color: colors.text }]}>
         {person.byCode ? `You and ${firstName(person)} are friends now.` : `${firstName(person)} invited you. You’re friends now.`}
       </Text>
       <PillButton label="Undo" size="sm" variant="secondary" onPress={() => onUndo(person)} testID={`undo-${person.uid}`} />
