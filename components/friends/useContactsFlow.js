@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 
 import { fetchContactMatches, requestFriend } from '@/lib/api';
-import {
-  getContactsPermissionStatus,
-  inferDefaultCountryFromPhone,
-  loadNormalizedContactPhoneNumbers,
-  requestContactsPermission,
-} from '@/lib/contactDiscovery';
+import { deviceRegion, loadContacts, toPhoneNumbers } from '@/lib/contactDiscovery';
+import { hasSyncedContacts, syncContactsNow } from '@/lib/contactsSync';
+import { getContacts, requestContacts } from '@/lib/onboarding/permissions';
 
 const CONTACTS_INTRO_SEEN_KEY_PREFIX = 'friends_contacts_intro_seen';
+export const contactsIntroKey = (uid) => `${CONTACTS_INTRO_SEEN_KEY_PREFIX}_${uid}`;
+const hasAccess = async (check) => ['granted', 'limited'].includes((await check()).status);
 
 // "Add from contacts": consent explainer -> system permission -> matches sheet (all preselected)
-// -> send requests. Contacts are only used once for matching, never stored.
+// -> send requests. The numbers are synced (lib/contactsSync.js), so nothing is read before the user agrees to the explainer,
+// also when an older version, which only looked contacts up once, was already allowed to.
 export function useContactsFlow({ user, onRequestsSent }) {
   const [consentVisible, setConsentVisible] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -21,27 +21,30 @@ export function useContactsFlow({ user, onRequestsSent }) {
   const [selection, setSelection] = useState({});
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Contacts permission already granted: the hub swaps its "Find friends" card for a quiet header icon.
+  // Contacts allowed and the explainer agreed to: the hub swaps its "Find friends" card for a quiet header icon.
   const [connected, setConnected] = useState(false);
   const uid = user?.uid;
-  const defaultCountry = useMemo(() => inferDefaultCountryFromPhone(user?.phoneNumber), [user?.phoneNumber]);
-  const introKey = `${CONTACTS_INTRO_SEEN_KEY_PREFIX}_${uid}`;
+  const ownPhone = user?.phoneNumber;
+  const introKey = contactsIntroKey(uid);
 
   const markSeen = useCallback(() => {
     if (uid) AsyncStorage.setItem(introKey, 'true').catch(() => {});
   }, [introKey, uid]);
 
+  const isConnected = useCallback(async () => (await hasAccess(getContacts)) && hasSyncedContacts(uid), [uid]);
   useEffect(() => {
-    getContactsPermissionStatus().then((status) => setConnected(status === 'granted')).catch(() => {});
-  }, []);
+    isConnected().then(setConnected).catch(() => {});
+  }, [isConnected]);
 
   const showMatches = useCallback(async () => {
     setConnected(true);
     setSheetVisible(true);
     setLoading(true);
     try {
-      const phoneNumbers = await loadNormalizedContactPhoneNumbers({ defaultCountry });
-      const list = phoneNumbers.length ? await fetchContactMatches({ phoneNumbers, defaultCountry }) : [];
+      syncContactsNow(); // in the background
+      const region = deviceRegion();
+      const phoneNumbers = await toPhoneNumbers(await loadContacts(), { region, ownPhone });
+      const list = phoneNumbers.length ? await fetchContactMatches({ phoneNumbers, defaultCountry: region }) : [];
       const next = Array.isArray(list) ? list.filter((item) => item?.uid) : [];
       setMatches(next);
       setSelection(Object.fromEntries(next.map((item) => [item.uid, true])));
@@ -51,17 +54,16 @@ export function useContactsFlow({ user, onRequestsSent }) {
     } finally {
       setLoading(false);
     }
-  }, [defaultCountry]);
+  }, [ownPhone]);
 
   const open = useCallback(async () => {
-    const status = await getContactsPermissionStatus();
-    if (status === 'granted') {
+    if (await isConnected()) {
       markSeen();
       await showMatches();
     } else {
       setConsentVisible(true);
     }
-  }, [markSeen, showMatches]);
+  }, [isConnected, markSeen, showMatches]);
 
   const openIfFirstVisit = useCallback(async () => {
     if (!uid) return;
@@ -72,8 +74,7 @@ export function useContactsFlow({ user, onRequestsSent }) {
   const accept = useCallback(async () => {
     setConsentVisible(false);
     markSeen();
-    const status = await requestContactsPermission();
-    if (status === 'granted') await showMatches();
+    if (await hasAccess(requestContacts)) await showMatches();
   }, [markSeen, showMatches]);
 
   const dismiss = useCallback(() => {
