@@ -1,13 +1,15 @@
 # Logs in with the Firebase test number (no real SMS) and lands on the tabs.
-# Gates, in order (app/_layout.jsx): intro video -> LoginScreen -> CreateUsernameScreen (no handle) -> tabs.
+# Skips the onboarding with its dev links (components/onboarding/DevPanel.jsx), so changes to its steps don't break this.
 appId: com.coldenjohnson.geode
+env:
+  METRO_PORT: ${METRO_PORT || "8081"}
 ---
 # Firebase keeps the session in the Keychain, which clearState doesn't touch.
 - clearKeychain
 - launchApp:
     clearState: true
-# Dev client: point it at local Metro (no-op deep link in release builds).
-- openLink: "exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+# Dev client: point it at local Metro (no-op deep link in release builds). Another port: maestro test -e METRO_PORT=8110 ...
+- openLink: "exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}"
 # Dev-menu first-run sheet, then the menu itself (its X has no label;
 # ponytail: point tap, breaks if expo-dev-menu layout moves).
 - tapOn:
@@ -19,15 +21,20 @@ appId: com.coldenjohnson.geode
     commands:
       - tapOn:
           point: "94%,43%"
-# IntroVideoGate: CTA reads SKIP> while playing, NEXT> after; both complete the gate.
+# First step of the onboarding; "finish" goes from there to the login screen.
 - extendedWaitUntil:
-    visible: "(SKIP|NEXT)>"
+    visible:
+      id: "primer-loud"
     timeout: 60000
-- tapOn: "(SKIP|NEXT)>"
+- openLink: "sidequest://dev/onboarding?action=finish"
+- extendedWaitUntil:
+    visible:
+      id: "phone-number-input"
+    timeout: 10000
 - tapOn:
     id: "phone-number-input"
 - inputText: "6505553434"
-- tapOn: "Send verification text"
+- tapOn: "Send verification text|Continue"
 # sms-code-input is a hidden, auto-focused TextInput; LoginScreen auto-confirms at 6 digits.
 - extendedWaitUntil:
     visible: "Verify your number"
@@ -36,14 +43,24 @@ appId: com.coldenjohnson.geode
 - extendedWaitUntil:
     notVisible: "Verify your number"
     timeout: 30000
-# First-ever login of the test account only.
+# Only when the test account is new: claim the handle, then skip the rest.
+- waitForAnimationToEnd:
+    timeout: 5000
 - runFlow:
     when:
-      visible: "Create a username"
+      visible:
+        id: "handle-input"
     commands:
-      - tapOn: "your_handle"
+      - tapOn:
+          id: "handle-input"
       - inputText: "e2e_tester"
-      - tapOn: "Continue"
+      - tapOn:
+          id: "handle-next"
+      - extendedWaitUntil:
+          notVisible:
+            id: "handle-input"
+          timeout: 15000
+      - openLink: "sidequest://dev/onboarding?action=finish"
 - extendedWaitUntil:
     visible: "Quests, tab.*"
     timeout: 30000

@@ -13,7 +13,11 @@ const HOLD_BEATS = 2; // the finished line stays this long
 const LEAVE_MS = motion.leave;
 const STILL_MS = 3000; // Reduce Motion
 const MEASURE_AT = 100; // font size used to measure
-const LINE_HEIGHT = 0.92; // capitals only, so lines can sit close
+// Nunito's own line box, as shares of the font size. iOS cuts letters off at a smaller lineHeight, so the text keeps this one
+// and negative margins bring the lines together: capitals (0.705 high) with a small gap.
+const LINE_BOX = 1.364;
+const ABOVE_CAPITALS = 0.306;
+const LINE_HEIGHT = 0.8;
 
 // lines: ['FORGET THE SCROLL.', ...]. width/height: the room it has. onWord(index) counts words from the start.
 export default function Slogans({ lines, width, height, color, onWord, haptics = true }) {
@@ -75,7 +79,8 @@ export default function Slogans({ lines, width, height, color, onWord, haptics =
             haptic="none"
             fixedSize
             accessibilityRole="text"
-            style={{ fontFamily: displayFonts.black, fontSize, lineHeight: fontSize * LINE_HEIGHT, letterSpacing: -fontSize * 0.03, color: color || colors.text }}
+            containerStyle={{ marginTop: -fontSize * ABOVE_CAPITALS, marginBottom: fontSize * (ABOVE_CAPITALS + LINE_HEIGHT - LINE_BOX) }}
+            style={{ fontFamily: displayFonts.black, fontSize, lineHeight: fontSize * LINE_BOX, letterSpacing: -fontSize * 0.03, color: color || colors.text }}
           />
         );
       }) : null}

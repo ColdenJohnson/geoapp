@@ -24,7 +24,7 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
 - **Photo locations for a future map.** Locations are collected quietly, with no UI: one iOS prompt after ~7 days and ~10 photos (`lib/locationConsent.js`), then each upload stores `photo_location` privately on the photo. A map can be built on this data later.
-- **Onboarding journey project.** Build a new user onboarding flow, modelled on a reference app; use `docs/NEW_USER_TESTING.md` for the test loop. For every new step, call `trackStep('<id>')` (`lib/analytics.js`) and add the id to `geoapp_backend/utils/journeySteps.js`, so the dashboard shows where people drop off.
+- **Onboarding v3 (1.4.0).** Steps are listed in `lib/onboarding/steps.js`, screens in `components/onboarding/steps/`; test with `docs/NEW_USER_TESTING.md`. A new step also needs its `onb_*` events in the backend. Check on a phone before release: haptics, video sound with the silent switch on, brightness going up and back down.
 
 ## Remove legacy compat: **2027-01-06**
 - Follow step 4 of `geoapp_backend/docs/BACKEND_RELEASES.md`: count `[legacy-compat]` log lines in Cloud Run for the last 7 days. If old builds are near zero, remove it.

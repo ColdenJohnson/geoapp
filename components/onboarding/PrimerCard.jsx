@@ -38,7 +38,7 @@ export default function PrimerCard({
   const colors = usePalette();
   const { reduceMotion } = useContext(StepContext);
   const after = reduceMotion ? 0 : Math.min(wordsDuration(title), 500);
-  const isLong = `${quietLabel}${loudLabel}`.length > 24; // side by side only while both labels fit
+  const isLong = Math.max(quietLabel.length, loudLabel.length) > 13; // side by side only while both labels fit on one line
 
   return (
     <View testID={testID} style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -46,7 +46,7 @@ export default function PrimerCard({
       <WordsIn text={title} accentWord={accentWord} haptic="none" style={[type.displayL, { color: colors.text }]} />
       {body ? (
         <Arrive delay={after}>
-          <Text style={[type.body, { color: colors.textMuted }]}>{body}</Text>
+          <Text lineBreakStrategyIOS="push-out" style={[type.body, { color: colors.textMuted }]}>{body}</Text>
         </Arrive>
       ) : null}
       {points?.map((point, index) => (

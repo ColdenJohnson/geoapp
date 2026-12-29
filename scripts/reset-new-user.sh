@@ -4,10 +4,13 @@
 #   scripts/reset-new-user.sh --reinstall   same, but uninstall + reinstall the DerivedData build (also resets notification permission)
 #   scripts/reset-new-user.sh --server-only server reset only (physical phone: then kill + reopen the app)
 #   scripts/reset-new-user.sh --whoami      print the tester's current uid
+# Another simulator, Metro port or build: SIM=<udid> METRO_PORT=8110 APP=<path to SideQuest.app> scripts/reset-new-user.sh
+# Usually quicker: "Start over as a new user" in the app's DEV panel. It keeps the Firebase user and needs a dev backend.
 set -euo pipefail
 
 BUNDLE_ID=com.coldenjohnson.geode
-METRO_URL="exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+METRO_URL="exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT:-8081}"
+SIM="${SIM:-booted}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
 MODE=sim
@@ -26,17 +29,17 @@ node "$DIR/reset-new-user.js"
 
 # 2. Simulator: make the app forget everything.
 xcrun simctl list devices booted | grep -q Booted || { echo "No booted simulator." >&2; exit 1; }
-xcrun simctl terminate booted "$BUNDLE_ID" 2>/dev/null || true
+xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
 
 if [ "$MODE" = reinstall ]; then
-  APP="$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 6 -path '*Debug-iphonesimulator/SideQuest.app' -print0 \
-    | xargs -0 ls -dt 2>/dev/null | head -1)"
+  APP="${APP:-$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 6 -path '*Debug-iphonesimulator/SideQuest.app' -print0 \
+    | xargs -0 ls -dt 2>/dev/null | head -1)}"
   [ -n "$APP" ] || { echo "No Debug-iphonesimulator/SideQuest.app in DerivedData; run npx expo run:ios first." >&2; exit 1; }
   echo "Reinstalling $APP"
-  xcrun simctl uninstall booted "$BUNDLE_ID"
-  xcrun simctl install booted "$APP"
+  xcrun simctl uninstall "$SIM" "$BUNDLE_ID"
+  xcrun simctl install "$SIM" "$APP"
 else
-  DATA="$(xcrun simctl get_app_container booted "$BUNDLE_ID" data)"
+  DATA="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)"
   case "$DATA" in */Containers/Data/Application/*) ;; *) echo "Unexpected data container: $DATA" >&2; exit 1 ;; esac
   echo "Clearing $DATA"
   # AsyncStorage (Library/Application Support/<bundle>/RCTAsyncLocalStorage_V1), caches, prefs, documents, tmp.
@@ -46,15 +49,15 @@ else
   mkdir -p "$DATA/Library/Caches" "$DATA/Library/Preferences" "$DATA/Documents" "$DATA/tmp"
 fi
 
-# Skip expo-dev-menu's first-run sheet (stored in the wiped prefs) so the intro video is what shows.
-xcrun simctl spawn booted defaults write "$BUNDLE_ID" EXDevMenuIsOnboardingFinished -bool YES
+# Skip expo-dev-menu's first-run sheet (stored in the wiped prefs) so the onboarding is what shows.
+xcrun simctl spawn "$SIM" defaults write "$BUNDLE_ID" EXDevMenuIsOnboardingFinished -bool YES
 # The Firebase session lives in the keychain, which survives both of the above.
-xcrun simctl keychain booted reset
+xcrun simctl keychain "$SIM" reset
 # Camera/photos/contacts/location. Notification permission can only be reset by --reinstall.
-xcrun simctl privacy booted reset all "$BUNDLE_ID"
+xcrun simctl privacy "$SIM" reset all "$BUNDLE_ID"
 
-xcrun simctl launch booted "$BUNDLE_ID" >/dev/null
+xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
 sleep 2
-xcrun simctl openurl booted "$METRO_URL"
+xcrun simctl openurl "$SIM" "$METRO_URL"
 echo "Done. The app is relaunching as a new user; log in with 650-555-3434 / 123456."
 echo "After creating a handle, get the new uid with: $0 --whoami"

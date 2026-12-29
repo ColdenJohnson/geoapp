@@ -21,7 +21,7 @@ import { type } from '@/theme/typography';
 
 const say = (message) => Alert.alert('Onboarding', message);
 
-async function startOver() {
+async function startOver(skipToLogin) {
   if (auth().currentUser) {
     const result = await devStartOver();
     // Nothing is cleared unless the server did its part: otherwise the app would look new and the account wouldn't be.
@@ -34,7 +34,11 @@ async function startOver() {
   await AsyncStorage.multiRemove(keys.filter((key) => key !== DEV_KEY));
   await setDev({ simulate: true, answers: {} });
   if (auth().currentUser) await auth().signOut();
-  // Signing out writes a little (e.g. where to start), so clear once more.
+  // Reloading while a video player exists crashes the dev client (expo-modules-core frees it after its runtime is gone),
+  // so go to a step without one and give it a moment.
+  skipToLogin();
+  await new Promise((resolve) => { globalThis.setTimeout(resolve, 800); });
+  // Both of these write a little (e.g. where to start), so clear once more.
   await AsyncStorage.multiRemove((await AsyncStorage.getAllKeys()).filter((key) => key !== DEV_KEY));
   DevSettings.reload();
 }
@@ -53,7 +57,7 @@ export default function DevPanel() {
 
   const run = useCallback((action, params = {}) => {
     setVisible(false);
-    if (action === 'start-over') startOver().catch((error) => say(error.message));
+    if (action === 'start-over') startOver(skipToLogin).catch((error) => say(error.message));
     if (action === 'replay') {
       const target = getStep(params.step);
       if (!target) say(`No step “${params.step}”`);
