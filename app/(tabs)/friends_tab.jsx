@@ -25,17 +25,21 @@ import {
   declineChallenge as declineChallengeOptimistic,
   flushFeedViews,
   getFeedState,
+  hideOlderPosts,
   isFeedFailedEmpty,
+  isFeedLine,
   isFeedSettledEmpty,
   loadMoreFeed,
   markFeedSeen,
   prefetchFeedImages,
   refreshFeed,
   removeFeedSuggestion,
+  switchFeedPath,
   useFeed,
 } from '@/lib/feedStore';
-import { buildViewPhotoChallengeRoute, claimNavigation, openPhotoInstant } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, claimNavigation, openDailyTab, openPhotoInstant } from '@/lib/navigation';
 import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } from '@/components/feed/FeedCard';
+import FeedLine, { FeedPathButton } from '@/components/feed/FeedLine';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import ConsentModal from '@/components/friends/ConsentModal';
@@ -53,6 +57,7 @@ import { type } from '@/theme/typography';
 const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
 const SUGGESTIONS_ROW_INDEX = 2; // after two cards: cards are tall now, so deeper than this is never seen
 const PREFETCH_AHEAD = 3;
+const SHOW_OLDER = "Show older friends' posts";
 const MAX_CONTENT_WIDTH = 520;
 const PREFETCH_VIEWABILITY = { itemVisiblePercentThreshold: 30 };
 const SEEN_VIEWABILITY = { itemVisiblePercentThreshold: 50, minimumViewTime: 0 }; // useSeenItems adds the 1 second
@@ -204,6 +209,7 @@ export default function FriendsTabScreen() {
         }
         : null,
       message: item.prompt || '',
+      questPage: !item.photo?.daily_unpublished,
     });
   }, [router]);
 
@@ -214,6 +220,10 @@ export default function FriendsTabScreen() {
 
   const openQuest = useCallback((item) => {
     if (!item?.pin_id) return;
+    if (item.photo?.daily_unpublished) {
+      openDailyTab(router);
+      return;
+    }
     router.push(buildViewPhotoChallengeRoute({ pinId: item.pin_id, message: item.prompt || '' }));
   }, [router]);
 
@@ -262,6 +272,32 @@ export default function FriendsTabScreen() {
     dismissFriendSuggestion(uid);
   }, []);
 
+  // The "all caught up" line: suggestions only below it, or friends' older posts too.
+  const switchPath = useCallback(async (older, options) => {
+    tap();
+    if (!(await switchFeedPath(older, options))) showToast("Couldn't load. Try again.");
+  }, [showToast]);
+  const atEnd = feed.items.length > 0 && !feed.nextCursor && Number.isFinite(feed.fetchedAt);
+  const lastItem = feed.items[feed.items.length - 1];
+  const nothingBelowLine = atEnd && isFeedLine(lastItem);
+
+  const renderLine = useCallback((item) => {
+    if (item.type === 'older_start') {
+      return <FeedLine text="Older friends' posts" button={{ label: 'Hide', onPress: hideOlderPosts }} />;
+    }
+    const button = item.older
+      ? { label: 'Show suggested only', onPress: () => switchPath(false) }
+      : item.older_cursor ? { label: SHOW_OLDER, onPress: () => switchPath(true) } : null;
+    return (
+      <FeedLine
+        text="You're all caught up on friends' posts"
+        label={nothingBelowLine ? null : item.older ? 'Older posts and suggestions' : 'Suggested'}
+        button={button}
+        busy={feed.switching}
+      />
+    );
+  }, [feed.switching, nothingBelowLine, switchPath]);
+
   // Own identity for the comment row avatar and optimistic comments.
   const me = useMemo(() => ({ uid: user?.uid, ...profile }), [profile, user?.uid]);
 
@@ -302,6 +338,7 @@ export default function FriendsTabScreen() {
       );
     }
     if (row.key === 'empty') return emptyPrompt;
+    if (isFeedLine(row.item)) return renderLine(row.item);
     return (
       <FeedCard
         item={row.item}
@@ -316,7 +353,7 @@ export default function FriendsTabScreen() {
         onToast={showToast}
       />
     );
-  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, friends, me, openDaily, openItem, openProfile, openQuest, pendingAdds, showToast, styles.suggestions]);
+  }, [addSuggestion, emptyPrompt, cardWidth, commentCallbacks, dismissSuggestion, feed.suggestions, friends, me, openDaily, openItem, openProfile, openQuest, pendingAdds, renderLine, showToast, styles.suggestions]);
 
   // Warm the next few photos so they're decoded before they scroll in.
   const rowsRef = useRef(rows);
@@ -387,13 +424,17 @@ export default function FriendsTabScreen() {
     <FeedSkeleton width={cardWidth} photoHeight={photoHeight} styles={styles} />
   );
 
-  const atEnd = feed.items.length > 0 && !feed.nextCursor && Number.isFinite(feed.fetchedAt);
+  // Ran out of suggestions: offer the older posts here too, unless the line right above does or they're already shown.
+  const offerOlder = !nothingBelowLine && !feed.items.some((item) => item.type === 'older_start')
+    && feed.items.some((item) => isFeedLine(item) && item.older_cursor && !item.older);
   const footer = feed.loadingMore ? (
     <ActivityIndicator style={styles.footer} color={colors.textMuted} />
   ) : atEnd ? (
-    <View style={styles.caughtUp} testID="feed-caught-up">
-      <IconSymbol name="checkmark.circle.fill" size={24} color={colors.textMuted} />
-      <Text style={[type.bodyStrong, { color: colors.textMuted }]}>You&apos;re all caught up</Text>
+    <View style={styles.end} testID="feed-end">
+      <Text style={[type.meta, { color: colors.textMuted }]}>That&apos;s everything for now</Text>
+      {offerOlder ? (
+        <FeedPathButton label={SHOW_OLDER} busy={feed.switching} onPress={() => switchPath(true, { atEnd: true })} testID="feed-end-older" />
+      ) : null}
     </View>
   ) : null;
 
@@ -464,9 +505,9 @@ function createStyles(colors) {
     footer: {
       paddingVertical: space.s4,
     },
-    caughtUp: {
+    end: {
       alignItems: 'center',
-      gap: space.s2,
+      gap: space.s3,
       paddingVertical: space.s8,
     },
     empty: {

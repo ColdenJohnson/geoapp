@@ -10,10 +10,9 @@ import FeedPhoto from '@/components/feed/FeedPhoto';
 import { CommentInput, InlineComments, ReactionPicker, ReactionPills } from '@/components/social';
 import Card from '@/components/ui/Card';
 import PressableScale from '@/components/ui/PressableScale';
-import { FullscreenImageViewer } from '@/components/ui/FullscreenImageViewer';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { commentOnFeedItem, reactToFeedItem, removeFeedPhoto, removeFeedUser } from '@/lib/feedStore';
+import { commentOnFeedItem, reactToFeedItem, removeFeedPhoto } from '@/lib/feedStore';
 import { showActionSheet } from '@/lib/actionSheet';
 import { blockUser } from '@/lib/blockUser';
 import { shareQuest } from '@/lib/shareQuest';
@@ -34,6 +33,7 @@ export function formatShortTime(value, now = Date.now()) {
 
 // Global items carry a small quiet badge on the right of the header.
 const SOURCE_LABELS = { trending: 'Trending', same_quest: 'Same quest' };
+const PLACE_LABELS = { 1: 'won the daily quest', 2: 'placed 2nd in the daily quest', 3: 'placed 3rd in the daily quest' };
 const EXTRA_LABELS = { friend_of_friend: 'Friend of a friend' }; // item.label, more specific than the source
 
 export const CARD_MARGIN = space.s2; // between the card and the screen edge
@@ -46,15 +46,14 @@ export const photoHeight = (cardWidth) => Math.round(photoWidth(cardWidth) * PHO
 function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQuest, onOpenDaily, onOpenProfile, onToast }) {
   const colors = usePalette();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [viewerOpen, setViewerOpen] = useState(false);
   const wasLocked = useRef(item?.type === 'daily_locked').current; // this very card unlocked: expand into the photo
   const photo = item?.photo;
   const hasPhoto = Boolean(photo?.file_url || photo?.thumb_url);
   const canReact = hasPhoto && Boolean(photo?._id);
-  // Daily quest photos: a friend's submission or the overall winner. Until it's published as a quest photo it has
-  // no photo id, so there is nothing to react to, comment on or open: tapping shows it full screen.
-  const isWinner = item?.type === 'daily_winner';
-  const isDaily = isWinner || item?.type === 'daily';
+  // Daily quest photos (a friend's submission, or anyone's 1st, 2nd or 3rd place) are cards like any other, plus the
+  // "Daily Quest" label and, once there are results, the place.
+  const isDaily = ['daily', 'daily_winner', 'daily_place'].includes(item?.type);
+  const placeLabel = isDaily ? PLACE_LABELS[item.daily?.place] : null;
   const sourceLabel = isDaily ? null : EXTRA_LABELS[item?.label] || SOURCE_LABELS[item?.source];
   const time = formatShortTime(item?.created_at);
   const w = photoWidth(width);
@@ -64,34 +63,30 @@ function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQu
   const ownerUid = photo?.owner?.uid || photo?.created_by || item?.actor?.uid;
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const open = useCallback(() => (canReact ? onOpen?.(item) : setViewerOpen(true)), [canReact, item, onOpen]);
+  const open = useCallback(() => onOpen?.(item), [item, onOpen]);
   const react = useCallback((emoji) => { reactToFeedItem(item.id, emoji); }, [item?.id]);
   const openMenu = useCallback(() => {
     const mine = Boolean(me?.uid && ownerUid === me.uid);
     showActionSheet([
       ownerUid && !mine ? { label: 'View profile', onPress: () => onOpenProfile?.(ownerUid) } : null,
       item?.pin_id ? { label: 'View quest', onPress: () => onOpenQuest?.(item) } : null,
-      item?.pin_id ? { label: 'Share', onPress: () => shareQuest(item.pin_id, item.prompt) } : null,
+      item?.pin_id ? { label: 'Share', onPress: () => shareQuest(item.pin_id, item.prompt, { daily: photo?.daily_unpublished === true }) } : null,
       canReact && !mine
         ? { label: 'Report', onPress: () => reportWithReason('photo', photo._id, (ok) => { if (ok) removeFeedPhoto(photo._id); onToast?.(ok ? 'Reported' : 'Failed to report.'); }) }
-        : null,
-      // Only published photos can be reported by id; before that, report the person.
-      hasPhoto && !canReact && !mine
-        ? { label: 'Report user', onPress: () => reportWithReason('user', ownerUid, (ok) => { if (ok) removeFeedUser(ownerUid); onToast?.(ok ? 'Reported' : 'Failed to report.'); }) }
         : null,
       ownerUid && !mine
         ? { label: 'Block', destructive: true, onPress: () => blockUser(ownerUid, (ok) => onToast?.(ok ? 'Blocked' : 'Failed to block.')) }
         : null,
     ]);
-  }, [canReact, hasPhoto, item, me?.uid, onOpenProfile, onOpenQuest, onToast, ownerUid, photo?._id]);
+  }, [canReact, item, me?.uid, onOpenProfile, onOpenQuest, onToast, ownerUid, photo?._id, photo?.daily_unpublished]);
   const comment = useCallback((text) => { commentOnFeedItem(item.id, text, me, commentCallbacks); }, [item?.id, me, commentCallbacks]);
 
   if (isComment && hasPhoto) {
     return <FeedCommentRow item={item} time={formatShortTime(item?.created_at)} onOpen={onOpen} onOpenProfile={onOpenProfile} />;
   }
 
-  if (item?.type === 'daily_locked' || item?.type === 'daily_place') {
-    return <FeedDailyRow item={item} time={time} onOpen={onOpen} onOpenDaily={onOpenDaily} onOpenProfile={onOpenProfile} />;
+  if (item?.type === 'daily_locked') {
+    return <FeedDailyRow item={item} onOpenDaily={onOpenDaily} onOpenProfile={onOpenProfile} />;
   }
 
   const photoView = hasPhoto ? (
@@ -100,7 +95,7 @@ function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQu
       itemId={item.id}
       width={w}
       height={h}
-      disabled={!item?.pin_id && !isDaily}
+      disabled={!item?.pin_id}
       onOpen={open}
       onDoubleTap={canReact ? () => react(DUCK) : undefined}
       onLongPress={canReact ? () => setPickerOpen(true) : undefined}
@@ -130,7 +125,7 @@ function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQu
             <Text style={[type.label, { color: colors.text }]} numberOfLines={1}>
               {userHandle(item?.actor)}
             </Text>
-            {isWinner ? <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>won the daily quest</Text> : null}
+            {placeLabel ? <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{placeLabel}</Text> : null}
           </View>
           {time ? <Text style={[type.meta, { color: colors.textMuted }]}>{time}</Text> : null}
         </PressableScale>
@@ -158,7 +153,6 @@ function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQu
               </Text>
             </PressableScale>
           ) : null}
-          {viewerOpen ? <FullscreenImageViewer visible imageUrl={photo.file_url} onClose={() => setViewerOpen(false)} /> : null}
           {canReact ? (
             <View style={styles.social}>
               <InlineComments comments={item.top_comments} total={item.comment_count} onOpenAll={open} />

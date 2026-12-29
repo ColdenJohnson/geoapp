@@ -68,7 +68,7 @@ export default function PhotoTile({ photo, width, height, onPress }) {
                 {formatOptimisticUploadStateLabel(pendingState)}
               </Text>
             </MediaPill>
-          ) : (
+          ) : photo?.daily_submission ? null : ( // daily quest photos that weren't published aren't in duels
             <MediaPill style={{ height: 26, paddingHorizontal: space.s3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <IconSymbol name="trophy.fill" size={11} color={colors.onMedia} />
               <Text style={[type.meta, { color: colors.onMedia, fontWeight: '600' }]}>

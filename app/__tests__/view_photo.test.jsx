@@ -162,6 +162,22 @@ describe('view_photo', () => {
     expect(screen.getByText('3 comments')).toBeTruthy();
   });
 
+  it('an unpublished daily photo shares and opens the Daily tab, and deleting it never says the quest goes', async () => {
+    fetchPhotosByPinId.mockResolvedValue([{ ...mockPhoto, prompt: 'Something blue', daily_submission: true, daily_unpublished: true }]);
+    const { Alert, Share } = require('react-native');
+    jest.spyOn(Share, 'share').mockResolvedValue({});
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useLocalSearchParams.mockReturnValue({ pinId: 'daily-1', photoId: 'photo-1' });
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Share');
+    expect(Share.share.mock.calls[0][0].url).toBe('https://example.com/active_challenges?scope=daily');
+    await runMenuAction(screen, 'View quest');
+    expect(routerMock.push).toHaveBeenCalledWith({ pathname: '/(tabs)/active_challenges', params: { scope: 'daily' } });
+    await runMenuAction(screen, 'Delete');
+    expect(Alert.alert.mock.calls[0][0]).toBe('Delete photo?');
+    fetchPhotosByPinId.mockResolvedValue([mockPhoto]);
+  });
+
   it('saves the raw photo without the watermark endpoint and cleans up the temp file', async () => {
     const screen = render(<ViewPhotoScreen />);
     await runMenuAction(screen, 'Save photo');

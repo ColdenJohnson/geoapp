@@ -251,16 +251,55 @@ describe('FriendsTabScreen (feed)', () => {
     expect(await findByTestId('notifications-consent-overlay')).toBeTruthy();
   });
 
-  it('ends with "You\'re all caught up", only when there is no next page', async () => {
+  it('ends with "That\'s everything for now", only when there is no next page', async () => {
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')], nextCursor: 'c1' });
     await act(async () => { await hydrateFeed('me'); });
     const { queryByTestId, UNSAFE_getByType } = await renderSettled();
-    expect(queryByTestId('feed-caught-up')).toBeNull();
+    expect(queryByTestId('feed-end')).toBeNull();
 
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('b')] });
     const list = UNSAFE_getByType(FlatList);
     await act(async () => { list.props.onScrollBeginDrag(); list.props.onEndReached(); });
-    expect(queryByTestId('feed-caught-up')).toBeTruthy();
+    expect(queryByTestId('feed-end')).toBeTruthy();
+  });
+
+  it('shows the all-caught-up line, switches what is below it and back, and offers older posts again at the end', async () => {
+    const line = { id: 'caught_up', type: 'caught_up', older_cursor: 'old', suggested_cursor: 'sug' };
+    const pages = {
+      first: { ...emptyPage, items: [photoItem('new'), line, photoItem('s1')] },
+      old: { ...emptyPage, items: [photoItem('o1')] },
+      sug: { ...emptyPage, items: [photoItem('s1')] },
+    };
+    fetchFeed.mockImplementation(async ({ cursor } = {}) => pages[cursor || 'first']);
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByText, getByText, getByTestId, queryByText, queryByTestId, UNSAFE_getByType } = await renderSettled();
+    const rowIds = () => UNSAFE_getByType(FlatList).props.data.map((row) => row.item?.id); // the test list only draws the first 3
+    expect(await findByText("You're all caught up on friends' posts")).toBeTruthy();
+    expect(getByText('Suggested')).toBeTruthy();
+    expect(getByText("That's everything for now")).toBeTruthy();
+
+    await act(async () => { fireEvent.press(getByTestId('feed-line-button')); });
+    expect(getByText('Show suggested only')).toBeTruthy();
+    expect(queryByText('Suggested')).toBeNull();
+    expect(getByTestId('feed-card-o1')).toBeTruthy();
+    expect(queryByTestId('feed-card-s1')).toBeNull();
+    expect(queryByTestId('feed-end-older')).toBeNull();
+
+    await act(async () => { fireEvent.press(getByTestId('feed-line-button')); });
+    expect(getByTestId('feed-card-s1')).toBeTruthy();
+
+    await act(async () => { fireEvent.press(getByTestId('feed-end-older')); });
+    expect(rowIds()).toEqual(['new', 'caught_up', 's1', 'older_start', 'o1']); // suggestions stay; older posts go below
+    expect(queryByTestId('feed-end-older')).toBeNull();
+  });
+
+  it('has no older-posts button without older posts', async () => {
+    fetchFeed.mockResolvedValue({ ...emptyPage, items: [{ id: 'caught_up', type: 'caught_up', older_cursor: null, suggested_cursor: 'sug' }, photoItem('s1')] });
+    await act(async () => { await hydrateFeed('me'); });
+    const { findByTestId, queryByTestId } = await renderSettled();
+    expect(await findByTestId('feed-line')).toBeTruthy();
+    expect(queryByTestId('feed-line-button')).toBeNull();
+    expect(queryByTestId('feed-end-older')).toBeNull();
   });
 
   it('reports a card after a second half on screen, not on load', async () => {
@@ -290,6 +329,23 @@ describe('FriendsTabScreen (feed)', () => {
     const { findByTestId } = await renderSettled();
     fireEvent.press(await findByTestId('feed-daily-locked'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/daily_prompt_submit', params: { challengeId: 'dc1', prompt: 'Prompt d' } });
+  });
+
+  it('an unpublished daily photo opens on its own, and its quest is the Daily tab', async () => {
+    fetchFeed.mockResolvedValue({
+      ...emptyPage,
+      items: [photoItem('d', { type: 'daily', daily: { challenge_id: 'pin-d', place: null }, photo: { _id: 's1', file_url: 'https://img/d.jpg', daily_unpublished: true } })],
+    });
+    await act(async () => { await hydrateFeed('me'); });
+    const { getByTestId } = await renderSettled();
+    router.push.mockClear();
+    fireEvent.press(getByTestId('feed-prompt'));
+    expect(router.push.mock.calls).toEqual([[{ pathname: '/(tabs)/active_challenges', params: { scope: 'daily' } }]]);
+    router.push.mockClear();
+    fireEvent.press(getByTestId('feed-photo-d'));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(router.push.mock.calls.map(([route]) => route.pathname)).toEqual(['/view_photochallenge/[pinId]/view_photo/[photoId]']);
+    expect(router.push.mock.calls[0][0].params).toMatchObject({ pinId: 'pin-d', photoId: 's1' });
   });
 
   it('coming back halfway down keeps your place; at the top it refreshes', async () => {
