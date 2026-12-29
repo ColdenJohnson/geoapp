@@ -29,19 +29,26 @@ env:
 - openLink: "sidequest://dev/onboarding?action=finish"
 - extendedWaitUntil:
     visible:
+      id: "login-phone"
+    timeout: 10000
+- tapOn:
+    id: "login-phone"
+- extendedWaitUntil:
+    visible:
       id: "phone-number-input"
     timeout: 10000
 - tapOn:
     id: "phone-number-input"
 - inputText: "6505553434"
-- tapOn: "Send verification text|Continue"
-# sms-code-input is a hidden, auto-focused TextInput; LoginScreen auto-confirms at 6 digits.
+- tapOn:
+    id: "number-next"
+# The code field is focused by itself and confirms at 6 digits.
 - extendedWaitUntil:
-    visible: "Verify your number"
+    visible: "Check your texts"
     timeout: 30000
 - inputText: "123456"
 - extendedWaitUntil:
-    notVisible: "Verify your number"
+    notVisible: "Check your texts"
     timeout: 30000
 # Only when the test account is new: claim the handle, then skip the rest.
 - waitForAnimationToEnd:
