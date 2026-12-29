@@ -109,6 +109,7 @@ export default function NumberForm({ testID, heading, accentWord, sub, buttonLab
           onChangeText={(text) => change(editNumber(value, text))}
           placeholder="Your phone number"
           placeholderTextColor={colors.textMuted}
+          keyboardAppearance={isDark ? 'dark' : 'light'}
           keyboardType="phone-pad"
           textContentType="telephoneNumber"
           autoComplete="tel"
@@ -129,7 +130,7 @@ export default function NumberForm({ testID, heading, accentWord, sub, buttonLab
           renderFlagButton={() => null}
           countryCode={value.country}
           countryCodes={COUNTRIES}
-          filterProps={{ autoFocus: true, placeholder: 'Search countries' }}
+          filterProps={{ keyboardAppearance: isDark ? 'dark' : 'light', autoFocus: true, placeholder: 'Search countries' }}
           theme={isDark ? DARK_THEME : DEFAULT_THEME}
           onClose={() => { setPicking(false); input.current?.focus(); }}
           onSelect={({ cca2 }) => change(changeCountry(value, cca2))}

@@ -29,7 +29,6 @@ import { displayFonts, type } from '@/theme/typography';
 const SLOGANS = [
   'FORGET THE SCROLL.', 'REMEMBER THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.', 'LESS FEED. MORE FIELD.', 'YOUR FRIENDS ARE OUT THERE.',
 ];
-const FORM_AFTER_WORD = 2; // the third
 const FORM_DELAY_MS = 80;
 const FORM_AT_THE_LATEST_MS = 1800; // whatever happens to the slogans
 const FORM_IN_MS = 420;
@@ -74,7 +73,8 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
     bump.value = withSequence(withTiming(1.04, { duration: 70 }), withSpring(1, pop));
   }, [bump]);
   const handleWord = useCallback((index) => {
-    if (index === FORM_AFTER_WORD) globalThis.setTimeout(showForm, FORM_DELAY_MS);
+    // After a film the buttons are already there. Skipped it, or back again: no waiting.
+    if (index === 0) globalThis.setTimeout(showForm, FORM_DELAY_MS);
   }, [showForm]);
   const measureButton = () => {
     if (!film || target) return;

@@ -162,14 +162,14 @@ function Film({ video, variant, active, onNext }) {
         testID="video-tap"
       />
       <View pointerEvents="box-none" style={[styles.controls, { bottom: Math.max(insets.bottom, space.s4) + space.s2 }]}>
-        <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
-          <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
-        </Control>
         <Control shown={canSkip && !atEnd} accessibilityLabel="Skip video" onPress={() => leave('skipped')} testID="video-skip">
           <View style={styles.skip}>
             <Animated.Text style={[type.label, { color: colors.text }]}>Skip</Animated.Text>
             <IconSymbol name="chevron.right" size={12} color={colors.text} />
           </View>
+        </Control>
+        <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
+          <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
         </Control>
       </View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }, curtain]} />
@@ -191,7 +191,8 @@ function Still({ video, variant, active, onNext }) {
   }, [active, captions, index]);
   return (
     <View style={styles.fill}>
-      <Image source={video.poster} style={styles.poster} resizeMode="cover" />
+      {/* Blurred: the poster has words of its own. */}
+      <Image source={video.poster} style={styles.poster} resizeMode="cover" blurRadius={28} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
       <View style={[styles.still, { paddingTop: insets.top + space.s16, paddingBottom: Math.max(insets.bottom, space.s4) }]}>
         <WordsIn text={captions[index].text} haptic="none" style={[type.displayXL, { color: colors.text }]} />
@@ -216,7 +217,7 @@ export default function VideoStep({ active, onNext, reduceMotion }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   poster: { position: 'absolute', width: '100%', height: '100%' },
-  controls: { position: 'absolute', left: space.s5, right: space.s5, flexDirection: 'row', justifyContent: 'space-between' },
+  controls: { position: 'absolute', left: space.s5, right: space.s5, flexDirection: 'row', justifyContent: 'flex-end', gap: space.s2 }, // right: some films have words on the left
   control: { minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   skip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s5 },
   still: { flex: 1, justifyContent: 'space-between', paddingHorizontal: space.s6 },

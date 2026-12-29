@@ -10,7 +10,7 @@ import StepScreen from '@/components/onboarding/StepScreen';
 import { CODE_EXPIRED, errorText, isOffline, OFFLINE } from '@/components/onboarding/auth/errors';
 import FormStatus from '@/components/onboarding/auth/FormStatus';
 import { formatInternational } from '@/components/onboarding/auth/phoneNumber';
-import { usePalette } from '@/hooks/usePalette';
+import { useIsDarkMode, usePalette } from '@/hooks/usePalette';
 import { pop, success, tick, warning } from '@/lib/onboarding/feel';
 import { confirmCode, pendingNumber, resend, resendIn } from '@/lib/onboarding/phoneAuth';
 import { radii, space } from '@/theme/tokens';
@@ -44,6 +44,7 @@ function Cell({ digit, isNext, index, done, reduceMotion }) {
 // onSkip adds "Not now". notice(error): something to show next to an error.
 export default function CodeForm({ testID, active, reduceMotion, doneText = 'You’re in', onVerified, onBack, onSkip, notice }) {
   const colors = usePalette();
+  const isDark = useIsDarkMode();
   const [code, setCode] = useState('');
   const [state, setState] = useState('typing'); // typing | checking | done
   const [error, setError] = useState(null);
@@ -150,6 +151,7 @@ export default function CodeForm({ testID, active, reduceMotion, doneText = 'You
             autoFocus={active}
             value={code}
             onChangeText={change}
+            keyboardAppearance={isDark ? 'dark' : 'light'}
             keyboardType="number-pad"
             textContentType="oneTimeCode"
             autoComplete="one-time-code"

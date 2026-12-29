@@ -11,13 +11,14 @@ import WordsIn from '@/components/onboarding/WordsIn';
 import IconButton from '@/components/ui/IconButton';
 import PillButton from '@/components/ui/PillButton';
 import { createFormStyles } from '@/components/ui/FormStyles';
-import { usePalette } from '@/hooks/usePalette';
+import { useIsDarkMode, usePalette } from '@/hooks/usePalette';
 import { light, motion, outExpo } from '@/lib/onboarding/feel';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 export default function EmailSheet({ reduceMotion, onClose, onSignedIn, onUsePhone }) {
   const colors = usePalette();
+  const isDark = useIsDarkMode();
   const insets = useSafeAreaInsets();
   const form = createFormStyles(colors);
   const [email, setEmail] = useState('');
@@ -92,6 +93,7 @@ export default function EmailSheet({ reduceMotion, onClose, onSignedIn, onUsePho
               autoFocus
               autoCapitalize="none"
               autoCorrect={false}
+              keyboardAppearance={isDark ? 'dark' : 'light'}
               keyboardType="email-address"
               textContentType="username"
               autoComplete="email"
@@ -110,6 +112,7 @@ export default function EmailSheet({ reduceMotion, onClose, onSignedIn, onUsePho
               value={password}
               onChangeText={edit(setPassword)}
               secureTextEntry
+              keyboardAppearance={isDark ? 'dark' : 'light'}
               textContentType="password"
               autoComplete="current-password"
               returnKeyType="go"
