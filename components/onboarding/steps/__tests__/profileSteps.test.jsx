@@ -207,6 +207,7 @@ describe('PhotoStep', () => {
   it('opens on the finished photo after a restart', () => {
     setup(PhotoStep, { values: { photoUri: 'file:///small.jpg', name: 'Juno', handle: 'juno_v' } });
     expect(screen.getByTestId('photo-next')).toBeTruthy();
+    fireEvent(screen.getByTestId('photo-stage'), 'layout', { nativeEvent: { layout: { width: 390, height: 420 } } });
     expect(screen.getByText('@juno_v')).toBeTruthy();
   });
 });

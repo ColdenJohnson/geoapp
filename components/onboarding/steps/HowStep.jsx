@@ -1,7 +1,7 @@
 // "How it works" in three gestures, all about one quest: join it, send it to a friend, then vote between your photo and theirs. You do each
 // thing instead of reading about it. "Next" comes up when it's done, or after a moment for whoever doesn't want to play.
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import Arrive from '@/components/onboarding/Arrive';
@@ -37,6 +37,7 @@ function Dot({ isOn, reduceMotion }) {
 
 export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const colors = usePalette();
+  const { fontScale } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [isDone, setIsDone] = useState(false);
   const [canPass, setCanPass] = useState(false); // "Next" without doing it
@@ -116,7 +117,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
           {CARDS.map((item, i) => <Dot key={item.heading} isOn={i === index} reduceMotion={reduceMotion} />)}
         </View>
       </View>
-      <StepTitle heading={card.heading} accentWord={card.accentWord} align="center" style={styles.title} />
+      <StepTitle heading={card.heading} accentWord={card.accentWord} align="center" style={[styles.title, { minHeight: 88 * fontScale }]} />
       <View
         style={styles.stage}
         onLayout={(event) => {
@@ -146,7 +147,7 @@ const styles = StyleSheet.create({
   top: { alignItems: 'center', gap: space.s2 },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { height: 6, borderRadius: 3 },
-  title: { minHeight: 88, marginTop: space.s4, justifyContent: 'center' }, // two lines, so the stage keeps its size
+  title: { marginTop: space.s4, justifyContent: 'center' }, // always two lines tall, so the stage keeps its size
   stage: { flex: 1, minHeight: 260, marginTop: space.s5 },
   line: { minHeight: 28, marginTop: space.s5, alignItems: 'center', justifyContent: 'center' },
   lineText: { textAlign: 'center' },

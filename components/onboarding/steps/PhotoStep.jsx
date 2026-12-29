@@ -1,7 +1,7 @@
 // The profile photo: examples of real people pass by, then pick, fit in the circle, and done. The photo shows at once; the small copy
 // is made and uploaded in the background, so nobody waits for it.
 import React, { useCallback, useContext, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import Arrive from '@/components/onboarding/Arrive';
@@ -31,6 +31,7 @@ const TITLES = {
 
 export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }) {
   const colors = usePalette();
+  const { fontScale } = useWindowDimensions();
   const { user, profile, patchProfile } = useContext(AuthContext);
   const [mode, setMode] = useState(flow.get('photoUri') ? 'done' : 'examples'); // 'done' at once: resumed after a kill
   const [photo, setPhoto] = useState(null);
@@ -71,6 +72,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
   const size = stage ? Math.round(Math.min(stage.width * 0.68, Math.max(160, stage.height - NAME_ROOM * 2))) : 0;
   const name = flow.get('name') || profile?.display_name;
   const handle = flow.get('handle') || profile?.handle;
+  // The title and the footer are as tall in every state, so the photo stays where it is.
   // While a finger is on the photo, everything but the photo steps back.
   const aside = useAnimatedStyle(() => ({ opacity: 1 - dragging.value }));
 
@@ -102,7 +104,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
         </Animated.View>
       )}
     >
-      <Animated.View style={aside}><StepTitle {...TITLES[mode]} style={styles.title} /></Animated.View>
+      <Animated.View style={aside}><StepTitle {...TITLES[mode]} style={{ minHeight: 76 * fontScale }} /></Animated.View>
       <View
         testID="photo-stage"
         style={styles.stage}
@@ -112,40 +114,41 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
           setStage((now) => now ?? { width, height });
         }}
       >
-        {stage && mode === 'examples' ? <ExamplePhotos size={size} active={active} reduceMotion={reduceMotion} /> : null}
-        {stage && photo && mode !== 'examples' ? (
-          <PhotoCropper
-            key={photo.uri}
-            ref={cropper}
-            photo={photo}
-            size={size}
-            width={stage.width}
-            height={stage.height}
-            dragging={dragging}
-            locked={mode === 'done'}
-            reduceMotion={reduceMotion}
-            onError={reject}
-          />
-        ) : null}
-        {stage && !photo && mode === 'done' ? <PhotoCircle uri={flow.get('photoUri')} size={size} pop /> : null}
-        {stage && mode === 'done' ? (
-          <Arrive delay={260} rise={12} duration={260} style={[styles.person, { top: (stage.height + size) / 2 + space.s4 }]}>
-            <Text numberOfLines={1} style={[type.displayL, { color: colors.text }]}>{name || handle}</Text>
-            {handle ? <Text numberOfLines={1} style={[type.body, { color: colors.textMuted }]}>{`@${handle}`}</Text> : null}
-          </Arrive>
-        ) : null}
+        <View style={[styles.box, stage]}>
+          {stage && mode === 'examples' ? <ExamplePhotos size={size} active={active} reduceMotion={reduceMotion} /> : null}
+          {stage && photo && mode !== 'examples' ? (
+            <PhotoCropper
+              key={photo.uri}
+              ref={cropper}
+              photo={photo}
+              size={size}
+              width={stage.width}
+              height={stage.height}
+              dragging={dragging}
+              locked={mode === 'done'}
+              reduceMotion={reduceMotion}
+              onError={reject}
+            />
+          ) : null}
+          {stage && !photo && mode === 'done' ? <PhotoCircle uri={flow.get('photoUri')} size={size} pop /> : null}
+          {stage && mode === 'done' ? (
+            <Arrive delay={260} rise={12} duration={260} style={[styles.person, { top: (stage.height + size) / 2 + space.s4 }]}>
+              <Text numberOfLines={1} style={[type.displayL, { color: colors.text }]}>{name || handle}</Text>
+              {handle ? <Text numberOfLines={1} style={[type.body, { color: colors.textMuted }]}>{`@${handle}`}</Text> : null}
+            </Arrive>
+          ) : null}
+        </View>
       </View>
     </StepScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  footer: { gap: space.s2 },
-  error: { textAlign: 'center' },
+  footer: { gap: space.s2, minHeight: 172, justifyContent: 'flex-end' }, // room for the two sources and "Later"
+  error: { position: 'absolute', left: 0, right: 0, bottom: '100%', textAlign: 'center' },
+  box: { alignItems: 'center', justifyContent: 'center' },
   // Out to the edges of the screen, past StepScreen's padding.
   stage: { flex: 1, minHeight: 240, marginHorizontal: -space.s6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   person: { position: 'absolute', left: space.s6, right: space.s6, alignItems: 'center' },
-  // The photo stays where it is from one state to the next.
-  title: { minHeight: 76 },
   noButton: { height: sizes.iconButton },
 });

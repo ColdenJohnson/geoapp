@@ -95,7 +95,7 @@ export default function JoinDeck({ width, height, active, onDone, reduceMotion }
     x.value = withDelay(1000, withRepeat(withSequence(
       withTiming(NUDGE_PX, ease), withTiming(0, ease), withDelay(1640, withTiming(0, { duration: 0 })),
     ), -1));
-    return () => { if (!touched.value) cancelAnimation(x); };
+    return () => { if (!touched.value) x.value = withTiming(0, { duration: 150 }); };
   }, [active, reduceMotion, touched, x]);
 
   const joined = () => { medium(); onDone(); };
