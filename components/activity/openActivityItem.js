@@ -13,5 +13,5 @@ export function openActivityItem(router, item) {
     if (claimNavigation()) router.push(buildViewPhotoChallengeRoute({ pinId: item.pin.id, message: item.pin.prompt || '' }));
     return;
   }
-  openPhotoInstant(router, { pinId: item.pin.id, photoId: item.photo?.id });
+  openPhotoInstant(router, { pinId: item.pin.id, photoId: item.photo?.id, questPage: !item.pin.daily_unpublished });
 }

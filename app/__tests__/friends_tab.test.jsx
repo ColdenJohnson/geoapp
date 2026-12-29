@@ -292,6 +292,23 @@ describe('FriendsTabScreen (feed)', () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: '/daily_prompt_submit', params: { challengeId: 'dc1', prompt: 'Prompt d' } });
   });
 
+  it('an unpublished daily photo opens on its own, and its quest is the Daily tab', async () => {
+    fetchFeed.mockResolvedValue({
+      ...emptyPage,
+      items: [photoItem('d', { type: 'daily', daily: { challenge_id: 'pin-d', place: null }, photo: { _id: 's1', file_url: 'https://img/d.jpg', daily_unpublished: true } })],
+    });
+    await act(async () => { await hydrateFeed('me'); });
+    const { getByTestId } = await renderSettled();
+    router.push.mockClear();
+    fireEvent.press(getByTestId('feed-prompt'));
+    expect(router.push.mock.calls).toEqual([[{ pathname: '/(tabs)/active_challenges', params: { scope: 'daily' } }]]);
+    router.push.mockClear();
+    fireEvent.press(getByTestId('feed-photo-d'));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(router.push.mock.calls.map(([route]) => route.pathname)).toEqual(['/view_photochallenge/[pinId]/view_photo/[photoId]']);
+    expect(router.push.mock.calls[0][0].params).toMatchObject({ pinId: 'pin-d', photoId: 's1' });
+  });
+
   it('coming back halfway down keeps your place; at the top it refreshes', async () => {
     fetchFeed.mockResolvedValue({ ...emptyPage, items: [photoItem('a')] });
     await act(async () => { await hydrateFeed('me'); });

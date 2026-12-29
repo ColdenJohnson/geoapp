@@ -34,7 +34,7 @@ import {
   removeFeedSuggestion,
   useFeed,
 } from '@/lib/feedStore';
-import { buildViewPhotoChallengeRoute, claimNavigation, openPhotoInstant } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, claimNavigation, openDailyTab, openPhotoInstant } from '@/lib/navigation';
 import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } from '@/components/feed/FeedCard';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
@@ -204,6 +204,7 @@ export default function FriendsTabScreen() {
         }
         : null,
       message: item.prompt || '',
+      questPage: !item.photo?.daily_unpublished,
     });
   }, [router]);
 
@@ -214,6 +215,10 @@ export default function FriendsTabScreen() {
 
   const openQuest = useCallback((item) => {
     if (!item?.pin_id) return;
+    if (item.photo?.daily_unpublished) {
+      openDailyTab(router);
+      return;
+    }
     router.push(buildViewPhotoChallengeRoute({ pinId: item.pin_id, message: item.prompt || '' }));
   }, [router]);
 

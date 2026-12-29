@@ -46,7 +46,7 @@ import { showActionSheet } from '@/lib/actionSheet';
 import { blockUser } from '@/lib/blockUser';
 import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
 import { removeFeedPhoto, setFeedPhotoReactions } from '@/lib/feedStore';
-import { buildViewPhotoChallengeRoute, goBackOrHome } from '@/lib/navigation';
+import { buildViewPhotoChallengeRoute, goBackOrHome, openDailyTab } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
 import { shareQuest } from '@/lib/shareQuest';
 import { DUCK, applyReactionChange, reportWithReason, sendReaction } from '@/lib/social';
@@ -236,7 +236,12 @@ export default function ViewPhotoScreen() {
 
   // The screen beneath is usually this quest (feed/gallery/quest page all stack it); when the photo was
   // opened another way (deep link, push) going back would land elsewhere, so open the quest itself.
+  const dailyUnpublished = selectedPhoto?.daily_unpublished === true; // a daily quest without a page of its own yet
   const openQuest = useCallback(() => {
+    if (dailyUnpublished) {
+      openDailyTab(router);
+      return;
+    }
     const routes = navigation.getState?.()?.routes || [];
     const previous = routes[routes.length - 2];
     const previousPinId = firstParamValue(previous?.params?.pinId);
@@ -245,7 +250,7 @@ export default function ViewPhotoScreen() {
       return;
     }
     router.push(buildViewPhotoChallengeRoute({ pinId, message: questPrompt || '' }));
-  }, [closePhotoDetail, navigation, pinId, questPrompt, router]);
+  }, [closePhotoDetail, dailyUnpublished, navigation, pinId, questPrompt, router]);
 
   const navigateToUserProfile = useCallback((targetUid) => {
     if (!targetUid) return;
@@ -311,7 +316,7 @@ export default function ViewPhotoScreen() {
     if (!selectedPhotoCanDelete || selectedPhotoDeletePending) return;
 
     const persistedPhotoCount = photos.filter((photo) => photo?.optimistic !== true).length;
-    const isLastPersistedPhoto = persistedPhotoCount <= 1;
+    const isLastPersistedPhoto = persistedPhotoCount <= 1 && !selectedPhoto?.daily_submission;
     Alert.alert(
       isLastPersistedPhoto ? 'Delete photo and quest?' : 'Delete photo?',
       isLastPersistedPhoto
@@ -328,7 +333,7 @@ export default function ViewPhotoScreen() {
         },
       ]
     );
-  }, [executeDeleteSelectedPhoto, photos, selectedPhotoCanDelete, selectedPhotoDeletePending]);
+  }, [executeDeleteSelectedPhoto, photos, selectedPhoto?.daily_submission, selectedPhotoCanDelete, selectedPhotoDeletePending]);
 
   // Downloads the original file (no watermark) to the camera roll.
   const saveSelectedPhotoToLibrary = useCallback(async () => {
@@ -480,7 +485,7 @@ export default function ViewPhotoScreen() {
       selectedPhotoCanDelete ? { label: 'Save photo', onPress: () => { void saveSelectedPhotoToLibrary(); } } : null,
       isOthers ? { label: 'View profile', onPress: () => navigateToUserProfile(uploader) } : null,
       { label: 'View quest', onPress: openQuest },
-      { label: 'Share', onPress: () => { void shareQuest(pinId, questPrompt); } },
+      { label: 'Share', onPress: () => { void shareQuest(pinId, questPrompt, { daily: dailyUnpublished }); } },
       isOthers && selectedPhotoCanComment
         ? { label: 'Report', onPress: () => reportWithReason('photo', selectedPhoto._id, (ok) => {
           if (!ok) { showToast('Failed to report.', 2000); return; }
@@ -498,7 +503,7 @@ export default function ViewPhotoScreen() {
         : null,
       selectedPhotoCanDelete ? { label: 'Delete', destructive: true, onPress: confirmDeleteSelectedPhoto } : null,
     ]);
-  }, [closePhotoDetail, confirmDeleteSelectedPhoto, navigateToUserProfile, openQuest, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?._id, selectedPhoto?.created_by, selectedPhotoCanComment, selectedPhotoCanDelete, showToast, user?.uid]);
+  }, [closePhotoDetail, confirmDeleteSelectedPhoto, dailyUnpublished, navigateToUserProfile, openQuest, pinId, questPrompt, saveSelectedPhotoToLibrary, selectedPhoto?._id, selectedPhoto?.created_by, selectedPhotoCanComment, selectedPhotoCanDelete, showToast, user?.uid]);
 
   const uploaderUid = selectedPhoto?.created_by || null;
   const uploader = uploaderUid && uploaderUid === user?.uid
