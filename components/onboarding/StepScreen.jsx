@@ -1,7 +1,7 @@
 // The frame of a step: back button, a heading that arrives word by word, a line under it, the content, and a footer in
 // thumb reach that stays above the keyboard. Scrolls when the text is large.
 import React, { useContext } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import IconButton from '@/components/ui/IconButton';
@@ -15,8 +15,9 @@ import { type } from '@/theme/typography';
 const BEAT = 80; // between the parts: heading, sub, content, footer
 const LATEST = 560; // everything has landed within 900 ms
 
+// list: FlatList props, for a long list under `children`. The heading scrolls away with it.
 export default function StepScreen({
-  heading, accentWord, sub, onBack, align = 'left', footer, keyboard = false, testID, children,
+  heading, accentWord, sub, onBack, align = 'left', footer, keyboard = false, list, testID, children,
 }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
@@ -24,6 +25,27 @@ export default function StepScreen({
   const textAlign = align;
   const headingEnd = reduceMotion || !heading ? 0 : Math.min(wordsDuration(heading), LATEST);
   const after = (beats) => (reduceMotion ? 0 : headingEnd + 60 + beats * BEAT);
+
+  const scroll = {
+    style: styles.fill,
+    contentContainerStyle: styles.content,
+    keyboardShouldPersistTaps: 'handled',
+    showsVerticalScrollIndicator: false,
+    alwaysBounceVertical: false,
+  };
+  const content = (
+    <>
+      {heading ? (
+        <WordsIn text={heading} accentWord={accentWord} style={[type.displayXL, { color: colors.text, textAlign }]} />
+      ) : null}
+      {sub ? (
+        <Arrive delay={after(0)}>
+          <Text style={[type.body, styles.sub, { color: colors.textMuted, textAlign }]}>{sub}</Text>
+        </Arrive>
+      ) : null}
+      <Arrive delay={after(1)} rise={12} duration={260} style={styles.children}>{children}</Arrive>
+    </>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -36,23 +58,7 @@ export default function StepScreen({
       <View style={styles.bar}>
         {onBack ? <IconButton name="chevron.left" accessibilityLabel="Go back" onPress={onBack} testID="onb-back" /> : null}
       </View>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        alwaysBounceVertical={false}
-      >
-        {heading ? (
-          <WordsIn text={heading} accentWord={accentWord} style={[type.displayXL, { color: colors.text, textAlign }]} />
-        ) : null}
-        {sub ? (
-          <Arrive delay={after(0)}>
-            <Text style={[type.body, styles.sub, { color: colors.textMuted, textAlign }]}>{sub}</Text>
-          </Arrive>
-        ) : null}
-        <Arrive delay={after(1)} rise={12} duration={260} style={styles.children}>{children}</Arrive>
-      </ScrollView>
+      {list ? <FlatList {...scroll} {...list} ListHeaderComponent={<View>{content}</View>} /> : <ScrollView {...scroll}>{content}</ScrollView>}
       {footer ? (
         <Arrive delay={after(2)} rise={12} duration={260} style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.s4) }]}>
           {footer}
