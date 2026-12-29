@@ -67,6 +67,11 @@ env:
           notVisible:
             id: "handle-input"
           timeout: 15000
+# Has a handle but didn't finish the onboarding.
+- runFlow:
+    when:
+      notVisible: "Quests(, tab.*)?"
+    commands:
       - openLink: "sidequest://dev/onboarding?action=finish"
 - extendedWaitUntil:
     visible: "Quests(, tab.*)?"
