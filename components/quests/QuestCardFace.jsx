@@ -7,13 +7,18 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
+import SwipeHint from '@/components/firstQuest/SwipeHint';
 import { MediaIconButton, MediaPill, useMediaForeground } from '@/components/quests/MediaChrome';
 import { formatFriendParticipationLabel, getQuestDisplayTagIds, QUEST_TAG_LABEL_BY_ID } from '@/components/quests/questModel';
 import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
+import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
+import { COPY } from '@/lib/firstQuest/guide';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
+
+const FIRST_QUEST_COVER = require('@/assets/onboarding/first-quest-cover.jpg');
 
 const stop = (event) => event?.stopPropagation?.();
 
@@ -26,9 +31,11 @@ export default function QuestCardFace({
   onDecline,
   onJoin,
   onViewPhotos,
+  guide = null, // { hint, onSkip } while the tour points at this card
 }) {
   const colors = usePalette();
-  const hasPhoto = Boolean(challenge.teaserPhoto);
+  const isFirst = challenge.firstQuest === true; // new users only: our own cover, and no share, save or challenge
+  const hasPhoto = isFirst || Boolean(challenge.teaserPhoto);
   const fg = useMediaForeground(hasPhoto);
   const tags = getQuestDisplayTagIds(challenge);
   const friendsLabel = formatFriendParticipationLabel(challenge.friendParticipantCount);
@@ -42,13 +49,26 @@ export default function QuestCardFace({
     if (active) handler(challenge);
   };
 
+  const joinButton = (
+    <IconButton
+      name="camera.fill"
+      variant="accent"
+      size="lg"
+      haptic="primary"
+      onPress={action(onJoin)}
+      onPressIn={stop}
+      accessibilityLabel="Join quest"
+      testID={`quest-card-join-button-${pinId}`}
+    />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       {hasPhoto ? (
         <>
           <Image
-            source={{ uri: challenge.teaserPhoto }}
-            placeholder={challenge.teaserThumb ? { uri: challenge.teaserThumb } : undefined}
+            source={isFirst ? FIRST_QUEST_COVER : { uri: challenge.teaserPhoto }}
+            placeholder={!isFirst && challenge.teaserThumb ? { uri: challenge.teaserThumb } : undefined}
             placeholderContentFit="cover"
             style={StyleSheet.absoluteFill}
             contentFit="cover"
@@ -70,7 +90,11 @@ export default function QuestCardFace({
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: space.s2, alignItems: 'center' }}
         >
-          {tags.map((tag) => (
+          {isFirst ? (
+            <View style={[styles.startHere, { backgroundColor: colors.accent }]} testID="first-quest-pill">
+              <Text style={[type.label, { color: colors.accentTextOn }]}>{COPY.pill}</Text>
+            </View>
+          ) : tags.map((tag) => (
             <MediaPill
               key={tag}
               onMedia={hasPhoto}
@@ -81,7 +105,14 @@ export default function QuestCardFace({
             </MediaPill>
           ))}
         </ScrollView>
-        <View style={{ flexDirection: 'row', gap: space.s2 }}>
+        {guide ? (
+          <PressableScale onPress={guide.onSkip} onPressIn={stop} hitSlop={8} testID="first-quest-skip">
+            <MediaPill style={styles.skip}>
+              <Text style={[type.meta, { color: fg, fontWeight: '600' }]}>{COPY.skip}</Text>
+            </MediaPill>
+          </PressableScale>
+        ) : null}
+        {isFirst ? null : <View style={{ flexDirection: 'row', gap: space.s2 }}>
           <MediaIconButton
             name="square.and.arrow.up"
             onMedia={hasPhoto}
@@ -108,7 +139,7 @@ export default function QuestCardFace({
             accessibilityLabel="Challenge a friend"
             testID={`quest-card-send-button-${pinId}`}
           />
-        </View>
+        </View>}
       </View>
 
       <View style={{ position: 'absolute', left: space.s5, right: space.s5, bottom: space.s5, gap: space.s3 }}>
@@ -161,17 +192,8 @@ export default function QuestCardFace({
           </View>
         ) : null}
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <IconButton
-            name="camera.fill"
-            variant="accent"
-            size="lg"
-            haptic="primary"
-            onPress={action(onJoin)}
-            onPressIn={stop}
-            accessibilityLabel="Join quest"
-            testID={`quest-card-join-button-${pinId}`}
-          />
+        {guide ? <SwipeHint hint={guide.hint}>{joinButton}</SwipeHint> : <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {joinButton}
           <Pressable
             onPress={action(onViewPhotos)}
             onPressIn={stop}
@@ -187,8 +209,13 @@ export default function QuestCardFace({
               <Text style={[type.label, { color: fg }]}>{challenge.uploadsCount}</Text>
             </MediaPill>
           </Pressable>
-        </View>
+        </View>}
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  startHere: { height: 32, paddingHorizontal: space.s4, borderRadius: radii.full, justifyContent: 'center' },
+  skip: { height: 36, paddingHorizontal: space.s4, justifyContent: 'center' },
+});

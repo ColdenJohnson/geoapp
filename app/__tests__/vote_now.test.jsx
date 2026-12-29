@@ -12,6 +12,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock('@/hooks/useOnboarding', () => ({ useOnboarding: () => ({ phase: 'off', guideStep: null }) })); // an existing user
+
+jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('expo-image', () => {
   const { Image } = require('react-native');
   Image.prefetch = jest.fn(() => Promise.resolve(true));

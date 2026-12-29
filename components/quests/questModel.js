@@ -71,11 +71,17 @@ export function withoutHiddenQuests(items) {
 
 // Quests a friend challenged you to go first (an invitation, not a suggestion) until you join or decline.
 // Quests you skipped this session (deferred) stay at the back. Stable otherwise.
+// A new user's first side quest goes before all of them.
 export function pinChallengedFirst(items, deferredPinIds = []) {
   if (!Array.isArray(items)) return items;
   const isPinned = (item) => !!item?.challengeBanner && !deferredPinIds.includes(item.pinId);
-  if (!items.some(isPinned)) return items;
-  return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
+  const isFirst = (item) => item?.firstQuest === true && !deferredPinIds.includes(item.pinId);
+  if (!items.some((item) => isPinned(item) || isFirst(item))) return items;
+  return [
+    ...items.filter(isFirst),
+    ...items.filter((item) => isPinned(item) && !isFirst(item)),
+    ...items.filter((item) => !isPinned(item) && !isFirst(item)),
+  ];
 }
 const rankedQuestCacheKey = (uid) => `ranked_quests_cache_${uid}`;
 const QUEST_IMAGE_PREFETCH_LIMIT = 6;
@@ -499,5 +505,6 @@ export function normalizeChallengePin(pin, index, { isSaved = false } = {}) {
     createdAtMs,
     isSaved,
     challengeBanner,
+    ...(pin?.first_quest === true ? { firstQuest: true } : null), // new users only
   };
 }

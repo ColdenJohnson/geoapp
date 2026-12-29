@@ -4,6 +4,9 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import Upload from '@/app/upload';
 
 jest.mock('@/lib/postUploadDuels', () => ({ prefetchPostUploadDuels: jest.fn(() => Promise.resolve()) }));
+jest.mock('@/hooks/useOnboarding', () => ({ useOnboarding: () => ({ phase: 'off', guideStep: null }) })); // an existing user
+
+jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('@/lib/promiseStore', () => ({
   resolveUpload: jest.fn(),
   resolveUploadSubmit: jest.fn(),

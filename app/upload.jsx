@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo, useEffect, useContext, useCallback } from 'react'
 import { Alert } from "react-native";
-import { useCameraPermission } from 'react-native-vision-camera';
+import { Camera, useCameraPermission } from 'react-native-vision-camera';
 import { resolveUpload, resolveUploadSubmit } from '../lib/promiseStore';
 import { useRouter, useLocalSearchParams, useNavigation } from 'expo-router';
 import { CommonActions } from '@react-navigation/native';
@@ -9,7 +9,11 @@ import CaptureReview from '@/components/camera/CaptureReview';
 import ChallengeCameraStage from '@/components/camera/ChallengeCameraStage';
 import { success as hapticSuccess } from '@/lib/haptics';
 import { goBackOrHome, buildViewPhotoChallengeRoute } from '@/lib/navigation';
+import CameraHint from '@/components/firstQuest/CameraHint';
 import { AuthContext } from '@/hooks/AuthContext';
+import { useOnboarding } from '@/hooks/useOnboarding';
+import { COPY, trackGuide } from '@/lib/firstQuest/guide';
+import { isFirstQuest } from '@/lib/firstQuest/quest';
 import { enqueueAddPhotoUpload, waitForUploadQueueItem } from '@/lib/uploadQueue';
 import {
   captureFileExists,
@@ -19,7 +23,7 @@ import {
   saveCaptureDraft,
 } from '@/lib/captureDrafts';
 import { isPendingPinId, resolvePinId } from '@/lib/optimisticPins';
-import { prefetchPostUploadDuels } from '@/lib/postUploadDuels';
+import { peekPostUploadPair, prefetchPostUploadDuels } from '@/lib/postUploadDuels';
 
 export default function Upload({ initialUri = null }) {
   const [uri, setUri] = useState(initialUri);
@@ -51,6 +55,17 @@ export default function Upload({ initialUri = null }) {
     return '';
   }, [pinIdParam]);
 
+  // A new user's first quest gets its own words here, and the tour (if it's still on) follows along.
+  const isFirst = isFirstQuest(pinId);
+  const { phase, setGuideStep } = useOnboarding();
+  const isGuided = isFirst && phase === 'guide';
+  const [cameraDenied, setCameraDenied] = useState(
+    () => isFirst && !hasPermission && Camera.getCameraPermissionStatus() !== 'not-determined'
+  );
+  const requestForFirst = useCallback(async () => {
+    setCameraDenied(!(await requestPermission()));
+  }, [requestPermission]);
+
   // Warm the post-upload vote pair for this quest so /vote_now opens instantly.
   useEffect(() => {
     if (pinId && !isPendingPinId(pinId)) prefetchPostUploadDuels(pinId).catch(() => {});
@@ -64,6 +79,7 @@ export default function Upload({ initialUri = null }) {
   }, [createdByHandleParam]);
   const isMounted = useRef(true);
   const didSubmitUpload = useRef(false);
+  const submittingRef = useRef(false);
   const { profile, applyUploadResult, celebrateChallengeCompletions } = useContext(AuthContext);
 
   useEffect(() => () => {
@@ -79,6 +95,15 @@ export default function Upload({ initialUri = null }) {
       }
     }
   }, [uploadRequestId]);
+
+  useEffect(() => {
+    if (!isGuided) return undefined;
+    setGuideStep('camera');
+    return () => { if (!didSubmitUpload.current) setGuideStep('card'); }; // came back without posting: the card asks again
+  }, [isGuided, setGuideStep]);
+  useEffect(() => {
+    if (isGuided && hasPermission) trackGuide('camera_viewed');
+  }, [hasPermission, isGuided]);
 
   // For Dev
 
@@ -137,12 +162,16 @@ export default function Upload({ initialUri = null }) {
   }, [draftId]);
 
   if (!hasPermission) {
-    return <CameraPermissionGate onRequest={requestPermission} />;
+    return isFirst ? (
+      <CameraPermissionGate onRequest={requestForFirst} denied={cameraDenied} onLater={() => goBackOrHome(router)} />
+    ) : <CameraPermissionGate onRequest={requestPermission} />;
   }
 
   const handleUpload = async () => {
-    if (!uri || uploading) return;
+    if (!uri || uploading || submittingRef.current) return;
+    submittingRef.current = true; // at once: `uploading` is only set after the file check, too late for a double tap
     if (!(await captureFileExists(uri))) {
+      submittingRef.current = false;
       Alert.alert('Photo missing', 'This photo is no longer available. Please take it again.');
       handleDiscardPhoto();
       return;
@@ -179,6 +208,11 @@ export default function Upload({ initialUri = null }) {
       }
 
       didSubmitUpload.current = true;
+      const skipVote = isGuided && !peekPostUploadPair(pinId); // nothing to vote on (yet): straight to the quest page
+      if (isGuided) {
+        trackGuide('uploaded');
+        setGuideStep(skipVote ? 'page' : 'vote');
+      }
       if (typeof uploadRequestId === 'string' && uploadRequestId) {
         resolveUploadSubmit({ submitted: true }, uploadRequestId);
         resolveUpload({ queued: true, queueId: uploadRequestId }, uploadRequestId);
@@ -206,7 +240,7 @@ export default function Upload({ initialUri = null }) {
             justUploaded: true,
           }));
         }
-        router.push({ pathname: '/vote_now', params: { pinId } });
+        if (!skipVote) router.push({ pathname: '/vote_now', params: { pinId } });
       } else if (nextPath) {
         router.replace(String(nextPath));
       } else {
@@ -221,6 +255,7 @@ export default function Upload({ initialUri = null }) {
       }
       Alert.alert('Upload failed', 'Unable to queue this photo right now. Please try again.');
     } finally {
+      submittingRef.current = didSubmitUpload.current;
       if (isMounted.current) {
         setUploading(false);
       }
@@ -231,6 +266,7 @@ export default function Upload({ initialUri = null }) {
     return (
       <ChallengeCameraStage
         promptText={promptText}
+        hint={isFirst ? <CameraHint /> : null}
         onPhotoCaptured={handlePhotoCaptured}
         onClose={() => goBackOrHome(router)}
       />
@@ -243,7 +279,7 @@ export default function Upload({ initialUri = null }) {
       onDiscard={handleDiscardPhoto}
       discardTestID="upload-discard"
       caption={promptText}
-      actionLabel="Upload"
+      actionLabel={isFirst ? COPY.post : 'Upload'}
       onAction={handleUpload}
       loading={uploading}
     />

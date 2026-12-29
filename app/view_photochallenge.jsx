@@ -40,10 +40,15 @@ import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
 import PhotoTile, { gridImageUrl } from '@/components/quests/PhotoTile';
 import QuestFab from '@/components/quests/QuestFab';
 import QuestPageHeader from '@/components/quests/QuestPageHeader';
+import FirstQuestHeader from '@/components/firstQuest/PageHeader';
+import { AloneMosaic, EmptyTile, OwnTile } from '@/components/firstQuest/Tiles';
+import { usePageGuide } from '@/components/firstQuest/usePageGuide';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { isQuestSaved, setQuestSaved } from '@/components/quests/questModel';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
+import { COPY } from '@/lib/firstQuest/guide';
+import { firstQuestTiles, isFirstQuest } from '@/lib/firstQuest/quest';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -186,6 +191,15 @@ export default function ViewPhotoChallengeScreen() {
   const hasPosted = justUploaded
     || challengeMeta?.viewer_has_uploaded === true
     || photos.some((photo) => photo?.optimistic === true || (user?.uid && photo?.created_by === user.uid));
+  // A new user's first quest: no save, share or challenge, one photo each, and empty tiles while few have posted.
+  const isFirst = isFirstQuest(pinId);
+  const guide = usePageGuide({ isFirst, isFocused });
+  const firstTiles = useMemo(
+    () => (isFirst ? firstQuestTiles(sortedPhotos, user?.uid) : null),
+    [isFirst, sortedPhotos, user?.uid]
+  );
+  const firstNote = !hasPosted || !firstTiles?.mine.length ? null : firstTiles.isAlone ? COPY.alone : COPY.others;
+  const popIn = guide.isGuided ? guide.isShown : undefined;
   const meta = useMemo(() => {
     const friendUids = new Set((Array.isArray(friends) ? friends : []).map((friend) => friend?.uid));
     const friendPosters = new Set(photos.filter((photo) => friendUids.has(photo?.created_by)).map((photo) => photo.created_by));
@@ -517,6 +531,12 @@ export default function ViewPhotoChallengeScreen() {
   const renderPhotoTile = useCallback(({ item }) => (
     <PhotoTile photo={item} width={tileWidth} height={tileHeight} onPress={openPhotoDetail} />
   ), [openPhotoDetail, tileHeight, tileWidth]);
+  const renderFirstTile = ({ item, index }) => {
+    const size = { width: tileWidth, height: tileHeight };
+    if (item.empty) return <EmptyTile index={item.index} {...size} />;
+    if (index === 0 && firstTiles.mine.length) return <OwnTile photo={item} {...size} onPress={openPhotoDetail} popIn={popIn} />;
+    return renderPhotoTile({ item });
+  };
 
   const ctaStyle = justUploaded ? {
     opacity: ctaAnim,
@@ -529,7 +549,7 @@ export default function ViewPhotoChallengeScreen() {
   return (
     <>
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <ScreenHeader
+      {isFirst ? <FirstQuestHeader isPointing={guide.isPointing} /> : <ScreenHeader
         back
         safeArea
         right={(
@@ -548,12 +568,12 @@ export default function ViewPhotoChallengeScreen() {
             />
           </>
         )}
-      />
+      />}
       {loading ? (
         <ActivityIndicator size="large" color={colors.textMuted} style={{ marginTop: space.s6 }} />
       ) : (
         <FlatList
-          data={sortedPhotos}
+          data={isFirst ? (firstTiles.isAlone ? [] : firstTiles.tiles) : sortedPhotos}
           keyExtractor={photoKey}
           numColumns={2}
           columnWrapperStyle={{ gap: GRID_GAP, marginBottom: GRID_GAP }}
@@ -574,31 +594,41 @@ export default function ViewPhotoChallengeScreen() {
                 onChallenge={handleOpenFriendPicker}
                 ctaStyle={ctaStyle}
                 onLayout={handleHeaderLayout}
+                isFirst={isFirst}
+                note={firstNote}
               />
-              <Chip
+              {isFirst && !firstTiles.others.length ? null : <Chip
                 label={sortMode === SORT_MODE_ELO ? 'Top' : 'New'}
                 icon={sortMode === SORT_MODE_ELO ? 'trophy.fill' : 'clock'}
                 onPress={onToggleSortMode}
                 accessibilityLabel={sortMode === SORT_MODE_ELO ? 'Sorted by Elo' : 'Sorted by upload date'}
-              />
+              />}
             </View>
           )}
-          ListEmptyComponent={(
+          ListEmptyComponent={firstTiles?.isAlone ? (
+            <AloneMosaic
+              photo={firstTiles.mine[0]}
+              width={windowWidth - GRID_PADDING * 2}
+              gap={GRID_GAP}
+              popIn={popIn}
+              onPress={openPhotoDetail}
+            />
+          ) : (
             <View style={{ alignItems: 'center', gap: space.s3, paddingVertical: space.s8 }}>
               <IconSymbol name="photo.on.rectangle" size={36} color={colors.textMuted} />
               <Text style={[type.bodyStrong, { color: colors.textMuted }]}>No photos yet</Text>
             </View>
           )}
-          renderItem={renderPhotoTile}
+          renderItem={isFirst ? renderFirstTile : renderPhotoTile}
         />
       )}
 
-      <QuestFab
+      {isFirst ? null : <QuestFab
         visible={showFab}
         posted={hasPosted}
         onShoot={uploadPhotoChallenge}
         onChallenge={handleOpenFriendPicker}
-      />
+      />}
 
       <Toast message={toastMessage} bottomOffset={96} />
     </View>

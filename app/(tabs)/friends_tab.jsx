@@ -12,14 +12,8 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
-import {
-  ensurePushRegistration,
-  getNotificationPermissionStatus,
-  requestNotificationPermission,
-} from '@/hooks/usePushNotifications';
+import { AuthContext } from '@/hooks/AuthContext';
 import { dismissFriendSuggestion, requestFriend } from '@/lib/api';
 import {
   declineChallenge as declineChallengeOptimistic,
@@ -42,7 +36,6 @@ import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } fro
 import FeedLine, { FeedPathButton } from '@/components/feed/FeedLine';
 import PendingChallengesStrip from '@/components/feed/PendingChallengesStrip';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
-import ConsentModal from '@/components/friends/ConsentModal';
 import IconButton from '@/components/ui/IconButton';
 import { Toast, useToast } from '@/components/ui/Toast';
 import PressableScale from '@/components/ui/PressableScale';
@@ -54,7 +47,6 @@ import { tap, success } from '@/lib/haptics';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX = 'friends_notifications_intro_seen';
 const SUGGESTIONS_ROW_INDEX = 2; // after two cards: cards are tall now, so deeper than this is never seen
 const PREFETCH_AHEAD = 3;
 const SHOW_OLDER = "Show older friends' posts";
@@ -89,8 +81,6 @@ export default function FriendsTabScreen() {
     friendRequests,
     refreshFriendRequests,
     markFriendActivitySeen,
-    isAppTutorialStepVisible,
-    advanceAppTutorial,
     applyUploadResult,
   } = useContext(AuthContext);
   const feed = useFeed();
@@ -105,12 +95,9 @@ export default function FriendsTabScreen() {
   const photoHeight = feedPhotoHeight(cardWidth);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAdds, setPendingAdds] = useState({});
-  const [notificationsIntroVisible, setNotificationsIntroVisible] = useState(false);
-  const [notificationsBusy, setNotificationsBusy] = useState(false);
   const hasScrolledRef = useRef(false);
   const listRef = useRef(null);
   const scrollYRef = useRef(0);
-  const notificationsCheckedRef = useRef(false);
   const incomingCount = friendRequests?.incoming?.length || 0;
 
   // Old share links land on /friends_tab?handle=x; handle search lives in the hub now.
@@ -118,12 +105,6 @@ export default function FriendsTabScreen() {
     const handle = Array.isArray(sharedHandleParam) ? sharedHandleParam[0] : sharedHandleParam;
     if (handle) router.push({ pathname: '/friends', params: { handle } });
   }, [router, sharedHandleParam]);
-
-  useEffect(() => {
-    if (isAppTutorialStepVisible(APP_TUTORIAL_STEPS.FRIENDS_ADD)) {
-      advanceAppTutorial(APP_TUTORIAL_STEPS.FRIENDS_ADD);
-    }
-  }, [advanceAppTutorial, isAppTutorialStepVisible]);
 
   // Coming back to the feed. A refresh reorders it (what was just seen moves down), so don't do that to
   // someone halfway down who only looked at a photo; after a longer break start over at the top.
@@ -148,38 +129,6 @@ export default function FriendsTabScreen() {
       };
     }, [markFriendActivitySeen, refreshFriendRequests, revisit])
   );
-
-  // First visit: explain notifications before the system prompt.
-  useEffect(() => {
-    if (!user?.uid || notificationsCheckedRef.current) return;
-    notificationsCheckedRef.current = true;
-    const key = `${NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX}_${user.uid}`;
-    Promise.all([AsyncStorage.getItem(key), getNotificationPermissionStatus()])
-      .then(([seen, status]) => {
-        if (seen !== 'true' && status !== 'granted') setNotificationsIntroVisible(true);
-      })
-      .catch(() => {});
-  }, [user?.uid]);
-
-  const closeNotificationsIntro = useCallback(() => {
-    setNotificationsIntroVisible(false);
-    if (user?.uid) {
-      AsyncStorage.setItem(`${NOTIFICATIONS_INTRO_SEEN_KEY_PREFIX}_${user.uid}`, 'true').catch(() => {});
-    }
-  }, [user?.uid]);
-
-  const allowNotifications = useCallback(async () => {
-    setNotificationsBusy(true);
-    try {
-      const status = await requestNotificationPermission();
-      if (status === 'granted') await ensurePushRegistration(user);
-    } catch (error) {
-      console.warn('Failed to enable notifications', error);
-    } finally {
-      setNotificationsBusy(false);
-      closeNotificationsIntro();
-    }
-  }, [closeNotificationsIntro, user]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -368,22 +317,20 @@ export default function FriendsTabScreen() {
   // Report what was really seen: half a card on screen for a second.
   const setVisibleItems = useSeenItems(markFeedSeen);
   const visibleIdsRef = useRef([]);
-  const coveredRef = useRef(false); // the notifications intro is over the feed
-  coveredRef.current = notificationsIntroVisible;
   const onSeenItemsChanged = useRef(({ viewableItems }) => {
     visibleIdsRef.current = viewableItems.map((v) => v.item?.item?.id).filter(Boolean);
-    if (!coveredRef.current) setVisibleItems(visibleIdsRef.current);
+    setVisibleItems(visibleIdsRef.current);
   }).current;
   const viewabilityPairs = useRef([
     { viewabilityConfig: PREFETCH_VIEWABILITY, onViewableItemsChanged },
     { viewabilityConfig: SEEN_VIEWABILITY, onViewableItemsChanged: onSeenItemsChanged },
   ]).current;
-  // Start over when the intro closes, and when a daily card on screen unlocks (it keeps its id but is a new sight).
+  // Start over when a daily card on screen unlocks (it keeps its id but is a new sight).
   const lockedIds = feed.items.filter((item) => item.type === 'daily_locked').map((item) => item.id).join();
   useEffect(() => {
     setVisibleItems([]);
-    if (!notificationsIntroVisible) setVisibleItems(visibleIdsRef.current);
-  }, [lockedIds, notificationsIntroVisible, setVisibleItems]);
+    setVisibleItems(visibleIdsRef.current);
+  }, [lockedIds, setVisibleItems]);
 
   const onEndReached = useCallback(() => {
     if (hasScrolledRef.current) loadMoreFeed();
@@ -465,17 +412,6 @@ export default function FriendsTabScreen() {
         removeClippedSubviews
       />
       <Toast message={toastMessage} bottomOffset={tabBarInset + space.s2} />
-      <ConsentModal
-        visible={notificationsIntroVisible}
-        icon="notifications-active"
-        title="Stay in the loop"
-        body="Know when friends challenge you or join your quests. No spam."
-        primaryLabel="Allow"
-        onPrimary={allowNotifications}
-        onSkip={closeNotificationsIntro}
-        loading={notificationsBusy}
-        testID="notifications-consent-overlay"
-      />
     </SafeAreaView>
   );
 }

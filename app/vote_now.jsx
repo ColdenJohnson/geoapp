@@ -4,7 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import DuelDeck from '@/components/vote/DuelDeck';
+import { useOnboarding } from '@/hooks/useOnboarding';
 import { usePalette } from '@/hooks/usePalette';
+import { COPY, trackGuide } from '@/lib/firstQuest/guide';
 import { consumePostUploadPair, peekPostUploadPair } from '@/lib/postUploadDuels';
 import { enqueuePostUploadVote } from '@/lib/uploadQueue';
 import { holdRewardPopups } from '@/lib/voteWallet';
@@ -20,6 +22,8 @@ export default function VoteNowScreen() {
   const { pinId } = useLocalSearchParams();
   const [pair] = useState(() => peekPostUploadPair(pinId));
   const votedRef = useRef(false);
+  const { phase, guideStep, setGuideStep } = useOnboarding();
+  const isGuided = phase === 'guide' && guideStep === 'vote'; // a new user's first vote ever: say what it does
   const insets = useSafeAreaInsets();
   const colors = usePalette();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -30,6 +34,12 @@ export default function VoteNowScreen() {
   useEffect(() => {
     if (!pair) router.back();
   }, [pair, router]);
+
+  useEffect(() => {
+    if (!isGuided) return;
+    if (pair) trackGuide('vote_viewed');
+    else setGuideStep('page');
+  }, [isGuided, pair, setGuideStep]);
 
   const handleVote = useCallback(
     (winnerIndex, photos) => {
@@ -46,16 +56,25 @@ export default function VoteNowScreen() {
           loserPhotoId: String(loser._id),
         })
       ).catch((error) => console.warn('Failed to enqueue post-upload vote', error));
-      globalThis.setTimeout(() => router.back(), CLOSE_DELAY_MS);
+      if (isGuided) trackGuide('voted');
+      globalThis.setTimeout(() => {
+        if (isGuided) setGuideStep('page');
+        router.back();
+      }, CLOSE_DELAY_MS);
     },
-    [pair, router]
+    [isGuided, pair, router, setGuideStep]
   );
 
   if (!pair) return <View style={styles.root} />;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + space.s4 }]}>
-      <Text style={[type.title, styles.header]}>Pick the better shot</Text>
+      {isGuided ? (
+        <View style={styles.guide} testID="first-quest-vote-hint">
+          <Text accessibilityRole="header" style={[type.displayM, styles.centered]}>{COPY.vote}</Text>
+          <Text style={[type.body, styles.centered, { color: colors.textMuted }]}>{COPY.voteHint}</Text>
+        </View>
+      ) : <Text style={[type.title, styles.header]}>Pick the better shot</Text>}
       <DuelDeck pair={pair.photos} onVote={handleVote} holdResult />
     </View>
   );
@@ -64,6 +83,8 @@ export default function VoteNowScreen() {
 function createStyles(colors) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvas },
+    guide: { gap: space.s2, paddingHorizontal: space.s6, paddingVertical: space.s4 },
+    centered: { color: colors.text, textAlign: 'center' },
     header: { color: colors.text, textAlign: 'center', paddingVertical: space.s4 },
   });
 }

@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { showGlobalToast } from '@/lib/globalToast';
 import NetInfo from '@react-native-community/netinfo';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -45,6 +45,7 @@ import {
   SESSION_CHALLENGE_CACHE,
   SESSION_CHALLENGE_CANONICAL_CACHE,
   SESSION_DEFERRED_CHALLENGE_PIN_IDS,
+  SESSION_HIDDEN_PIN_IDS,
   SESSION_SAVED_PIN_IDS,
   subscribeQuestSaved,
   STACK_DEPTH,
@@ -67,10 +68,15 @@ import {
 import Card from '@/components/ui/Card';
 import Chip from '@/components/ui/Chip';
 import { IconSymbol } from '@/components/ui/IconSymbol';
-import { TutorialCallout } from '@/components/ui/TutorialCallout';
-import { APP_TUTORIAL_STEPS, AuthContext } from '@/hooks/AuthContext';
+import CardSkeleton from '@/components/firstQuest/CardSkeleton';
+import { useCardGuide } from '@/components/firstQuest/useCardGuide';
+import { AuthContext } from '@/hooks/AuthContext';
+import { useOnboarding } from '@/hooks/useOnboarding';
 import { usePalette } from '@/hooks/usePalette';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
+import { trackGuide } from '@/lib/firstQuest/guide';
+import { FIRST_QUEST_ID } from '@/lib/firstQuest/quest';
 import { filterChallengesByPrompt, isQuestSearchReady, normalizeQuestSearchText } from '@/lib/questSearch';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
@@ -89,15 +95,23 @@ const TAP_OPEN_MAX_DISTANCE = 8;
 const DOUBLE_TAP_MS = 230;
 // "Updating quests…" only appears once a refresh has been running this long; faster refreshes stay silent.
 const SLOW_REFRESH_BANNER_MS = 5000;
+// The tour waits this long for the first quest's card, asking again in between.
+const FIRST_QUEST_WAIT_MS = 6000;
+const FIRST_QUEST_RETRY_MS = 2000;
+const RESISTED = 0.35; // how much of a drag the first quest's card follows in a direction it doesn't go
 
 export default function ActiveChallengesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { user, profile, stats, achievementCelebration, isAppTutorialStepVisible, advanceAppTutorial } = useContext(AuthContext);
+  const { user, profile, stats, achievementCelebration } = useContext(AuthContext);
   const colors = usePalette();
   const { message: toastMessage, show: showToast } = useToast(3000);
+  const { phase, guideStep, finishGuide } = useOnboarding();
+  const isTourHere = phase === 'guide' && guideStep === 'card'; // new users only: see components/firstQuest
+  const isFocused = useIsFocused();
+  const reduceMotion = useReduceMotion();
 
   const [challenges, setChallenges] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -244,23 +258,24 @@ export default function ActiveChallengesScreen() {
   const showRefreshingBanner = queueMode === 'all' && refreshSlow && challenges.length > 0 && !loading && !isOffline;
   const stack = filteredChallenges.slice(0, STACK_DEPTH);
   const activeChallenge = stack[0] ?? null;
-  const showQuestTutorial = isAppTutorialStepVisible(APP_TUTORIAL_STEPS.QUESTS_TAB);
+  const isFirstQuestActive = activeChallenge?.firstQuest === true;
+  const isGuiding = isTourHere && isFirstQuestActive;
+  const isPlainDeck = selectedQuestScope === 'explore' && queueMode === 'all' && !hasActiveQuestFilter && !questSearchEnabled;
+  const isWaitingForFirst = isTourHere && isPlainDeck && !isFirstQuestActive;
+  const cardGuide = useCardGuide({
+    isOn: isGuiding && isFocused && isPlainDeck && !isAnimating && !friendSelectorQuest,
+    reduceMotion,
+  });
   // Quiet one-time location prompt (no map UI; see lib/locationConsent.js). Held while anything is open.
   useLocationPrompt({
     uid: user?.uid,
     createdAt: profile?.createdAt,
     photoCount: stats?.photo_count ?? profile?.photo_count,
-    blocked: showQuestTutorial || !!achievementCelebration || challengeOptions !== null || !!friendSelectorQuest,
+    blocked: phase !== 'off' || !!achievementCelebration || challengeOptions !== null || !!friendSelectorQuest,
   });
   const ownHandle = typeof profile?.handle === 'string' ? profile.handle : '';
   const showAdminQuestTools = isAdminUid(user?.uid);
   const panTargetPinId = swipeAnimatingPinId.current ?? activeChallenge?.pinId ?? null;
-  const questTutorialWidth = Math.min(360, Math.max(300, windowWidth - 40));
-
-  const dismissQuestTutorial = useCallback(() => {
-    if (!showQuestTutorial) return;
-    advanceAppTutorial(APP_TUTORIAL_STEPS.QUESTS_TAB);
-  }, [advanceAppTutorial, showQuestTutorial]);
 
   // Timer starts when a refresh starts and is cleared when it finishes.
   useEffect(() => {
@@ -456,6 +471,36 @@ export default function ActiveChallengesScreen() {
     if (!ok) showToast("Couldn't refresh. Try again.", 2500);
   }, [loadChallenges, queueMode, showToast]);
 
+  // The tour starts on the plain Explore deck with the first quest on top. The list may have loaded before the account could
+  // get that quest, so load it again (and again: a new user may be on a bad connection). Without it there is no tour.
+  const hasFirstQuest = challenges.some((challenge) => challenge?.firstQuest);
+  useEffect(() => {
+    if (!isTourHere) return;
+    setSelectedQuestScope('explore');
+    setSelectedQuestFilter('all');
+    setQueueMode('all');
+    setQuestSearchInput('');
+    setSearchOpen(false);
+  }, [isTourHere]);
+  useEffect(() => {
+    if (!isTourHere || hasFirstQuest) return undefined;
+    if (SESSION_HIDDEN_PIN_IDS.has(FIRST_QUEST_ID)) { // already posted
+      finishGuide('finished');
+      return undefined;
+    }
+    const reload = () => loadChallenges({ showSpinner: false, force: true });
+    void reload();
+    const retry = globalThis.setInterval(reload, FIRST_QUEST_RETRY_MS);
+    const giveUp = globalThis.setTimeout(() => finishGuide('unavailable'), FIRST_QUEST_WAIT_MS);
+    return () => {
+      globalThis.clearInterval(retry);
+      globalThis.clearTimeout(giveUp);
+    };
+  }, [finishGuide, hasFirstQuest, isTourHere, loadChallenges]);
+  useEffect(() => {
+    if (isGuiding) trackGuide('card_viewed');
+  }, [isGuiding]);
+
   useEffect(() => {
     const prevStateById = new Map();
 
@@ -466,6 +511,12 @@ export default function ActiveChallengesScreen() {
         SESSION_CHALLENGE_CACHE.all = clearChallengeBanners(SESSION_CHALLENGE_CACHE.all, uploadPinIds);
         SESSION_CHALLENGE_CACHE.saved = clearChallengeBanners(SESSION_CHALLENGE_CACHE.saved, uploadPinIds);
         SESSION_CHALLENGE_CANONICAL_CACHE.all = clearChallengeBanners(SESSION_CHALLENGE_CANONICAL_CACHE.all, uploadPinIds);
+      }
+      // The first quest takes one photo: off the deck as soon as that is queued, also while offline or after a relaunch.
+      if (uploadPinIds.has(FIRST_QUEST_ID) && !SESSION_HIDDEN_PIN_IDS.has(FIRST_QUEST_ID)) {
+        hideQuestForSession(FIRST_QUEST_ID);
+        setChallenges((prev) => withoutHiddenQuests(prev));
+        void writeRankedQuestCache(user?.uid, SESSION_CHALLENGE_CANONICAL_CACHE.all);
       }
 
       const newChallengeItems = items.filter((item) => item?.type === 'new_challenge');
@@ -497,7 +548,7 @@ export default function ActiveChallengesScreen() {
     });
 
     return unsubscribe;
-  }, [loadChallenges, showToast]);
+  }, [loadChallenges, showToast, user?.uid]);
 
   useEffect(() => {
     closeChallengeOptions();
@@ -629,7 +680,6 @@ export default function ActiveChallengesScreen() {
   const beginUploadForChallenge = useCallback((challenge) => {
     if (!challenge?.pinId || !claimNavigation()) return;
     clearTapTimer(); // a pending single tap must not push the quest over the camera
-    dismissQuestTutorial();
     const uploadRequestId = `quest-upload-${challenge.pinId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setUploadingPinId(challenge.pinId);
     setUploadSubmitResolver((submitResult) => {
@@ -651,7 +701,7 @@ export default function ActiveChallengesScreen() {
     // Only lock while handing off into the upload flow. Once the user is back on quests,
     // let the upload finish in the background without freezing the deck.
     setUploadingPinId(null);
-  }, [advanceChallengeQueue, clearTapTimer, dismissQuestTutorial, router]);
+  }, [advanceChallengeQueue, clearTapTimer, router]);
 
   const handleUpSwipeAction = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
@@ -679,7 +729,6 @@ export default function ActiveChallengesScreen() {
 
   const handleShareChallenge = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
-    dismissQuestTutorial();
     const shareUrl = `${PUBLIC_WEB_URL}/view_photochallenge/${encodeURIComponent(challenge.pinId)}`;
     const message = challenge?.prompt
       ? `Check out this SideQuest quest: "${challenge.prompt}"`
@@ -695,14 +744,13 @@ export default function ActiveChallengesScreen() {
       console.warn('Failed to share challenge', error);
       showToast('Unable to open share menu', 2500);
     }
-  }, [dismissQuestTutorial, showToast]);
+  }, [showToast]);
 
   const handleOpenFriendSelector = useCallback((challenge) => {
     if (!challenge?.pinId) return;
     clearTapTimer();
-    dismissQuestTutorial();
     setFriendSelectorQuest(challenge);
-  }, [clearTapTimer, dismissQuestTutorial]);
+  }, [clearTapTimer]);
 
   const handleChallengeSent = useCallback((friend) => {
     showToast(`Sent to ${friend.display_name || (friend.handle ? `@${friend.handle}` : 'friend')}`, 2000);
@@ -734,7 +782,6 @@ export default function ActiveChallengesScreen() {
 
   const toggleChallengeSavedState = useCallback(async (challenge) => {
     if (!challenge?.pinId) return;
-    dismissQuestTutorial();
 
     if (challenge.isSaved) {
       const result = await unsaveQuest(challenge.pinId);
@@ -759,18 +806,17 @@ export default function ActiveChallengesScreen() {
       return;
     }
     showToast('Saved for later', 2200);
-  }, [dismissQuestTutorial, showToast, syncChallengeSavedState]);
+  }, [showToast, syncChallengeSavedState]);
 
   const handleViewPhotos = useCallback((challenge) => {
     // claimNavigation: a second slow tap while the quest is still sliding in must not push it again.
     if (!challenge?.pinId || !claimNavigation()) return;
-    dismissQuestTutorial();
     router.push(buildViewPhotoChallengeRoute({
       pinId: challenge.pinId,
       message: challenge.prompt,
       createdByHandle: challenge.creatorHandleRaw || '',
     }));
-  }, [dismissQuestTutorial, router]);
+  }, [router]);
 
   // Reporting hides the quest from the reporter at once (deck, session caches and later refetches).
   const handleReportChallenge = useCallback(async (challenge) => {
@@ -811,10 +857,9 @@ export default function ActiveChallengesScreen() {
 
   const openChallengeOptions = useCallback((challenge) => {
     if (!challenge?.pinId) return;
-    dismissQuestTutorial();
     setChallengeOptions({ challenge });
     press();
-  }, [dismissQuestTutorial]);
+  }, []);
 
   // Single tap = View photos (after a short double-tap window); double tap = options popup.
   const handleCardTap = useCallback((challenge) => {
@@ -831,7 +876,6 @@ export default function ActiveChallengesScreen() {
 
   const commitSwipe = useCallback((direction) => {
     if (swipeLocked || !activeChallenge) return;
-    dismissQuestTutorial();
     closeChallengeOptions(); // also cancels a pending single-tap
     const topChallenge = activeChallenge;
     swipeAnimatingPinId.current = topChallenge.pinId;
@@ -871,10 +915,31 @@ export default function ActiveChallengesScreen() {
     cardWidth,
     closeChallengeOptions,
     beginUploadForChallenge,
-    dismissQuestTutorial,
     handleUpSwipeAction,
     swipeLocked,
   ]);
+
+  // The first quest can't be saved, and during the tour it only goes one way: the first swipe left says so, the second one
+  // is taken at its word. Returns true when the release needs nothing else.
+  const releaseFirstQuest = useCallback(({ dx, dy }) => {
+    const isTap = Math.abs(dx) <= TAP_OPEN_MAX_DISTANCE && Math.abs(dy) <= TAP_OPEN_MAX_DISTANCE;
+    if (isTap) {
+      cardPan.setValue({ x: 0, y: 0 });
+      if (isGuiding) cardGuide.nudge();
+      else handleViewPhotos(activeChallenge);
+      return true;
+    }
+    if (dx > SWIPE_THRESHOLD) return false;
+    if (dx < -SWIPE_THRESHOLD) {
+      if (!isGuiding) return false;
+      if (cardGuide.wrongWay() > 1) {
+        finishGuide('skipped');
+        return false;
+      }
+    }
+    resetCardPosition();
+    return true;
+  }, [activeChallenge, cardGuide, cardPan, finishGuide, handleViewPhotos, isGuiding, resetCardPosition]);
 
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => !interactionLocked && !!activeChallenge,
@@ -882,10 +947,25 @@ export default function ActiveChallengesScreen() {
       !interactionLocked &&
       !!activeChallenge &&
       (Math.abs(gestureState.dx) > 6 || Math.abs(gestureState.dy) > 6),
+    onPanResponderGrant: () => {
+      if (isGuiding) cardGuide.hold();
+    },
     onPanResponderMove: (_, gestureState) => {
+      if (isFirstQuestActive) {
+        cardPan.setValue({
+          x: gestureState.dx * (isGuiding && gestureState.dx < 0 ? RESISTED : 1),
+          y: gestureState.dy * RESISTED,
+        });
+        return;
+      }
       cardPan.setValue({ x: gestureState.dx, y: gestureState.dy });
     },
     onPanResponderRelease: (_, gestureState) => {
+      if (isGuiding) cardGuide.release();
+      if (isFirstQuestActive) {
+        if (!releaseFirstQuest(gestureState)) commitSwipe(gestureState.dx > 0 ? 'accept' : 'skip');
+        return;
+      }
       if (
         gestureState.dy < -SWIPE_UP_THRESHOLD &&
         Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.05
@@ -913,16 +993,22 @@ export default function ActiveChallengesScreen() {
       resetCardPosition();
     },
     onPanResponderTerminate: () => {
+      if (isGuiding) cardGuide.release();
       resetCardPosition();
     },
   }), [
+    cardGuide,
     cardPan,
     commitSwipe,
     handleCardTap,
     interactionLocked,
     activeChallenge,
+    isFirstQuestActive,
+    isGuiding,
+    releaseFirstQuest,
     resetCardPosition,
   ]);
+  const skipTour = useCallback(() => finishGuide('skipped'), [finishGuide]);
   const handleStageLayout = useCallback((event) => {
     const { width, height } = event.nativeEvent.layout;
     setStageSize((prev) => {
@@ -944,7 +1030,11 @@ export default function ActiveChallengesScreen() {
       { rotate: `${stackIndex * 1.5}deg` },
     ];
     const transforms = tracksPan
-      ? [{ translateX: cardPan.x }, { translateY: cardPan.y }, { rotate: cardRotate }]
+      ? [
+        { translateX: isGuiding ? Animated.add(cardPan.x, cardGuide.lean) : cardPan.x },
+        { translateY: cardPan.y },
+        { rotate: cardRotate },
+      ]
       : isSecond
         ? [{ scale: nextCardScale }, { translateY: nextCardTranslateY }, { rotate: nextCardRotate }]
         : baseTransforms;
@@ -975,6 +1065,7 @@ export default function ActiveChallengesScreen() {
           onDecline={handleDeclineChallenge}
           onJoin={beginUploadForChallenge}
           onViewPhotos={handleViewPhotos}
+          guide={isTop && isGuiding ? { hint: cardGuide.hint, onSkip: skipTour } : null}
         />
         {isTop && tracksPan ? (
           <SwipeBadges
@@ -982,13 +1073,19 @@ export default function ActiveChallengesScreen() {
             skipOpacity={skipOpacity}
             saveOpacity={saveOpacity}
             saveLabel={queueMode === 'saved' ? 'Remove' : 'Save'}
+            canSkip={!isGuiding}
+            canSave={!challenge.firstQuest}
           />
         ) : null}
       </Animated.View>
     );
   }, [
     beginUploadForChallenge,
+    cardGuide.hint,
+    cardGuide.lean,
     isAnimating,
+    isGuiding,
+    skipTour,
     cardPan.x,
     cardPan.y,
     cardRotate,
@@ -1090,18 +1187,9 @@ export default function ActiveChallengesScreen() {
                 },
               ]}
             >
-            {showQuestTutorial && stack.length > 0 ? (
-              <TutorialCallout
-                title="Quests"
-                body="Swipe to choose a quest, then tap or swipe to join!"
-                testID="quests-tab-tutorial"
-                style={[styles.questTutorialWrap, { width: questTutorialWidth }]}
-                bubbleStyle={styles.questTutorialBubble}
-                arrowPlacement="top"
-                arrowSide="center"
-              />
-            ) : null}
-            {loading ? (
+            {isWaitingForFirst ? (
+              <CardSkeleton width={cardWidth} height={cardHeight} />
+            ) : loading ? (
               <ActivityIndicator size="large" color={colors.textMuted} />
             ) : stack.length === 0 ? (
               <Card radius="card" padded style={styles.emptyState}>
@@ -1179,15 +1267,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s4,
     height: 32,
     borderRadius: radii.full,
-  },
-  questTutorialWrap: {
-    position: 'absolute',
-    bottom: space.s4,
-    alignItems: 'center',
-    zIndex: 25,
-  },
-  questTutorialBubble: {
-    alignSelf: 'center',
   },
   emptyState: {
     alignItems: 'center',
