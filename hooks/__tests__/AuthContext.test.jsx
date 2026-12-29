@@ -381,6 +381,64 @@ describe('AuthProvider', () => {
     expect(seen.some((s) => !s.loading && !s.hasProfile)).toBe(false);
   });
 
+  // fetchUsersByUID returns null on any failure. A new user has no cached profile, so the app has nothing to show.
+  it('reports a failed first profile load, without calling it settled, and recovers on retry', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    fetchUsersByUID.mockResolvedValue(null);
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    expect(result.current.profileLoadFailed).toBe(true);
+    // Still "loading": otherwise an existing user on a bad network would be asked to create a username.
+    expect(result.current.loadingProfile).toBe(true);
+
+    let resolveProfile;
+    fetchUsersByUID.mockReturnValue(new Promise((resolve) => { resolveProfile = resolve; }));
+    await act(async () => {
+      result.current.retryProfileLoad();
+    });
+    expect(result.current.retryingProfileLoad).toBe(true);
+    await act(async () => {
+      resolveProfile({ uid: 'abc' });
+    });
+    expect(result.current.profileLoadFailed).toBe(false);
+    expect(result.current.retryingProfileLoad).toBe(false);
+    expect(result.current.loadingProfile).toBe(false);
+    expect(result.current.profile).toEqual({ uid: 'abc' });
+  });
+
+  it('can fail again on retry', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    fetchUsersByUID.mockResolvedValue(null);
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    await act(async () => {
+      result.current.retryProfileLoad();
+    });
+    expect(fetchUsersByUID).toHaveBeenCalledTimes(2);
+    expect(result.current.profileLoadFailed).toBe(true);
+    expect(result.current.retryingProfileLoad).toBe(false);
+  });
+
+  it('keeps showing the cached profile when the refresh fails', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    const cached = { uid: 'abc', handle: 'jane' };
+    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
+      key === 'profile_cache_abc' ? JSON.stringify({ profile: cached, cachedAt: Date.now() }) : null
+    ));
+    fetchUsersByUID.mockResolvedValue(null);
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    expect(result.current.profile).toEqual(cached);
+    expect(result.current.loadingProfile).toBe(false);
+    expect(result.current.profileLoadFailed).toBe(false);
+  });
+
   it('keeps a stable context value and action identities across unrelated renders', async () => {
     const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
     fetchUsersByUID.mockResolvedValue({ uid: 'abc', handle: 'jane' });

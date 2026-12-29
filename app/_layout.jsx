@@ -10,6 +10,7 @@ import { AuthContext, AuthProvider } from '../hooks/AuthContext';
 import CreateUsernameScreen from '../screens/CreateUsernameScreen';
 import LoginScreen from '../screens/LoginScreen';
 import BannedScreen from '../screens/BannedScreen';
+import ProfileLoadFailedScreen from '../screens/ProfileLoadFailedScreen';
 import '../config/logging';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { usePalette } from '@/hooks/usePalette';
@@ -125,6 +126,9 @@ function RootLayoutContent() {
     profile,
     loadingAuth,
     loadingProfile,
+    profileLoadFailed,
+    retryingProfileLoad,
+    retryProfileLoad,
     achievementCatalog,
     achievementCelebration,
     dismissAchievementCelebration,
@@ -258,6 +262,11 @@ function RootLayoutContent() {
             </Stack>
             <Toast message={globalToast} />
             {shouldShieldAuthedApp ? <View pointerEvents="auto" style={[styles.authedShield, { backgroundColor: colors.surface }]} /> : null}
+            {profileLoadFailed ? (
+              <View style={styles.gateWrap}>
+                <ProfileLoadFailedScreen retrying={retryingProfileLoad} onRetry={retryProfileLoad} />
+              </View>
+            ) : null}
             {shouldShowCreateUsernameGate ? <View style={styles.gateWrap}><CreateUsernameScreen /></View> : null}
             <AchievementCelebrationModal
               achievement={achievementCelebration}

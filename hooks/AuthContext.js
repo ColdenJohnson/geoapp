@@ -199,10 +199,15 @@ function isAchievementCatalogMissingDescriptions(catalog) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);           // Firebase user
   const [profile, setProfile] = useState(null);     // Mongo profile
-  // uid whose profile load has settled (cache hit, fetch done, or fetch failed). Deriving
+  // uid whose profile load has settled (cache hit or fetch done). Deriving
   // loadingProfile from it avoids a render where the user is set but loading is still false,
   // which flashed the create-username gate on every sign-in.
   const [profileReadyUid, setProfileReadyUid] = useState(null);
+  // The load that failed with no cached profile to fall back on. It isn't "settled": that would show the
+  // create-username gate to existing users. app/_layout.jsx offers a retry instead.
+  const [profileFailure, setProfileFailure] = useState(null); // { uid, attempt }
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
+  const retryProfileLoad = useCallback(() => setProfileLoadAttempt((attempt) => attempt + 1), []);
   const [themePreference, setThemePreference] = useState(DEFAULT_THEME_PREFERENCE);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [friends, setFriends] = useState([]);
@@ -497,6 +502,7 @@ export function AuthProvider({ children }) {
       if (!user?.uid) {
         setProfile(null);
         setProfileReadyUid(null);
+        setProfileFailure(null);
         return;
       }
 
@@ -524,30 +530,26 @@ export function AuthProvider({ children }) {
       }
 
       // Phase 2: background refresh — always fetch fresh data, no loading state shown
-      try {
-        const p = await fetchUsersByUID(user.uid);
-        if (cancelled) return;
-        if (p) {
-          if (p?.photo_url) {
-            Image.prefetch(p.photo_url).catch((error) => {
-              console.warn('Failed to prefetch profile photo', error);
-            });
-          }
-          setProfile(p);
-          setProfileReadyUid(user.uid);
-          AsyncStorage.setItem(
-            profileCacheKey(user.uid),
-            JSON.stringify({ profile: p, cachedAt: Date.now() })
-          ).catch((error) => {
-            console.warn('Failed to write profile cache', error);
+      const p = await fetchUsersByUID(user.uid); // null when it failed
+      if (cancelled) return;
+      if (p) {
+        if (p?.photo_url) {
+          Image.prefetch(p.photo_url).catch((error) => {
+            console.warn('Failed to prefetch profile photo', error);
           });
         }
-      } catch {
-        // Network failed. If we had a cached profile it's already showing; otherwise clear the
-        // loading state so the app doesn't block behind an unavailable network.
-        if (!cancelled && !hadCachedProfile) {
-          setProfileReadyUid(user.uid);
-        }
+        setProfile(p);
+        setProfileReadyUid(user.uid);
+        AsyncStorage.setItem(
+          profileCacheKey(user.uid),
+          JSON.stringify({ profile: p, cachedAt: Date.now() })
+        ).catch((error) => {
+          console.warn('Failed to write profile cache', error);
+        });
+      } else if (!hadCachedProfile) {
+        // Network failed. If we had a cached profile it's already showing; otherwise offer a retry
+        // so the app doesn't block behind an unavailable network.
+        setProfileFailure({ uid: user.uid, attempt: profileLoadAttempt });
       }
     }
 
@@ -556,7 +558,7 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.uid]);
+  }, [user?.uid, profileLoadAttempt]);
 
   useEffect(() => {
     if (!achievementCatalogCacheReady || !user?.uid) return undefined;
@@ -1036,11 +1038,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loadingProfile = Boolean(user?.uid) && profileReadyUid !== user.uid;
+  const profileLoadFailed = loadingProfile && profileFailure?.uid === user.uid;
+  const retryingProfileLoad = profileLoadFailed && profileFailure.attempt !== profileLoadAttempt;
   const value = useMemo(() => ({
     user,
     setUser,
     profile,
     loadingProfile,
+    profileLoadFailed,
+    retryingProfileLoad,
+    retryProfileLoad,
     setProfile,
     themePreference,
     loadingAuth,
@@ -1063,6 +1070,9 @@ export function AuthProvider({ children }) {
     user,
     profile,
     loadingProfile,
+    profileLoadFailed,
+    retryingProfileLoad,
+    retryProfileLoad,
     themePreference,
     loadingAuth,
     friends,
