@@ -11,8 +11,9 @@ import QuietButton from '@/components/onboarding/profile/QuietButton';
 import StepTitle from '@/components/onboarding/profile/StepTitle';
 import RingButton from '@/components/onboarding/RingButton';
 import StepScreen from '@/components/onboarding/StepScreen';
+import PillButton from '@/components/ui/PillButton';
 import { usePalette } from '@/hooks/usePalette';
-import { motion, pop } from '@/lib/onboarding/feel';
+import { pop } from '@/lib/onboarding/feel';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -24,6 +25,7 @@ const CARDS = [
 ];
 const NEXT_AFTER_MS = 2500;
 const SKIP_AFTER_MS = 2000;
+const DECK_OUT_MS = 180;
 
 function Dot({ isOn, reduceMotion }) {
   const colors = usePalette();
@@ -39,7 +41,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const [isDone, setIsDone] = useState(false);
   const [canPass, setCanPass] = useState(false); // "Next" without doing it
   const [canSkip, setCanSkip] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false); // the deck is on its way out
+  const [hasDeck, setHasDeck] = useState(true); // stays for a moment under the next card, on its way out
   const [stage, setStage] = useState(null);
   const moving = useRef(false);
   const card = CARDS[index];
@@ -58,7 +60,6 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
     setIndex(i);
     setIsDone(false);
     setCanPass(false);
-    setIsLeaving(false);
     moving.current = false;
   };
   const finish = () => {
@@ -72,20 +73,22 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
       onNext('finished');
       return;
     }
-    if (index > 0) {
-      show(index + 1);
-      return;
-    }
-    setIsLeaving(true);
-    globalThis.setTimeout(() => show(1), reduceMotion ? motion.reduced : 200);
+    show(index + 1);
   };
 
   const deck = useSharedValue(1);
-  useEffect(() => { if (isLeaving) deck.value = withTiming(0, { duration: reduceMotion ? motion.reduced : 200 }); }, [deck, isLeaving, reduceMotion]);
-  const deckStyle = useAnimatedStyle(() => ({ opacity: deck.value, transform: [{ scale: reduceMotion ? 1 : 0.92 + deck.value * 0.08 }] }));
+  const isDeckLeaving = index > 0;
+  useEffect(() => {
+    if (!isDeckLeaving) return undefined;
+    deck.value = withTiming(0, { duration: DECK_OUT_MS });
+    const timer = globalThis.setTimeout(() => setHasDeck(false), DECK_OUT_MS + 50);
+    return () => globalThis.clearTimeout(timer);
+  }, [deck, isDeckLeaving]);
+  const deckStyle = useAnimatedStyle(() => ({ opacity: deck.value, transform: [{ scale: reduceMotion ? 1 : 0.9 + deck.value * 0.1 }] }));
 
   const line = isDone ? card.done : card.prompt;
   const isNextUp = isDone || canPass;
+  const nextLabel = isLast ? 'Got it' : 'Next';
 
   return (
     <StepScreen
@@ -94,8 +97,10 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
         <View style={styles.footer}>
           <View style={styles.next}>
             {isNextUp ? (
-              <Arrive key={index} rise={10} duration={220}>
-                <RingButton label={isLast ? 'Got it' : 'Next'} ring={isDone} onPress={next} haptic="tap" testID="how-next" />
+              <Arrive key={`${index}-${isDone}`} rise={10} duration={220}>
+                {isDone
+                  ? <RingButton label={nextLabel} onPress={next} haptic="tap" testID="how-next" />
+                  : <PillButton label={nextLabel} variant="secondary" onPress={next} testID="how-next" />}
               </Arrive>
             ) : null}
           </View>
@@ -119,9 +124,9 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
           setStage((now) => now ?? { width, height });
         }}
       >
-        {stage && index === 0 ? (
-          <Animated.View style={[StyleSheet.absoluteFill, deckStyle]}>
-            <JoinDeck {...stage} active={active} onDone={finish} reduceMotion={reduceMotion} />
+        {stage && hasDeck ? (
+          <Animated.View pointerEvents={isDeckLeaving ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, deckStyle]}>
+            <JoinDeck {...stage} active={active && !isDeckLeaving} onDone={finish} reduceMotion={reduceMotion} />
           </Animated.View>
         ) : null}
         {stage && index > 0 ? (

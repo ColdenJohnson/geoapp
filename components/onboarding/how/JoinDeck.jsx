@@ -11,7 +11,7 @@ import Animated, {
 import { MediaPill } from '@/components/quests/MediaChrome';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
-import { medium, rigid } from '@/lib/onboarding/feel';
+import { medium, pop, rigid } from '@/lib/onboarding/feel';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -45,12 +45,14 @@ function Card({ index, x, gone, enter, width, height, stageWidth, reduceMotion }
     return {
       opacity: enter.value,
       transform: [
-        { translateY: place * 14 + (1 - enter.value) * (40 + index * 30) },
-        { rotate: `${place * (index % 2 ? 3 : -3)}deg` },
+        { translateX: place * (index % 2 ? 16 : -20) },
+        { translateY: place * 8 + (1 - enter.value) * (40 + index * 30) },
+        { rotate: `${place * (index % 2 ? 6 : -4)}deg` },
         { scale: 1 - place * 0.05 },
       ],
     };
   });
+  const shade = useAnimatedStyle(() => ({ opacity: isTop ? 0 : gone.value * 0.6 })); // joined: the others can wait
   const badge = useAnimatedStyle(() => ({ opacity: Math.max(gone.value, Math.min(1, Math.max(0, (x.value - 20) / 50))) }));
 
   return (
@@ -68,11 +70,13 @@ function Card({ index, x, gone, enter, width, height, stageWidth, reduceMotion }
           <IconSymbol name="camera.fill" size={20} color={colors.accentTextOn} weight="semibold" />
         </View>
       </View>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }, shade]} />
     </Animated.View>
   );
 }
 
 export default function JoinDeck({ width, height, active, onDone, reduceMotion }) {
+  const colors = usePalette();
   const x = useSharedValue(0);
   const gone = useSharedValue(0);
   const enter = useSharedValue(reduceMotion ? 1 : 0);
@@ -123,6 +127,11 @@ export default function JoinDeck({ width, height, active, onDone, reduceMotion }
     });
   const tap = Gesture.Tap().onEnd((_event, isDone) => { if (isDone) join(); });
 
+  const check = useAnimatedStyle(() => ({
+    opacity: gone.value > 0.4 ? 1 : 0,
+    transform: [{ scale: gone.value > 0.4 && !reduceMotion ? withSpring(1, pop) : 0.5 + (reduceMotion ? 0.5 : 0) }],
+  }));
+
   return (
     <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
       <View
@@ -147,6 +156,9 @@ export default function JoinDeck({ width, height, active, onDone, reduceMotion }
             reduceMotion={reduceMotion}
           />
         ))}
+        <Animated.View style={[styles.check, { backgroundColor: colors.accent }, check]}>
+          <IconSymbol name="checkmark" size={30} color={colors.accentTextOn} weight="bold" />
+        </Animated.View>
       </View>
     </GestureDetector>
   );
@@ -158,5 +170,6 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: space.s4, left: space.s4 },
   pill: { height: 36, paddingHorizontal: space.s4, justifyContent: 'center' },
   face: { position: 'absolute', left: space.s5, right: space.s5, bottom: space.s5, gap: space.s3 },
+  check: { zIndex: 9, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   camera: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });

@@ -152,6 +152,7 @@ export default function HandleStep({ onNext, onBack, flow, reduceMotion }) {
           testID="handle-input"
           accessibilityLabel="Your handle"
           autoFocus
+          keyboardAppearance={colors.scheme}
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="off"

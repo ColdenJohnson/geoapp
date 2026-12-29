@@ -39,6 +39,15 @@ function WhoPill({ label, style }) {
   );
 }
 
+// At rest the split's inner corners are square. A winner that fills the stage (`rest`: what is left of the other) gets round ones.
+function corners(isLeft, split, rest) {
+  'worklet';
+  const inner = radii.media * (1 - split) + split * Math.max(0, radii.card - rest);
+  const outer = radii.media + (radii.card - radii.media) * split;
+  const [left, right] = isLeft ? [outer, inner] : [inner, outer];
+  return { borderTopLeftRadius: left, borderBottomLeftRadius: left, borderTopRightRadius: right, borderBottomRightRadius: right };
+}
+
 // side 0 = your photo, on the left. The card moves from its place in the challenge to its half of the split as `split` goes 0 -> 1.
 function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }) {
   const colors = usePalette();
@@ -51,12 +60,9 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
     const h = interpolate(s, [0, 1], [cardHeight, height]);
     const left = interpolate(s, [0, 1], [centers[side].x - cardWidth / 2, isLeft ? 0 : width - paneWidth]);
     const top = interpolate(s, [0, 1], [centers[side].y - cardHeight / 2, 0]);
-    const inner = radii.media * (1 - s);
-    const outer = radii.media + (radii.card - radii.media) * s;
     return {
       width: w, height: h, left, top,
-      borderTopLeftRadius: isLeft ? outer : inner, borderBottomLeftRadius: isLeft ? outer : inner,
-      borderTopRightRadius: isLeft ? inner : outer, borderBottomRightRadius: isLeft ? inner : outer,
+      ...corners(isLeft, s, width - paneWidth),
       opacity: Math.min(1, enter.value * 2),
       transform: [
         { translateX: (1 - enter.value) * width * 0.9 },
@@ -71,7 +77,7 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
   const back = useAnimatedStyle(() => ({ opacity: isLeft || flip.value >= 0.5 ? 0 : 1 }));
   const edge = useAnimatedStyle(() => {
     const grow = Math.max(0, isLeft ? divider.value : -divider.value);
-    return { opacity: split.value * commitProgress(grow, width / 2) };
+    return { opacity: split.value * commitProgress(grow, width / 2), ...corners(isLeft, split.value, width / 2 - grow) };
   });
   const check = useAnimatedStyle(() => ({
     opacity: winner.value === side ? 1 : 0,
@@ -98,13 +104,13 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
 
 export default function SendAndVote({ width, height, isVote, active, onDone, reduceMotion }) {
   const colors = usePalette();
-  const cardWidth = Math.min(width * 0.44, (height - 56) * 0.66);
+  const cardWidth = Math.min(width * 0.49, (height - 72) * 0.68);
   const cardHeight = cardWidth * 1.4;
   const box = {
     width, height, cardWidth, cardHeight,
     centers: [
-      { x: width / 2 - cardWidth * 0.55, y: height / 2 + 12 },
-      { x: width / 2 + cardWidth * 0.55, y: height / 2 - 12 },
+      { x: width / 2 - cardWidth * 0.49, y: height / 2 + 6 },
+      { x: width / 2 + cardWidth * 0.49, y: height / 2 - 30 },
     ],
   };
   const from = { x: box.centers[0].x, y: box.centers[0].y + cardHeight / 2 };

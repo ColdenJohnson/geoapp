@@ -80,6 +80,7 @@ export default function NameStep({ onNext, flow, reduceMotion }) {
           testID="name-input"
           accessibilityLabel="Your name"
           autoFocus
+          keyboardAppearance={colors.scheme}
           autoCapitalize="words"
           autoCorrect={false}
           textContentType="name"

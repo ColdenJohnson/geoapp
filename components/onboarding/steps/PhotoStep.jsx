@@ -18,8 +18,10 @@ import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { light } from '@/lib/onboarding/feel';
 import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
-import { space } from '@/theme/tokens';
+import { sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
+
+const NAME_ROOM = 74; // under the photo, for the name and handle
 
 const TITLES = {
   examples: { heading: 'Put a face to it', accentWord: 'face', sub: 'So friends know it’s really you.' },
@@ -66,7 +68,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
       });
   };
 
-  const size = stage ? Math.round(Math.min(stage.width * 0.65, stage.height - space.s12)) : 0;
+  const size = stage ? Math.round(Math.min(stage.width * 0.68, Math.max(160, stage.height - NAME_ROOM * 2))) : 0;
   const name = flow.get('name') || profile?.display_name;
   const handle = flow.get('handle') || profile?.handle;
   // While a finger is on the photo, everything but the photo steps back.
@@ -91,11 +93,16 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
               <QuietButton label="Pick another" onPress={() => pick(source.current)} testID="photo-another" />
             </>
           ) : null}
-          {mode === 'done' ? <RingButton label="Continue" onPress={() => onNext('added')} testID="photo-next" /> : null}
+          {mode === 'done' ? (
+            <>
+              <RingButton label="Continue" onPress={() => onNext('added')} testID="photo-next" />
+              <View style={styles.noButton} />
+            </>
+          ) : null}
         </Animated.View>
       )}
     >
-      <Animated.View style={aside}><StepTitle {...TITLES[mode]} /></Animated.View>
+      <Animated.View style={aside}><StepTitle {...TITLES[mode]} style={styles.title} /></Animated.View>
       <View
         testID="photo-stage"
         style={styles.stage}
@@ -121,10 +128,8 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
           />
         ) : null}
         {stage && !photo && mode === 'done' ? <PhotoCircle uri={flow.get('photoUri')} size={size} pop /> : null}
-      </View>
-      <View style={styles.person}>
-        {mode === 'done' ? (
-          <Arrive delay={260} rise={12} duration={260} style={styles.person}>
+        {stage && mode === 'done' ? (
+          <Arrive delay={260} rise={12} duration={260} style={[styles.person, { top: (stage.height + size) / 2 + space.s4 }]}>
             <Text numberOfLines={1} style={[type.displayL, { color: colors.text }]}>{name || handle}</Text>
             {handle ? <Text numberOfLines={1} style={[type.body, { color: colors.textMuted }]}>{`@${handle}`}</Text> : null}
           </Arrive>
@@ -139,5 +144,8 @@ const styles = StyleSheet.create({
   error: { textAlign: 'center' },
   // Out to the edges of the screen, past StepScreen's padding.
   stage: { flex: 1, minHeight: 240, marginHorizontal: -space.s6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  person: { minHeight: 62, alignItems: 'center' },
+  person: { position: 'absolute', left: space.s6, right: space.s6, alignItems: 'center' },
+  // The photo stays where it is from one state to the next.
+  title: { minHeight: 76 },
+  noButton: { height: sizes.iconButton },
 });

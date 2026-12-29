@@ -13,6 +13,7 @@ export default function StepTitle({ heading, accentWord, sub, align = 'left', st
   const colors = usePalette();
   const [shown, setShown] = useState({ heading, accentWord, sub });
   const isLeaving = shown.heading !== heading;
+  const line = isLeaving ? shown.sub : sub; // a new line under the same heading just replaces the old one
 
   useEffect(() => {
     if (!isLeaving) return undefined;
@@ -28,9 +29,9 @@ export default function StepTitle({ heading, accentWord, sub, align = 'left', st
         exiting={isLeaving}
         style={[type.displayXL, { color: colors.text, textAlign: align }]}
       />
-      {shown.sub ? (
-        <Arrive key={shown.sub} delay={wordsDuration(shown.heading) + 60}>
-          <Text style={[type.body, styles.sub, { color: colors.textMuted, textAlign: align }, isLeaving && styles.gone]}>{shown.sub}</Text>
+      {line ? (
+        <Arrive key={line} delay={line === shown.sub ? wordsDuration(shown.heading) + 60 : 0}>
+          <Text style={[type.body, styles.sub, { color: colors.textMuted, textAlign: align }, isLeaving && styles.gone]}>{line}</Text>
         </Arrive>
       ) : null}
     </View>
