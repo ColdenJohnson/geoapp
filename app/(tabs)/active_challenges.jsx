@@ -481,6 +481,10 @@ export default function ActiveChallengesScreen() {
     setQueueMode('all');
     setQuestSearchInput('');
     setSearchOpen(false);
+    // On top even if it was skipped earlier this session.
+    const skipped = SESSION_DEFERRED_CHALLENGE_PIN_IDS.indexOf(FIRST_QUEST_ID);
+    if (skipped !== -1) SESSION_DEFERRED_CHALLENGE_PIN_IDS.splice(skipped, 1);
+    setChallenges((prev) => pinChallengedFirst(prev, SESSION_DEFERRED_CHALLENGE_PIN_IDS));
   }, [isTourHere]);
   useEffect(() => {
     if (!isTourHere || hasFirstQuest) return undefined;
