@@ -108,7 +108,7 @@ it('gives the accepted code a moment, and goes straight on if the profile was qu
   await view('pre', 'code');
   await move('resolving', null, 300);
   expect(screen.getByText('code true')).toBeTruthy();
-  await move('post', 'handle', 800);
+  await move('post', 'handle', 1100);
   expect(screen.getByText('handle true')).toBeTruthy();
   expect(screen.queryByText('resolving gate')).toBeNull();
 });

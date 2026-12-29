@@ -26,7 +26,8 @@ const BRIGHT = ['video', 'login'];
 const SHEETS = ['number', 'code']; // slide over the login page, which stays as a strip on top
 const STRIP = 64;
 const SHEET_IN_MS = 400;
-const CODE_ACCEPTED_MS = 500; // let "You're in" finish: signing in moves the flow on at once
+const BEHIND_DIM = 0.6; // the login page behind it: 40%
+const CODE_ACCEPTED_MS = 750; // let "You're in" finish: signing in moves the flow on at once
 const FADE_OUT_MS = 320; // the whole overlay, into the app
 
 // The step on screen lags behind the current step while the old one leaves.
@@ -75,13 +76,17 @@ function Sheet({ leaving, reduceMotion, top, children }) {
   const animated = useAnimatedStyle(() => (reduceMotion
     ? { opacity: shown.value }
     : { transform: [{ translateY: (1 - shown.value) * height.value }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: shown.value * BEHIND_DIM }));
   return (
-    <Animated.View
-      onLayout={(event) => { height.value = event.nativeEvent.layout.height; }}
-      style={[styles.sheet, { top, backgroundColor: colors.canvas }, animated]}
-    >
-      {children}
-    </Animated.View>
+    <>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }, dim]} />
+      <Animated.View
+        onLayout={(event) => { height.value = event.nativeEvent.layout.height; }}
+        style={[styles.sheet, { top, backgroundColor: colors.canvas, borderColor: colors.border }, animated]}
+      >
+        {children}
+      </Animated.View>
+    </>
   );
 }
 
@@ -158,7 +163,9 @@ function Overlay({ target }) {
   const under = (isSheet && 'login') || (id === 'notif' && 'video') || null;
   const slot = (stepId, props) => <StepSlot id={stepId} reduceMotion={reduceMotion} {...props} />;
   const isFading = leaving && (!target || (id === 'notif' && target === 'video'));
-  const isSheetLeaving = leaving && !SHEETS.includes(target);
+  // Back to the login page: the sheet slides down. Signed in: both fade, so the login page doesn't show up again.
+  const isSheetLeaving = leaving && target === 'login';
+  const isSignedIn = isSheet && leaving && Boolean(target) && target !== 'login' && !SHEETS.includes(target);
 
   const layers = [];
   if (under) {
@@ -199,7 +206,9 @@ function Overlay({ target }) {
       accessibilityViewIsModal
       testID={`onb-${id}`}
     >
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>{layers}</View>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
+        <Fade out={isSignedIn} duration={motion.leave} style={StyleSheet.absoluteFill}>{layers}</Fade>
+      </View>
     </Fade>
   );
 }
@@ -225,7 +234,7 @@ export default function OnboardingHost() {
 
 const styles = StyleSheet.create({
   sheet: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden',
+    position: 'absolute', left: 0, right: 0, bottom: -1, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth,
     borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card,
   },
 });
