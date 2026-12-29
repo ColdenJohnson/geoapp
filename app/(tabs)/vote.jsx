@@ -121,7 +121,7 @@ export default function GlobalVoteScreen() {
   let body;
   if (balance === 0) {
     body = (
-      <View style={styles.centered} testID="vote-locked">
+      <View style={[styles.centered, { paddingBottom: tabBarInset }]} testID="vote-locked">
         <View style={styles.lockedCopy}>
           <Text style={[type.displayL, styles.lockedText]}>We don’t do doomscrolling here.</Text>
           <Text style={[type.body, styles.lockedHint]}>Touch some grass. Challenge a friend. Create!</Text>
