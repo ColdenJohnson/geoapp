@@ -26,7 +26,7 @@ function Banner({ title, body, photo }) {
   useEffect(() => {
     shown.value = reduceMotion ? withTiming(1, { duration: motion.reduced }) : withSequence(
       withSpring(1, DROP),
-      withDelay(SHOWN_MS - 1100, withTiming(0, { duration: motion.leave })),
+      withDelay(SHOWN_MS - 800, withTiming(0, { duration: motion.leave })),
     );
   }, [reduceMotion, shown]);
   const animated = useAnimatedStyle(() => ({

@@ -21,6 +21,7 @@ import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const FRAME_MS = 16;
+const LAST_MS = 80; // from here the still of the last frame covers the film, because the video view goes blank when it ends
 const STALLED_MS = 4000;
 const SKIP_SHOWN_MS = 3000;
 const FADE_MS = 180; // skipping: the picture fades to the login page's color
@@ -64,6 +65,7 @@ function Film({ video, variant, active, onNext }) {
   const screenReader = useScreenReader();
   const foreground = useForeground();
   const [started, setStarted] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
   const player = useVideoPlayer(video.source, (p) => { p.loop = false; p.audioMixingMode = 'doNotMix'; });
@@ -113,6 +115,7 @@ function Film({ video, variant, active, onNext }) {
       if (now > 0) {
         setStarted(true);
         playCues(now);
+        if (player.duration && now >= player.duration * 1000 - LAST_MS) setAtEnd(true);
       }
     }, FRAME_MS);
     const stalled = globalThis.setTimeout(() => { if (!player.currentTime) latest.current.leave('error'); }, STALLED_MS);
@@ -149,9 +152,9 @@ function Film({ video, variant, active, onNext }) {
   const canSkip = showSkip || screenReader;
   return (
     <View style={styles.fill}>
-      {/* Decoded here, so the login page can start from it without a gap. */}
-      <Image source={video.end} style={styles.hidden} />
       <VideoView player={player} nativeControls={false} contentFit="cover" style={StyleSheet.absoluteFill} />
+      {/* Decoded here, so the login page can start from it without a gap. */}
+      <Image source={video.end} fadeDuration={0} resizeMode="cover" style={[styles.poster, { opacity: atEnd ? 1 : 0 }]} testID="video-end" />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={() => setShowSkip(true)}
@@ -159,10 +162,10 @@ function Film({ video, variant, active, onNext }) {
         testID="video-tap"
       />
       <View pointerEvents="box-none" style={[styles.controls, { bottom: Math.max(insets.bottom, space.s4) + space.s2 }]}>
-        <Control shown={started} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
+        <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
           <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
         </Control>
-        <Control shown={canSkip} accessibilityLabel="Skip video" onPress={() => leave('skipped')} testID="video-skip">
+        <Control shown={canSkip && !atEnd} accessibilityLabel="Skip video" onPress={() => leave('skipped')} testID="video-skip">
           <View style={styles.skip}>
             <Animated.Text style={[type.label, { color: colors.text }]}>Skip</Animated.Text>
             <IconSymbol name="chevron.right" size={12} color={colors.text} />
@@ -212,7 +215,6 @@ export default function VideoStep({ active, onNext, reduceMotion }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  hidden: { position: 'absolute', width: '100%', height: '100%', opacity: 0 },
   poster: { position: 'absolute', width: '100%', height: '100%' },
   controls: { position: 'absolute', left: space.s5, right: space.s5, flexDirection: 'row', justifyContent: 'space-between' },
   control: { minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
