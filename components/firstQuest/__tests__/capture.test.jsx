@@ -125,7 +125,7 @@ describe('camera', () => {
 describe('vote', () => {
   it('explains the first vote, then moves on to the quest page', async () => {
     const screen = show(<VoteNow />, tour('vote'));
-    expect(screen.getByText('Make the better photo bigger')).toBeTruthy();
+    expect(screen.getByText('Swipe to make the best one bigger')).toBeTruthy();
     fireEvent.press(screen.getByTestId('pick'));
     fireEvent.press(screen.getByTestId('pick'));
     await settle(400);
