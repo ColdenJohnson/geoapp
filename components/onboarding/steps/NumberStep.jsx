@@ -1,17 +1,20 @@
-// STUB: APP-A replaces this.
 import React from 'react';
-import RingButton from '@/components/onboarding/RingButton';
-import StepScreen from '@/components/onboarding/StepScreen';
+import Legal from '@/components/onboarding/auth/Legal';
+import NumberForm from '@/components/onboarding/auth/NumberForm';
 
-export default function NumberStep({ onNext, onBack }) {
+export default function NumberStep({ active, onNext, onBack }) {
   return (
-    <StepScreen
+    <NumberForm
       testID="step-number"
+      active={active}
+      mode="signin"
       heading="What’s your number?"
       accentWord="number"
       sub="We’ll text you a code."
+      buttonLabel="Text me"
+      onSent={() => onNext('sent')}
       onBack={onBack}
-      footer={<RingButton label="Text me" onPress={() => onNext('sent')} testID="number-next" />}
+      legal={<Legal />}
     />
   );
 }
