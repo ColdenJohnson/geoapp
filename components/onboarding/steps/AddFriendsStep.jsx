@@ -198,12 +198,16 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
     </>
   );
 
+  let sub = 'Pick at least one. More is better.';
+  if (nobody) sub = 'Nobody to add yet. Search a handle, or bring your own friends next.';
+  if (status === 'failed') sub = undefined;
+
   return (
     <StepScreen
       testID="step-add_friends"
       heading={nobody && !invitedBy.length ? 'You’re early' : 'Add your friends'}
       accentWord={nobody && !invitedBy.length ? 'early' : 'friends'}
-      sub={nobody ? 'Nobody to add yet. Search a handle, or bring your own friends next.' : 'Pick at least one. More is better.'}
+      sub={sub}
       keyboard={active && !codeOpen}
       footer={footer}
     >

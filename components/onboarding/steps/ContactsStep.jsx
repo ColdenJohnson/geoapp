@@ -51,6 +51,7 @@ const LOOK_MS = 1500; // at least one full ring, also when the answer is instant
 const PHOTOS_MS = 1200;
 const FOUND_MS = 1900;
 const EARLY_MS = 2800; // a sentence to read
+const EARLY_SHORT_MS = 1600;
 
 export default function ContactsStep({ onNext, flow }) {
   const colors = usePalette();
@@ -114,12 +115,17 @@ export default function ContactsStep({ onNext, flow }) {
     }
     const { status } = await getNotifications().catch(() => ({}));
     if (gone.current) return;
-    const text = `You’re early.${status === 'granted' ? ' We’ll tell you when someone you know joins.' : ''}`;
+    const willTell = status === 'granted';
+    if (!willTell && !people.items.length) { // add friends opens with the same words, and what to do about it
+      finish.current();
+      return;
+    }
+    const text = `You’re early.${willTell ? ' We’ll tell you when someone you know joins.' : ''}`;
     setFound({ people: [], text, accent: 'early' });
     setStage('early');
     soft();
     AccessibilityInfo.announceForAccessibility(text);
-    later(finish.current, EARLY_MS);
+    later(finish.current, willTell ? EARLY_MS : EARLY_SHORT_MS);
   };
 
   const cards = useMemo(() => ({ ...context, leaving: context.leaving || stage !== 'idle' }), [context, stage]);

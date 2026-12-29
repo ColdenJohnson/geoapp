@@ -143,7 +143,7 @@ export default function Orbit({ uri, name, stage = 'idle', people = [], photoSiz
         <Seat key={seat.angle} seat={seat} index={index} scale={scale} person={stage === 'found' ? people[index] : null} open={early || (stage === 'found' && !people[index])} />
       ))}
       <View style={[StyleSheet.absoluteFill, styles.center]}>
-        <PhotoCircle uri={uri} name={name} size={photoSize} />
+        <PhotoCircle uri={uri} name={name || '?'} size={photoSize} />
       </View>
     </View>
   );

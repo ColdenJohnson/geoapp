@@ -82,7 +82,7 @@ describe('contacts', () => {
 
   it.each([['granted', 'You’re early. We’ll tell you when someone you know joins.'], ['denied', 'You’re early.']])(
     'promises to tell only if notifications are allowed: %s', async (status, text) => {
-      suggest([]);
+      suggest([person('kai', { reason: 'active' })]);
       getNotifications.mockResolvedValue({ status });
       await show(ContactsStep);
       await press('primer-loud');
@@ -90,6 +90,16 @@ describe('contacts', () => {
       expect(screen.getByLabelText(text)).toBeTruthy();
     },
   );
+
+  it('nobody at all and nothing to promise: leaves “You’re early” to add friends', async () => {
+    suggest([]);
+    getNotifications.mockResolvedValue({ status: 'denied' });
+    await show(ContactsStep);
+    await press('primer-loud');
+    await wait(1500);
+    expect(screen.queryByLabelText(/early/)).toBeNull();
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
 
   it('limited access counts as access', async () => {
     suggest([]);
