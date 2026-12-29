@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Channels from '@/components/onboarding/friends/Channels';
 import ContactRow from '@/components/onboarding/friends/ContactRow';
+import FooterFade from '@/components/onboarding/friends/FooterFade';
 import SearchField from '@/components/onboarding/friends/SearchField';
 import Tickets, { TICKETS } from '@/components/onboarding/friends/Tickets';
 import { useMe } from '@/components/onboarding/friends/useMe';
@@ -23,6 +24,7 @@ import { getContacts, requestContacts } from '@/lib/onboarding/permissions';
 import { radii, sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
+const SMALL_PHONE = 860;
 const COPIED_MS = 1800;
 const OFFLINE = 'No connection. Try again when you’re back online.';
 const HAS_ACCESS = ['granted', 'limited'];
@@ -180,6 +182,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
 
   const footer = isTyping ? null : (
     <>
+      <FooterFade />
       {problem ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.centered, { color: colors.danger }]}>{problem}</Text> : null}
       <Channels onPress={handleChannel} withMessages={withMessages} copied={copied} />
       {hasInvited ? <RingButton label="Continue" onPress={handleContinue} testID="invite-next" /> : (
@@ -194,6 +197,8 @@ export default function InviteStep({ onNext, onSkip, flow }) {
   let counter = `${Math.min(names.length, TICKETS)} of ${TICKETS} invited`;
   if (!names.length && composers.length) counter = 'Link ready to send';
   const canSee = HAS_ACCESS.includes(status);
+  // On small phones the contacts matter more, and Messages shows the text anyway.
+  const showsPreview = height >= SMALL_PHONE || !canSee;
 
   return (
     <StepScreen
@@ -223,12 +228,16 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     >
       <View style={styles.header}>
         <Tickets names={names} />
-        <Text accessibilityLiveRegion="polite" style={[type.label, styles.centered, { color: colors.textMuted }]}>{counter}</Text>
-        <View style={[styles.preview, { backgroundColor: colors.surface }]}>
-          <Text style={[type.meta, { color: colors.textMuted }]}>They’ll get</Text>
-          <Text style={[type.body, { color: colors.text }]}>{inviteText(link?.url || '').trim()}</Text>
-          {link ? <Text style={[type.meta, { color: colors.textMuted }]}>{`Your code: ${link.code}`}</Text> : null}
+        <View>
+          <Text accessibilityLiveRegion="polite" style={[type.label, styles.centered, { color: colors.textMuted }]}>{counter}</Text>
+          {link ? <Text style={[type.meta, styles.centered, { color: colors.textMuted }]}>{`Your code: ${link.code}`}</Text> : null}
         </View>
+        {showsPreview ? (
+          <View style={[styles.preview, { backgroundColor: colors.surface }]}>
+            <Text style={[type.meta, { color: colors.textMuted }]}>They’ll get</Text>
+            <Text style={[type.body, { color: colors.text }]}>{inviteText(link?.url || '').trim()}</Text>
+          </View>
+        ) : null}
         {status && !canSee ? (
           <View style={[styles.access, { backgroundColor: colors.surface }]}>
             <Text style={[type.bodyStrong, styles.fill, { color: colors.text }]}>Allow contacts to pick from your list</Text>

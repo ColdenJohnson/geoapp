@@ -1,6 +1,7 @@
 // Friends of the people who were just added. Nothing is required here.
 import React, { useEffect, useRef, useState } from 'react';
 
+import FooterFade from '@/components/onboarding/friends/FooterFade';
 import PeopleGrid from '@/components/onboarding/friends/PeopleGrid';
 import { sendRequests } from '@/components/onboarding/friends/sendRequests';
 import { useMe } from '@/components/onboarding/friends/useMe';
@@ -46,12 +47,15 @@ export default function WhoElseStep({ onNext, onViewed, preload, flow }) {
       accentWord="else"
       sub="Based on who you just added."
       footer={(
-        <RingButton
-          label={picks.size ? `Add ${picks.size} more` : 'Continue'}
-          loading={sending}
-          onPress={handleContinue}
-          testID="who-else-next"
-        />
+        <>
+          <FooterFade />
+          <RingButton
+            label={picks.size ? `Add ${picks.size} more` : 'Continue'}
+            loading={sending}
+            onPress={handleContinue}
+            testID="who-else-next"
+          />
+        </>
       )}
     >
       <PeopleGrid
@@ -59,7 +63,7 @@ export default function WhoElseStep({ onNext, onViewed, preload, flow }) {
         selected={picks}
         onToggle={toggle}
         onSelectAll={(on) => setAll(on ? items.map((item) => item.uid) : [])}
-        columns={2}
+        columns={items.length === 3 ? 3 : 2}
       />
     </StepScreen>
   );

@@ -5,6 +5,7 @@ import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import Avatar, { userLabel } from '@/components/friends/Avatar';
 import Arrive from '@/components/onboarding/Arrive';
 import CrewBar from '@/components/onboarding/friends/CrewBar';
+import FooterFade from '@/components/onboarding/friends/FooterFade';
 import InviteCodeSheet from '@/components/onboarding/friends/InviteCodeSheet';
 import InvitedBy from '@/components/onboarding/friends/InvitedBy';
 import Orbit from '@/components/onboarding/friends/Orbit';
@@ -184,6 +185,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
 
   const footer = isTyping ? null : (
     <>
+      <FooterFade />
       {status !== 'loading' && shown.length ? <CrewBar count={picked.length + invitedBy.length} /> : null}
       <RingButton
         label={label}

@@ -81,8 +81,8 @@ export default function Tickets({ names }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.s3 },
   slot: { flex: 1 },
-  ticket: { height: 88, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: NOTCH },
-  notch: { position: 'absolute', top: 36, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2 },
+  ticket: { height: 80, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: NOTCH },
+  notch: { position: 'absolute', top: 32, width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2 },
   left: { left: -NOTCH / 2 },
   right: { right: -NOTCH / 2 },
   number: { fontFamily: displayFonts.black, fontSize: 34 },
