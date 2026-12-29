@@ -17,19 +17,25 @@ jest.mock('expo-router', () => {
     replace: jest.fn(),
     back: jest.fn(),
     canGoBack: jest.fn(() => true),
+    canDismiss: jest.fn(() => false),
+    dismissTo: jest.fn(),
+    setParams: jest.fn(),
   };
   const navigationMock = { setOptions: jest.fn(), addListener: jest.fn(() => jest.fn()) };
+
+  const navigationRefMock = { getCurrentRoute: jest.fn(() => undefined) };
 
   return {
     useRouter: () => routerMock,
     useRootNavigationState: jest.fn(() => ({ key: 'mock-root' })),
+    useNavigationContainerRef: () => navigationRefMock,
     router: routerMock,
     useLocalSearchParams: jest.fn(() => ({})),
     usePathname: jest.fn(() => '/'),
     useNavigation: () => navigationMock,
     Redirect: () => null,
     Stack: ({ children }) => <>{children}</>,
-    __mocks__: { routerMock },
+    __mocks__: { routerMock, navigationRefMock },
   };
 });
 
@@ -214,6 +220,7 @@ jest.mock('expo-notifications', () => {
     getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExpoPushToken-mock' })),
     setNotificationChannelAsync: jest.fn(async () => {}),
     getLastNotificationResponseAsync: jest.fn(async () => null),
+    clearLastNotificationResponseAsync: jest.fn(async () => {}),
     addNotificationReceivedListener: jest.fn((cb) => {
       receivedListeners.push(cb);
       return { remove: jest.fn() };

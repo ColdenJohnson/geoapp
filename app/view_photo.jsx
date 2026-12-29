@@ -193,9 +193,9 @@ export default function ViewPhotoScreen() {
     if (!photoSourceSettled || loading || !selectedPhotoId || selectedPhoto) {
       return;
     }
-    showToast('Photo unavailable.', 2500);
+    showGlobalToast('Photo unavailable.', 2500); // outlives this screen
     goBackOrHome(router);
-  }, [loading, photoSourceSettled, router, selectedPhoto, selectedPhotoId, showToast]);
+  }, [loading, photoSourceSettled, router, selectedPhoto, selectedPhotoId]);
 
   // One reaction per photo: `emoji` replaces yours, null removes it. Optimistic; on failure it rolls back
   // only if nobody (a later tap) has changed the reaction since, like the feed does.

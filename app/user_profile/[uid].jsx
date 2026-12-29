@@ -12,6 +12,7 @@ import {
   removeFriend,
   requestFriend,
 } from '@/lib/api';
+import { refreshActivityUnread } from '@/lib/activity';
 import { openPhotoInstant } from '@/lib/navigation';
 import { usePalette } from '@/hooks/usePalette';
 import AchievementsRow from '@/components/profile/AchievementsRow';
@@ -54,6 +55,7 @@ export default function PublicUserProfileScreen() {
     friendRequests,
     achievementCatalog,
     refreshFriends,
+    refreshFriendRequests,
     applyUploadResult,
   } = useContext(AuthContext);
   const [profileData, setProfileData] = useState(null);
@@ -80,6 +82,11 @@ export default function PublicUserProfileScreen() {
   useEffect(() => {
     setOptimisticFriendshipStatus(null);
   }, [targetUid]);
+
+  // Opened from a friend request push, the request is newer than our list; without it the button says Add.
+  useEffect(() => {
+    if (targetUid) refreshFriendRequests({ force: true });
+  }, [refreshFriendRequests, targetUid]);
 
   const loadProfileData = useCallback(async ({ silent = false } = {}) => {
     if (!targetUid) {
@@ -203,6 +210,7 @@ export default function PublicUserProfileScreen() {
         return;
       }
       void applyUploadResult?.(response);
+      refreshActivityUnread({ force: true }); // the request was what lit the Profile dot
       await refreshFriends({ force: true });
     } finally {
       setFriendActionBusy(false);

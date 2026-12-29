@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Share,
   StyleSheet,
   Text,
@@ -19,6 +20,7 @@ import ScreenHeader from '@/components/ui/ScreenHeader';
 import { usePalette } from '@/hooks/usePalette';
 import { buildDailyPromptShareCardUrl, fetchDailyPromptResults } from '@/lib/api';
 import { getAuthHeader, PUBLIC_WEB_URL } from '@/lib/apiClient';
+import { showGlobalToast } from '@/lib/globalToast';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -66,33 +68,40 @@ export default function DailyPromptResultsScreen() {
       const cardUrl = buildDailyPromptShareCardUrl(String(challengeId));
       const headers = await getAuthHeader();
       const localUri = `${FileSystem.cacheDirectory}daily-prompt-share-${challengeId}.png`;
-      await FileSystem.downloadAsync(cardUrl, localUri, { headers });
+      const download = await FileSystem.downloadAsync(cardUrl, localUri, { headers });
+      if (download?.status !== 200) throw new Error(`Share card failed with status ${download?.status}`);
       const label = placeLabelFor(slide.place).replace(' Place', '') || 'Ranked';
-      await Share.share({
-        url: localUri,
-        message: `${label} place on SideQuest today. can u beat me? ${PUBLIC_WEB_URL}`,
-      });
+      // iOS: the image alone, because Instagram's share extension takes images and can go missing when text comes
+      // along. Android's Share ignores `url`, so it gets the caption.
+      await Share.share(Platform.OS === 'ios'
+        ? { url: localUri }
+        : { message: `${label} place on SideQuest today. can u beat me? ${PUBLIC_WEB_URL}` });
     } catch (error) {
       console.warn('Failed to share daily prompt result', error);
+      showGlobalToast("Couldn't make your share image. Try again.", 2500);
     } finally {
       setSharingId(null);
     }
   }, [challengeId, sharingId]);
 
+  const viewerId = data?.viewer?._id;
   const renderSlide = useCallback(({ item }) => {
+    const shareButton = (
+      <PillButton
+        label="Share"
+        icon="square.and.arrow.up"
+        onPress={() => handleShare(item)}
+        loading={!!sharingId}
+        style={styles.shareButton}
+      />
+    );
     if (item.kind === 'final') {
       return (
         <View style={[styles.slide, styles.finalSlide]}>
           <Image source={{ uri: item.file_url }} style={styles.finalImage} contentFit="cover" />
           <Text style={styles.finalPlaceText}>You finished in {placeLabelFor(item.place).replace(' Place', '')} place.</Text>
           <Text style={styles.blurbText}>{item.blurb}</Text>
-          <PillButton
-            label="Share"
-            icon="square.and.arrow.up"
-            onPress={() => handleShare(item)}
-            loading={!!sharingId}
-            style={styles.shareButton}
-          />
+          {shareButton}
         </View>
       );
     }
@@ -112,9 +121,11 @@ export default function DailyPromptResultsScreen() {
         </View>
         <Text style={styles.username}>{item.handle ? `@${item.handle}` : 'anon'}</Text>
         <Text style={[styles.placeText, color ? { color } : null]}>{placeLabelFor(item.place)}</Text>
+        {/* Your own photo: the last slide has Share too, but the winner lands here first. */}
+        {viewerId && item._id === viewerId ? shareButton : null}
       </View>
     );
-  }, [colors, handleShare, sharingId, styles]);
+  }, [colors, handleShare, sharingId, styles, viewerId]);
 
   return (
     <View style={styles.safe}>

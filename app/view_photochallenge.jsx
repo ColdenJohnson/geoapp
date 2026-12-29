@@ -24,7 +24,8 @@ import {
   writePinMetaCache,
   writePinPhotosCache,
 } from '@/lib/pinChallengeCache';
-import { claimNavigation } from '@/lib/navigation';
+import { showGlobalToast } from '@/lib/globalToast';
+import { claimNavigation, goBackOrHome } from '@/lib/navigation';
 import { isPendingPinId, useResolvedPinId } from '@/lib/optimisticPins';
 import {
   subscribeUploadQueue,
@@ -341,8 +342,8 @@ export default function ViewPhotoChallengeScreen() {
         if (!challenge) {
           // Never pop a screen stacked above us (e.g. the photo opened on top of this quest).
           if (isFocusedRef.current) {
-            showToast('This quest is unavailable.', 2500);
-            router.back();
+            showGlobalToast('This quest is unavailable.', 2500); // outlives this screen
+            goBackOrHome(router);
           }
           return;
         }
@@ -376,7 +377,7 @@ export default function ViewPhotoChallengeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [pinId, router, showToast]);
+  }, [pinId, router]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

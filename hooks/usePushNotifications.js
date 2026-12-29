@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { useRootNavigationState, useRouter } from 'expo-router';
+import { useNavigationContainerRef, useRouter } from 'expo-router';
 
 import { logNotificationEvent, registerPushToken } from '@/lib/api';
-import { buildViewPhotoChallengePhotoRoute } from '@/lib/navigation';
+import { buildNavigationTarget } from '@/lib/notificationTargets';
+import { expirePinCaches } from '@/lib/pinChallengeCache';
 
 // Show alerts/sounds/badges when a notification arrives in the foreground.
 Notifications.setNotificationHandler({
@@ -77,62 +78,15 @@ export async function ensurePushRegistration(user) {
   return expoPushToken;
 }
 
-const ROUTABLE_PATHS = new Set([
-  '/',
-  '/(tabs)/active_challenges',
-  '/(tabs)/vote',
-  '/(tabs)/profile',
-  '/view_photochallenge',
-  '/view_photochallenge/[pinId]/view_photo/[photoId]',
-  '/user_profile/[uid]',
-  '/friends',
-  '/edit_profile',
-  '/upload',
-  '/enter_message',
-  '/daily_prompt_results',
-]);
+// Survives remounts: a cold-start tap arrives both as an event and as the "last response".
+let lastHandledId = null;
 
-function normalizeRoute(route) {
-  if (typeof route !== 'string' || route.length === 0) return null;
-  return route.startsWith('/') ? route : `/${route}`;
-}
-
-function buildNavigationTarget(data) {
-  const normalizedRoute = normalizeRoute(data?.route);
-  if (!normalizedRoute || !ROUTABLE_PATHS.has(normalizedRoute)) {
-    console.log('[push][client] Ignoring notification without a routable target', data);
-    return null;
-  }
-
-  const pinId = data?.pinId != null ? `${data.pinId}` : null;
-  const photoId = data?.photoId != null ? `${data.photoId}` : null;
-  if (normalizedRoute === '/view_photochallenge' && pinId && photoId) {
-    return buildViewPhotoChallengePhotoRoute({ pinId, photoId });
-  }
-
-  const params = {};
-  if (pinId != null) {
-    params.pinId = pinId;
-  }
-  if (data?.uid != null) {
-    params.uid = `${data.uid}`;
-  }
-  if (data?.challengeId != null) {
-    params.challengeId = `${data.challengeId}`;
-  }
-  if (data?.scope != null) {
-    params.scope = `${data.scope}`; // Quests tab: which segment to open (daily quest pushes)
-  }
-
-  return { pathname: normalizedRoute, params };
-}
-
-export function usePushNotifications(user) {
+// `ready`: signed in and past the splash and sign-up gates, so the screens exist. A tap waits for it.
+export function usePushNotifications(user, { ready = true } = {}) {
   const lastRegisteredToken = useRef(null);
   const router = useRouter();
-  const rootNavigationState = useRootNavigationState();
-  const [pendingInitialResponse, setPendingInitialResponse] = useState(null);
-  const navigationReady = Boolean(rootNavigationState?.key);
+  const navigationRef = useNavigationContainerRef();
+  const [pendingResponse, setPendingResponse] = useState(null);
   const userUid = user?.uid ?? null;
 
   const emitNotificationEvent = useCallback(
@@ -154,8 +108,14 @@ export function usePushNotifications(user) {
     [userUid]
   );
 
-  const handleNotificationResponse = useCallback(
-    (response) => {
+  const openNotification = useCallback(
+    async (response) => {
+      const id = response?.notification?.request?.identifier;
+      if (id && id === lastHandledId) return;
+      lastHandledId = id;
+      // Otherwise the next sign-in or reload would open it again.
+      Notifications.clearLastNotificationResponseAsync().catch(() => {});
+
       emitNotificationEvent('opened', response);
       const navTarget = buildNavigationTarget(
         response?.notification?.request?.content?.data || response?.notification?.request?.content
@@ -163,13 +123,26 @@ export function usePushNotifications(user) {
       if (!navTarget) return;
 
       try {
-        router.push(navTarget);
+        // The push is about something newer than what's cached (up to 12h old).
+        if (navTarget.params.pinId) await expirePinCaches(navTarget.params.pinId);
+        // `ready` can turn true in the same commit that mounts the navigator; let it register its state first.
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+        const current = navigationRef.getCurrentRoute();
+        const isOpen = `/${current?.name}` === navTarget.pathname
+          && Object.entries(navTarget.params).every(([key, value]) => current.params?.[key] === value);
+        if (navTarget.pathname.startsWith('/(tabs)/') && router.canDismiss()) {
+          router.dismissTo(navTarget); // push would stack a second tab bar on top
+        } else if (isOpen) {
+          router.replace(navTarget); // reload it instead of stacking a copy
+        } else {
+          router.push(navTarget);
+        }
         console.log('[push][client] Routed from notification to', navTarget);
       } catch (err) {
         console.log('[push][client] Failed to route from notification', err?.message || err);
       }
     },
-    [emitNotificationEvent, router]
+    [emitNotificationEvent, navigationRef, router]
   );
 
   useEffect(() => {
@@ -212,17 +185,20 @@ export function usePushNotifications(user) {
       console.log('Push notification received in foreground', notification?.request?.content);
       emitNotificationEvent('received', notification);
     });
+    return () => receivedSub.remove();
+  }, [emitNotificationEvent]);
+
+  useEffect(() => {
+    let cancelled = false;
     const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
       console.log('Push notification response', response?.notification?.request?.content?.data);
-      handleNotificationResponse(response);
+      setPendingResponse(response);
     });
-
-    let cancelled = false;
 
     Notifications.getLastNotificationResponseAsync()
       .then((lastResponse) => {
         if (!cancelled && lastResponse) {
-          setPendingInitialResponse(lastResponse);
+          setPendingResponse(lastResponse);
         }
       })
       .catch((err) => {
@@ -230,15 +206,14 @@ export function usePushNotifications(user) {
       });
 
     return () => {
-      receivedSub.remove();
       responseSub.remove();
       cancelled = true;
     };
-  }, [emitNotificationEvent, handleNotificationResponse]);
+  }, []);
 
   useEffect(() => {
-    if (!navigationReady || !pendingInitialResponse) return;
-    handleNotificationResponse(pendingInitialResponse);
-    setPendingInitialResponse(null);
-  }, [handleNotificationResponse, navigationReady, pendingInitialResponse]);
+    if (!ready || !userUid || !pendingResponse) return;
+    setPendingResponse(null);
+    openNotification(pendingResponse);
+  }, [openNotification, pendingResponse, ready, userUid]);
 }
