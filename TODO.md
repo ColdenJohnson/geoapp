@@ -61,6 +61,10 @@ Backend and website are live, and 1.3.6 is on TestFlight. Not submitted for revi
 - **Remove the 1.3.6 feed shape around 2027-01-12**, once no builds up to 336 are left: the `v3` flags in `geoapp_backend/utils/feed.js` and on `/feed` and `/feed/daily` (keep the `v3` side; `v=2` is what those builds send).
 - `v=3` also has the "all caught up" line. Below it come suggestions only, so watch how fast people run out: `node scripts/feed_pool_stats.js --expect-db geode_prod`.
 
+## Tags in Notifications
+- New index on deploy: PhotoComment `{mention_handle_norms, createdAt}`; Mongoose builds it on startup. No migration: tags made before the deploy show up too.
+- A tag is a `comment` item with `mentioned: true` in `GET /activity`. Builds up to 336 ignore the field and show "commented".
+
 ## Admin dashboard and tracking
 How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
 - Done 2026-12-29: backend settings and deploy, website secret and deploy, Email Routing on.
