@@ -24,7 +24,7 @@ function describe(item) {
     case 'reaction':
       return [`reacted ${item.emoji || ''}`.trim(), null];
     case 'comment':
-      return ['commented', item.text ? `\u201C${item.text}\u201D` : null];
+      return [item.mentioned ? 'mentioned you in a comment' : 'commented', item.text ? `\u201C${item.text}\u201D` : null];
     case 'challenge_received':
       return ['challenged you', item.pin?.prompt || null];
     case 'challenge_completed':

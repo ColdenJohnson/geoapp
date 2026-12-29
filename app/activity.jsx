@@ -1,4 +1,4 @@
-// Notifications (the bell): friend requests, reactions/comments on my photos, challenges received/completed.
+// Notifications (the bell): friend requests, reactions/comments on my photos, comments that tag me, challenges received/completed.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';

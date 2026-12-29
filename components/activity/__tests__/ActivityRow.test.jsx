@@ -24,6 +24,12 @@ describe('ActivityRow', () => {
     expect(getByText('Something blue')).toBeTruthy();
   });
 
+  it('says when the comment tags you', () => {
+    const { getByText, getByLabelText } = render(<ActivityRow item={{ ...base, type: 'comment', mentioned: true, text: 'look @me' }} />);
+    expect(getByLabelText('Ava mentioned you in a comment')).toBeTruthy();
+    expect(getByText(/“look @me”/)).toBeTruthy();
+  });
+
   it('friend requests offer accept and decline, then show the answer', () => {
     const onAccept = jest.fn();
     const onDecline = jest.fn();
