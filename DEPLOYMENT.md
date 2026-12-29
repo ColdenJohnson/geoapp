@@ -51,7 +51,7 @@ Before starting: ensure your IP is whitelisted in MongoDB Atlas (Network Access 
 - **Secondary domain:** `https://api.startside.quest` and `https://startside.quest` (both mapped to the Cloud Run service) — keep them working: builds up to 1.3.5 call this API, and old share links point here. On `startside.quest`, only `/`, `/support` and `/privacy` redirect to `newside.quest`
 - **Legacy URL:** `https://geode-backend-834952308922.us-central1.run.app` — keep it working: app builds before the custom domain still call it, and old share links point at it
 - **Health check:** `curl https://api.newside.quest/healthz/` (trailing slash required: Cloud Run reserves paths ending in `z`)
-- **DNS:** `newside.quest` on Cloudflare (`api` is a DNS-only CNAME → `ghs.googlehosted.com`); `startside.quest` on Porkbun (A/AAAA records on the bare domain, CNAME `api` → `ghs.googlehosted.com`)
+- **DNS:** `newside.quest` on Cloudflare (`api` is a DNS-only CNAME → `ghs.googlehosted.com`); `startside.quest` also on Cloudflare since 2026-12-29 (A/AAAA records on the bare domain, CNAME `api` → `ghs.googlehosted.com`; all DNS only, because Cloud Run issues the certs), still registered at Porkbun
 - **GCP project:** `geoapp-fb`
 - **GCP service:** `geode-backend` (Cloud Run, `us-central1`)
 - **GCP account:** `coldenbjohnson@gmail.com` (authuser=1)
