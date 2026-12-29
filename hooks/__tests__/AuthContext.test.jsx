@@ -389,21 +389,21 @@ describe('AuthProvider', () => {
     await act(async () => {
       result.current.setUser({ uid: 'abc' });
     });
-    expect(result.current.profileLoadFailed).toBe(true);
-    // Still "loading": otherwise an existing user on a bad network would be asked to create a username.
+    expect(result.current.profileError).toBe(true);
+    // Still "loading": otherwise an existing user on a bad network would be taken for a new one.
     expect(result.current.loadingProfile).toBe(true);
 
     let resolveProfile;
     fetchUsersByUID.mockReturnValue(new Promise((resolve) => { resolveProfile = resolve; }));
     await act(async () => {
-      result.current.retryProfileLoad();
+      result.current.retryProfile();
     });
-    expect(result.current.retryingProfileLoad).toBe(true);
+    expect(result.current.retryingProfile).toBe(true);
     await act(async () => {
       resolveProfile({ uid: 'abc' });
     });
-    expect(result.current.profileLoadFailed).toBe(false);
-    expect(result.current.retryingProfileLoad).toBe(false);
+    expect(result.current.profileError).toBe(false);
+    expect(result.current.retryingProfile).toBe(false);
     expect(result.current.loadingProfile).toBe(false);
     expect(result.current.profile).toEqual({ uid: 'abc' });
   });
@@ -416,11 +416,11 @@ describe('AuthProvider', () => {
       result.current.setUser({ uid: 'abc' });
     });
     await act(async () => {
-      result.current.retryProfileLoad();
+      result.current.retryProfile();
     });
     expect(fetchUsersByUID).toHaveBeenCalledTimes(2);
-    expect(result.current.profileLoadFailed).toBe(true);
-    expect(result.current.retryingProfileLoad).toBe(false);
+    expect(result.current.profileError).toBe(true);
+    expect(result.current.retryingProfile).toBe(false);
   });
 
   it('keeps showing the cached profile when the refresh fails', async () => {
@@ -436,7 +436,39 @@ describe('AuthProvider', () => {
     });
     expect(result.current.profile).toEqual(cached);
     expect(result.current.loadingProfile).toBe(false);
-    expect(result.current.profileLoadFailed).toBe(false);
+    expect(result.current.profileError).toBe(false);
+  });
+
+  it('asks the server when the cached profile has no handle: it may have been claimed since', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
+      key === 'profile_cache_abc' ? JSON.stringify({ profile: { uid: 'abc' }, cachedAt: Date.now() }) : null
+    ));
+    fetchUsersByUID.mockResolvedValue(null);
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    expect(result.current.profileError).toBe(true);
+    expect(result.current.loadingProfile).toBe(true);
+  });
+
+  it('patches the profile and its cache', async () => {
+    const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;
+    fetchUsersByUID.mockResolvedValue({ uid: 'abc' });
+    const { result } = renderHook(() => React.useContext(AuthContext), { wrapper });
+    await act(async () => {
+      result.current.setUser({ uid: 'abc' });
+    });
+    await act(async () => {
+      result.current.patchProfile({ handle: 'jane' });
+      result.current.patchProfile({ display_name: 'Jane' });
+    });
+    const expected = { uid: 'abc', handle: 'jane', display_name: 'Jane' };
+    expect(result.current.profile).toEqual(expected);
+    const [key, value] = AsyncStorage.setItem.mock.calls.filter(([k]) => k === 'profile_cache_abc').at(-1);
+    expect(key).toBe('profile_cache_abc');
+    expect(JSON.parse(value).profile).toEqual(expected);
   });
 
   it('keeps a stable context value and action identities across unrelated renders', async () => {

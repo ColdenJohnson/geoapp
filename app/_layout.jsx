@@ -1,17 +1,14 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { MaterialIcons } from '@expo/vector-icons';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { VideoView, useVideoPlayer } from 'expo-video';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 import { AuthContext, AuthProvider } from '../hooks/AuthContext';
-import CreateUsernameScreen from '../screens/CreateUsernameScreen';
-import LoginScreen from '../screens/LoginScreen';
 import BannedScreen from '../screens/BannedScreen';
-import ProfileLoadFailedScreen from '../screens/ProfileLoadFailedScreen';
 import '../config/logging';
+import OnboardingHost from '@/components/onboarding/OnboardingHost';
+import { OnboardingProvider, useOnboarding } from '@/hooks/useOnboarding';
+import { maybeResyncContacts } from '@/lib/contactsSync';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { usePalette } from '@/hooks/usePalette';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -26,12 +23,12 @@ import { instantAnimationOptions } from '@/lib/navigation';
 import { useFonts } from 'expo-font';
 import NetInfo from '@react-native-community/netinfo';
 import { PUBLIC_BASE_URL } from '@/lib/apiClient';
-import { useSessionTracking } from '@/lib/analytics';
+import { useSessionTracking, useStepSending } from '@/lib/analytics';
 import { useBanned } from '@/lib/banned';
 import { setGlobalToastListener } from '@/lib/globalToast';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
-const INTRO_VIDEO_SEEN_STORAGE_KEY = 'app_intro_video_seen_v2';
+const FIRST_SCREEN = '/active_challenges';
 // Display font (titles only). Never hold the app for long: after this we render with the system fallback.
 const FONT_WAIT_MS = 1500;
 // NetInfo's default probe (clients3.google.com) is blocked or flaky behind proxies/VPNs, which made
@@ -41,76 +38,9 @@ NetInfo.configure({
   reachabilityTest: async (response) => response.status === 200,
 });
 
-const FORCE_INTRO_VIDEO = process.env.EXPO_PUBLIC_FORCE_STARTUP_VIDEO === 'true';
-
-function IntroVideoGate({ onComplete }) {
-  const [didFinishVideo, setDidFinishVideo] = useState(false);
-  const [isSoundEnabled, setIsSoundEnabled] = useState(true);
-  const introPlayer = useVideoPlayer(require('../assets/videos/intro.mp4'), (player) => {
-    player.loop = false;
-    player.audioMixingMode = 'auto';
-    player.staysActiveInBackground = false;
-    player.play();
-  });
-
-  useEffect(() => {
-    introPlayer.muted = !isSoundEnabled;
-  }, [introPlayer, isSoundEnabled]);
-
-  useEffect(() => {
-    const playToEndSubscription = introPlayer.addListener('playToEnd', () => {
-      setDidFinishVideo(true);
-      introPlayer.pause();
-    });
-    return () => {
-      playToEndSubscription.remove();
-    };
-  }, [introPlayer]);
-
-  const handleToggleSound = useCallback(() => {
-    setIsSoundEnabled((prev) => !prev);
-  }, []);
-
-  const handleReplay = useCallback(() => {
-    setDidFinishVideo(false);
-    introPlayer.currentTime = 0;
-    introPlayer.play();
-  }, [introPlayer]);
-
-  return (
-    <View style={styles.introRoot}>
-      <VideoView contentFit="cover" nativeControls={false} player={introPlayer} style={styles.introVideo} />
-      <Pressable onPress={didFinishVideo ? onComplete : undefined} style={styles.introTapToSkipLayer} />
-      <View pointerEvents="box-none" style={styles.introOverlay}>
-        <View style={styles.introLeftControls}>
-          <Pressable onPress={handleToggleSound} style={styles.introIconButton}>
-            <MaterialIcons
-              name={isSoundEnabled ? 'volume-up' : 'volume-off'}
-              size={22}
-              color="#fff"
-            />
-          </Pressable>
-          {didFinishVideo ? (
-            <Pressable onPress={handleReplay} style={[styles.introIconButton, styles.introReplayButton]}>
-              <MaterialIcons name="replay" size={22} color="#fff" />
-            </Pressable>
-          ) : null}
-        </View>
-        <View style={styles.introBottomCtaWrap}>
-          <Pressable onPress={onComplete} style={styles.introCtaButton}>
-            <Text style={styles.introCtaText}>{didFinishVideo ? 'NEXT>' : 'SKIP>'}</Text>
-          </Pressable>
-        </View>
-      </View>
-      <StatusBar style="light" backgroundColor="#000" />
-    </View>
-  );
-}
-
 function RootLayoutContent() {
   const colorScheme = useColorScheme();
   const colors = usePalette();
-  const [shouldShowIntroGate, setShouldShowIntroGate] = useState(false);
   const [fontsLoaded, fontError] = useFonts({ Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black });
   const [fontWaitOver, setFontWaitOver] = useState(false);
   const { message: globalToast, show: showGlobalToast } = useToast(2000);
@@ -120,38 +50,21 @@ function RootLayoutContent() {
     return () => globalThis.clearTimeout(timer);
   }, []);
   const fontsSettled = fontsLoaded || Boolean(fontError) || fontWaitOver;
-  const introDismissedRef = useRef(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { phase } = useOnboarding();
+  // Everything that would interrupt onboarding waits for this.
+  const isOnboarded = phase === 'off';
   const {
     user,
-    profile,
     loadingAuth,
-    loadingProfile,
-    profileLoadFailed,
-    retryingProfileLoad,
-    retryProfileLoad,
     achievementCatalog,
     achievementCelebration,
     dismissAchievementCelebration,
   } = useContext(AuthContext);
   useSessionTracking(user?.uid);
+  useStepSending();
   const banned = useBanned();
-
-  useEffect(() => {
-    let isActive = true;
-    const hydrateIntroGate = async () => {
-      try {
-        const hasSeenIntroVideo = await AsyncStorage.getItem(INTRO_VIDEO_SEEN_STORAGE_KEY);
-        if (!isActive) return;
-        setShouldShowIntroGate(FORCE_INTRO_VIDEO || hasSeenIntroVideo !== 'true');
-      } catch (error) {
-        if (!isActive) return;
-        console.warn('Failed to load intro video state', error);
-      }
-    };
-
-    hydrateIntroGate();
-    return () => { isActive = false; };
-  }, []);
 
   const navigationTheme = useMemo(() => {
     const baseTheme = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -177,31 +90,20 @@ function RootLayoutContent() {
   }, [user?.uid]);
 
   useEffect(() => {
-    if (!user?.uid || FORCE_INTRO_VIDEO) {
-      return;
-    }
-    setShouldShowIntroGate(false);
-    AsyncStorage.setItem(INTRO_VIDEO_SEEN_STORAGE_KEY, 'true').catch((error) => {
-      console.warn('Failed to persist intro video state', error);
-    });
-  }, [user?.uid]);
+    if (isOnboarded && user?.uid) maybeResyncContacts(user.uid);
+  }, [isOnboarded, user?.uid]);
 
-  const handleCompleteIntroGate = useCallback(() => {
-    if (introDismissedRef.current) {
-      return;
-    }
-    introDismissedRef.current = true;
-    setShouldShowIntroGate(false);
-  }, []);
+  // The guide starts on Quests. An invite link may have opened its own screen behind the onboarding.
+  useEffect(() => {
+    if (phase === 'guide' && pathname !== FIRST_SCREEN) router.replace(`/(tabs)${FIRST_SCREEN}`);
+    // Only on entering the guide: after that it moves between screens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
-  const shouldShowCreateUsernameGate = Boolean(user?.uid && !loadingProfile && !profile?.handle);
-  const shouldShieldAuthedApp = Boolean(user?.uid && (loadingProfile || shouldShowCreateUsernameGate));
-  usePushNotifications(user, {
-    ready: !loadingAuth && fontsSettled && !banned && !shouldShowIntroGate && !shouldShieldAuthedApp,
-  });
+  usePushNotifications(user, { ready: !loadingAuth && fontsSettled && !banned && isOnboarded });
 
   // Show splash screen while Firebase auth state resolves
-  if (loadingAuth || !fontsSettled) {
+  if (loadingAuth || phase === 'loading' || !fontsSettled) {
     return (
       <>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
@@ -221,15 +123,16 @@ function RootLayoutContent() {
     );
   }
 
-  if (shouldShowIntroGate) {
-    return <IntroVideoGate onComplete={handleCompleteIntroGate} />;
-  }
-
   return (
     <ThemeProvider value={navigationTheme}>
       <>
         {user ? (
-          <View style={styles.authedRoot}>
+          <View
+            style={styles.authedRoot}
+            // Mounted under the onboarding so quests and votes load early, but not there for VoiceOver.
+            accessibilityElementsHidden={!isOnboarded && phase !== 'guide'}
+            importantForAccessibility={isOnboarded || phase === 'guide' ? 'auto' : 'no-hide-descendants'}
+          >
             {/* Two fast swipe-backs (e.g. photo, then the quest beneath it) used to slide the second screen
                 back in: see patches/react-native-screens+4.11.1.patch. */}
             <Stack
@@ -261,31 +164,23 @@ function RootLayoutContent() {
               />
             </Stack>
             <Toast message={globalToast} />
-            {shouldShieldAuthedApp ? <View pointerEvents="auto" style={[styles.authedShield, { backgroundColor: colors.surface }]} /> : null}
-            {profileLoadFailed ? (
-              <View style={styles.gateWrap}>
-                <ProfileLoadFailedScreen retrying={retryingProfileLoad} onRetry={retryProfileLoad} />
-              </View>
-            ) : null}
-            {shouldShowCreateUsernameGate ? <View style={styles.gateWrap}><CreateUsernameScreen /></View> : null}
             <AchievementCelebrationModal
               achievement={achievementCelebration}
               achievementCatalog={achievementCatalog}
               colors={colors}
-              visible={!!getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
+              visible={isOnboarded && !!getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
               onClose={dismissAchievementCelebration}
             />
             {/* FE-VOTE: vote pool/wallet warm-up + "+1 vote" reward pop-up. */}
-            {shouldShieldAuthedApp ? null : <VoteRewardPopup uid={user.uid} />}
+            {isOnboarded ? <VoteRewardPopup uid={user.uid} /> : null}
             {/* Soft App Store update prompt; waits for gates and the achievement modal to clear. */}
             <UpdatePrompt
-              enabled={!shouldShieldAuthedApp && !getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
+              enabled={isOnboarded && !getAchievementDefinition(achievementCatalog, achievementCelebration?.id)}
             />
           </View>
-        ) : (
-          <LoginScreen />
-        )}
-        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.bg} />
+        ) : null}
+        <OnboardingHost />
+        <StatusBar style={colorScheme === 'dark' || phase === 'pre' ? 'light' : 'dark'} backgroundColor={colors.bg} />
       </>
     </ThemeProvider>
   );
@@ -295,68 +190,15 @@ const styles = StyleSheet.create({
   authedRoot: {
     flex: 1,
   },
-  authedShield: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  gateWrap: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  introRoot: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  introVideo: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  introTapToSkipLayer: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  introOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
-    alignItems: 'stretch',
-    paddingTop: 52,
-    paddingHorizontal: 20,
-    paddingBottom: 36,
-  },
-  introLeftControls: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  introBottomCtaWrap: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  introIconButton: {
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    borderRadius: 20,
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  introReplayButton: {
-    marginLeft: 12,
-  },
-  introCtaButton: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  introCtaText: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-  },
 });
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <RootLayoutContent />
+        <OnboardingProvider>
+          <RootLayoutContent />
+        </OnboardingProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   );

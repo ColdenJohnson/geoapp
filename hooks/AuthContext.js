@@ -199,15 +199,17 @@ function isAchievementCatalogMissingDescriptions(catalog) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);           // Firebase user
   const [profile, setProfile] = useState(null);     // Mongo profile
+  const profileRef = useRef(null);
+  profileRef.current = profile;
   // uid whose profile load has settled (cache hit or fetch done). Deriving
   // loadingProfile from it avoids a render where the user is set but loading is still false,
   // which flashed the create-username gate on every sign-in.
   const [profileReadyUid, setProfileReadyUid] = useState(null);
   // The load that failed with no cached profile to fall back on. It isn't "settled": that would show the
-  // create-username gate to existing users. app/_layout.jsx offers a retry instead.
+  // handle step to existing users. ResolvingGate offers a retry instead.
   const [profileFailure, setProfileFailure] = useState(null); // { uid, attempt }
   const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
-  const retryProfileLoad = useCallback(() => setProfileLoadAttempt((attempt) => attempt + 1), []);
+  const retryProfile = useCallback(() => setProfileLoadAttempt((attempt) => attempt + 1), []);
   const [themePreference, setThemePreference] = useState(DEFAULT_THEME_PREFERENCE);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [friends, setFriends] = useState([]);
@@ -516,7 +518,8 @@ export function AuthProvider({ children }) {
           const parsed = JSON.parse(raw);
           const cachedAt = Number(parsed?.cachedAt);
           const isProfileCacheFresh = Number.isFinite(cachedAt) && Date.now() - cachedAt < PROFILE_CACHE_TTL_MS;
-          if (parsed?.profile && isProfileCacheFresh) {
+          // Without a handle the cache can be older than the handle, so ask the server before showing sign-up again.
+          if (parsed?.profile?.handle && isProfileCacheFresh) {
             hadCachedProfile = true;
             setProfile(parsed.profile);
             setProfileReadyUid(user.uid);
@@ -1038,16 +1041,26 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loadingProfile = Boolean(user?.uid) && profileReadyUid !== user.uid;
-  const profileLoadFailed = loadingProfile && profileFailure?.uid === user.uid;
-  const retryingProfileLoad = profileLoadFailed && profileFailure.attempt !== profileLoadAttempt;
+  // Merge fields the server has just saved into the profile and its cache, without another request.
+  const patchProfile = useCallback((patch) => {
+    if (!user?.uid) return;
+    const next = { ...profileRef.current, ...patch };
+    profileRef.current = next;
+    setProfile(next);
+    AsyncStorage.setItem(`profile_cache_${user.uid}`, JSON.stringify({ profile: next, cachedAt: Date.now() }))
+      .catch((error) => console.warn('Failed to write profile cache', error));
+  }, [user?.uid]);
+  const profileError = loadingProfile && profileFailure?.uid === user.uid;
+  const retryingProfile = profileError && profileFailure.attempt !== profileLoadAttempt;
   const value = useMemo(() => ({
     user,
     setUser,
     profile,
     loadingProfile,
-    profileLoadFailed,
-    retryingProfileLoad,
-    retryProfileLoad,
+    profileError,
+    retryingProfile,
+    retryProfile,
+    patchProfile,
     setProfile,
     themePreference,
     loadingAuth,
@@ -1070,9 +1083,10 @@ export function AuthProvider({ children }) {
     user,
     profile,
     loadingProfile,
-    profileLoadFailed,
-    retryingProfileLoad,
-    retryProfileLoad,
+    profileError,
+    retryingProfile,
+    retryProfile,
+    patchProfile,
     themePreference,
     loadingAuth,
     friends,
