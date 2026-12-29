@@ -1,4 +1,5 @@
 /* eslint-env jest */
+import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { Linking } from 'react-native';
 import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
@@ -29,7 +30,7 @@ jest.mock('@/lib/profilePhoto', () => ({
   sendProfilePhoto: jest.fn(async () => true),
 }));
 jest.mock('@/lib/onboarding/permissions', () => ({
-  getNotifications: jest.fn(async () => ({ status: 'granted' })),
+  getNotifications: jest.fn(() => new Promise(() => {})), // unknown, unless a test says
   requestNotifications: jest.fn(async () => ({ status: 'granted' })),
 }));
 

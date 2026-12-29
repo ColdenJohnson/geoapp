@@ -26,6 +26,7 @@ jest.mock('@react-native-firebase/auth', () => jest.fn(() => ({ currentUser: nul
 jest.mock('@/config/logging', () => ({}));
 jest.mock('@/hooks/usePushNotifications', () => ({ usePushNotifications: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ useSessionTracking: jest.fn(), useStepSending: jest.fn() }));
+jest.mock('@/lib/profilePhoto', () => ({ resumeProfilePhoto: jest.fn() }));
 jest.mock('@/lib/uploadQueue', () => ({ initializeUploadQueue: jest.fn() }));
 jest.mock('@/hooks/useOnboarding', () => ({
   OnboardingProvider: ({ children }) => children,
