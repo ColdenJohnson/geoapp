@@ -22,6 +22,7 @@ describe.each(IDS)('%s', (id) => {
 
   it('has a poster, and a video of 6 MB or less that is as long as its cues say', () => {
     expect(fs.existsSync(path.join(DIR, `${id}.poster.jpg`))).toBe(true);
+    expect(fs.existsSync(path.join(DIR, `${id}.end.jpg`))).toBe(true);
     expect(fs.statSync(video).size).toBeLessThanOrEqual(6 * 1024 * 1024);
     expect(Math.abs(readDurationMs(video) - cues.durationMs)).toBeLessThanOrEqual(50);
   });

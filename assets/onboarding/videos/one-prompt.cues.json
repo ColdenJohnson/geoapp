@@ -1,10 +1,216 @@
 {
   "version": 1,
   "id": "one-prompt",
-  "fps": 30,
-  "durationMs": 6000,
-  "haptics": [{ "t": 0, "k": "light" }, { "t": 1000, "k": "heavy" }, { "t": 2000, "k": "tick" }, { "t": 3000, "k": "heavy" }, { "t": 4000, "k": "medium" }, { "t": 5500, "k": "success" }],
-  "captions": [{ "from": 0, "to": 3000, "text": "Forget the scroll." }, { "from": 3000, "to": 6000, "text": "Remember the feeling." }],
+  "fps": 60,
+  "durationMs": 15283,
+  "haptics": [
+    {
+      "t": 0,
+      "k": "heavy"
+    },
+    {
+      "t": 350,
+      "k": "light"
+    },
+    {
+      "t": 933,
+      "k": "medium"
+    },
+    {
+      "t": 1400,
+      "k": "medium"
+    },
+    {
+      "t": 1867,
+      "k": "medium"
+    },
+    {
+      "t": 2333,
+      "k": "light"
+    },
+    {
+      "t": 2567,
+      "k": "light"
+    },
+    {
+      "t": 2800,
+      "k": "light"
+    },
+    {
+      "t": 3267,
+      "k": "medium"
+    },
+    {
+      "t": 3733,
+      "k": "light"
+    },
+    {
+      "t": 4200,
+      "k": "light"
+    },
+    {
+      "t": 4433,
+      "k": "light"
+    },
+    {
+      "t": 4667,
+      "k": "medium"
+    },
+    {
+      "t": 5133,
+      "k": "medium"
+    },
+    {
+      "t": 5367,
+      "k": "light"
+    },
+    {
+      "t": 5600,
+      "k": "light"
+    },
+    {
+      "t": 6067,
+      "k": "light"
+    },
+    {
+      "t": 6533,
+      "k": "medium"
+    },
+    {
+      "t": 7000,
+      "k": "medium"
+    },
+    {
+      "t": 7467,
+      "k": "light"
+    },
+    {
+      "t": 7933,
+      "k": "light"
+    },
+    {
+      "t": 8167,
+      "k": "light"
+    },
+    {
+      "t": 8400,
+      "k": "light"
+    },
+    {
+      "t": 8633,
+      "k": "light"
+    },
+    {
+      "t": 8867,
+      "k": "light"
+    },
+    {
+      "t": 8983,
+      "k": "light"
+    },
+    {
+      "t": 9100,
+      "k": "light"
+    },
+    {
+      "t": 9217,
+      "k": "medium"
+    },
+    {
+      "t": 9617,
+      "k": "soft"
+    },
+    {
+      "t": 10733,
+      "k": "heavy"
+    },
+    {
+      "t": 10967,
+      "k": "medium"
+    },
+    {
+      "t": 11200,
+      "k": "medium"
+    },
+    {
+      "t": 11433,
+      "k": "light"
+    },
+    {
+      "t": 11667,
+      "k": "heavy"
+    },
+    {
+      "t": 12133,
+      "k": "heavy"
+    },
+    {
+      "t": 12600,
+      "k": "heavy"
+    },
+    {
+      "t": 13533,
+      "k": "heavy"
+    },
+    {
+      "t": 13767,
+      "k": "success"
+    },
+    {
+      "t": 14117,
+      "k": "light"
+    }
+  ],
+  "captions": [
+    {
+      "from": 0,
+      "to": 350,
+      "text": "touch grass"
+    },
+    {
+      "from": 350,
+      "to": 933,
+      "text": "One prompt."
+    },
+    {
+      "from": 933,
+      "to": 3267,
+      "text": "Everyone does it their way."
+    },
+    {
+      "from": 3267,
+      "to": 5133,
+      "text": "make a new friend"
+    },
+    {
+      "from": 5133,
+      "to": 7000,
+      "text": "fit everyone in"
+    },
+    {
+      "from": 7000,
+      "to": 9333,
+      "text": "catch a sunset"
+    },
+    {
+      "from": 9567,
+      "to": 10733,
+      "text": "Forget the scroll."
+    },
+    {
+      "from": 11667,
+      "to": 13533,
+      "text": "Do it your way."
+    },
+    {
+      "from": 13533,
+      "to": 15283,
+      "text": "SideQuest. You’re next."
+    }
+  ],
   "skipFromMs": 0,
-  "end": { "background": "#1A1A1C", "text": "light" }
+  "end": {
+    "background": "#0E0E0F",
+    "text": "light"
+  }
 }

@@ -1,10 +1,184 @@
 {
   "version": 1,
   "id": "left-the-house",
-  "fps": 30,
-  "durationMs": 6000,
-  "haptics": [{ "t": 0, "k": "light" }, { "t": 1000, "k": "heavy" }, { "t": 2000, "k": "tick" }, { "t": 3000, "k": "heavy" }, { "t": 4000, "k": "medium" }, { "t": 5500, "k": "success" }],
-  "captions": [{ "from": 0, "to": 3000, "text": "Forget the scroll." }, { "from": 3000, "to": 6000, "text": "Remember the feeling." }],
+  "fps": 60,
+  "durationMs": 15633,
+  "haptics": [
+    {
+      "t": 0,
+      "k": "light"
+    },
+    {
+      "t": 467,
+      "k": "light"
+    },
+    {
+      "t": 933,
+      "k": "light"
+    },
+    {
+      "t": 1167,
+      "k": "light"
+    },
+    {
+      "t": 1400,
+      "k": "medium"
+    },
+    {
+      "t": 2217,
+      "k": "soft"
+    },
+    {
+      "t": 3000,
+      "k": "tick"
+    },
+    {
+      "t": 3367,
+      "k": "tick"
+    },
+    {
+      "t": 3717,
+      "k": "tick"
+    },
+    {
+      "t": 3950,
+      "k": "tick"
+    },
+    {
+      "t": 4200,
+      "k": "tick"
+    },
+    {
+      "t": 4467,
+      "k": "tick"
+    },
+    {
+      "t": 4667,
+      "k": "tick"
+    },
+    {
+      "t": 4900,
+      "k": "heavy"
+    },
+    {
+      "t": 5133,
+      "k": "soft"
+    },
+    {
+      "t": 5367,
+      "k": "soft"
+    },
+    {
+      "t": 6533,
+      "k": "light"
+    },
+    {
+      "t": 6767,
+      "k": "light"
+    },
+    {
+      "t": 7467,
+      "k": "heavy"
+    },
+    {
+      "t": 8167,
+      "k": "medium"
+    },
+    {
+      "t": 8633,
+      "k": "medium"
+    },
+    {
+      "t": 9100,
+      "k": "medium"
+    },
+    {
+      "t": 9567,
+      "k": "medium"
+    },
+    {
+      "t": 10033,
+      "k": "medium"
+    },
+    {
+      "t": 10267,
+      "k": "light"
+    },
+    {
+      "t": 10500,
+      "k": "light"
+    },
+    {
+      "t": 10733,
+      "k": "light"
+    },
+    {
+      "t": 10967,
+      "k": "medium"
+    },
+    {
+      "t": 11200,
+      "k": "heavy"
+    },
+    {
+      "t": 11433,
+      "k": "light"
+    },
+    {
+      "t": 11667,
+      "k": "medium"
+    },
+    {
+      "t": 12133,
+      "k": "heavy"
+    },
+    {
+      "t": 12833,
+      "k": "light"
+    },
+    {
+      "t": 13067,
+      "k": "heavy"
+    },
+    {
+      "t": 14000,
+      "k": "medium"
+    },
+    {
+      "t": 14467,
+      "k": "success"
+    }
+  ],
+  "captions": [
+    {
+      "from": 1517,
+      "to": 2800,
+      "text": "Just five more minutes."
+    },
+    {
+      "from": 3033,
+      "to": 5833,
+      "text": "5 min. 45 min. 3 hours. Tuesday."
+    },
+    {
+      "from": 6533,
+      "to": 7467,
+      "text": "Touch grass."
+    },
+    {
+      "from": 13067,
+      "to": 14000,
+      "text": "Forget the scroll."
+    },
+    {
+      "from": 14000,
+      "to": 15633,
+      "text": "Remember the feeling."
+    }
+  ],
   "skipFromMs": 0,
-  "end": { "background": "#2E5E4E", "text": "light" }
+  "end": {
+    "background": "#EB0A46",
+    "text": "light"
+  }
 }
