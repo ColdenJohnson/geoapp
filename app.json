@@ -19,11 +19,12 @@
         "applinks:geode-backend-834952308922.us-central1.run.app"
       ],
       "infoPlist": {
-        "NSCameraUsageDescription": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
+        "NSCameraUsageDescription": "SideQuest uses your camera to take photos for quests and your profile picture. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
         "NSPhotoLibraryUsageDescription": "SideQuest uses your photo library so you can choose a profile picture and save your quest photos. For example, you can pick a photo from your library to show on your profile.",
         "NSPhotoLibraryAddUsageDescription": "SideQuest saves photos to your library when you ask it to. For example, you can save a photo you took for a quest to your camera roll.",
         "NSLocationWhenInUseUsageDescription": "SideQuest saves where your photos were taken, for a future map of your quests.",
-        "NSContactsUsageDescription": "SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend.",
+        "NSContactsUsageDescription": "SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Phone numbers are sent to our server and stored hashed; names stay on your phone.",
+        "LSApplicationQueriesSchemes": ["whatsapp"],
         "UIBackgroundModes": ["remote-notification"],
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -62,14 +63,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
+          "cameraPermission": "SideQuest uses your camera to take photos for quests and your profile picture. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
           "recordAudioAndroid": false
         }
       ],
       [
         "react-native-vision-camera",
         {
-          "cameraPermissionText": "SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
+          "cameraPermissionText": "SideQuest uses your camera to take photos for quests and your profile picture. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.",
           "enableMicrophonePermission": false
         }
       ],
@@ -89,7 +90,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend."
+          "contactsPermission": "SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Phone numbers are sent to our server and stored hashed; names stay on your phone."
         }
       ],
       "react-native-vision-camera",
@@ -106,6 +107,7 @@
       ],
       "expo-secure-store",
       "expo-video",
+      "expo-localization",
       [
         "expo-notifications",
         {

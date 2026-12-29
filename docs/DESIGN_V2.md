@@ -45,7 +45,7 @@ Reference app: Frenzy (screenshots described below). Imitate its *restraint and 
   meaning per screen.
 - App always opens on **Quests**.
 - Unread dot (accent) on Profile when there's new activity / friend requests.
-- **Camera only, no photo library, anywhere.** That's the spirit of the app.
+- **Quest photos are camera only, never from the photo library.** That's the spirit of the app. The profile photo is the only exception.
 
 ## Friends feed (close imitation of Frenzy, slightly more compact, text stays readable)
 - Card: one-line header (avatar · name · quest chip · time · •••), photo **inset** with a light frame (small horizontal margin,
@@ -96,7 +96,8 @@ pickers/sheets, toasts, update prompt, login/sign-up (restyle only; onboarding f
 - Branch: `redesign-v2` in both repos. One commit (or a few) per area so areas can be rolled back independently.
 - Keep behavior, data flow, testIDs and tests working; update tests when markup changes. `npx jest` and `npx expo lint` must pass.
 - Use the shared primitives in `components/ui/` + tokens in `theme/` — never hard-code colors, radii or fonts in screens.
-- No new native dependencies (a JS-only font package via expo-font is fine). Fonts load at startup, fall back to system if missing.
+- Native modules may be added when a feature needs one. Use `npx expo install` so the version matches the Expo SDK, prefer Expo's own modules, commit the
+  `ios/` changes (`pod install`, Info.plist) and mock the module in `jest.setup.js`. Everyone then needs a new dev build. Fonts load at startup, fall back to system if missing.
 - Simulator: iPhone 16 Pro `5384FFF6-F3BD-47FD-99A0-9871BD72C379`, shared between agents (see the lock rule in your brief).
 
 
@@ -126,6 +127,8 @@ Titles and display numbers only; body/meta/buttons stay on the system font.
 `tap()` selection (default for presses/toggles/tabs), `press()` impact light, `primary()` impact medium (shutter, vote commit, send),
 `success()` notification success (big positive moments only). Calls within 120ms of each other are dropped, so never worry about doubles.
 The primitives already fire the right haptic: **don't add your own on top**. Imperative moments (vote committed, upload landed) call it directly.
+For a timed sequence or a continuous buzz (the onboarding video), use `react-native-haptic-feedback`: one `triggerPattern([{ time, type, duration, intensity, sharpness }])`
+call (times in ms, `type` 'transient' | 'continuous') plays the whole sequence with Core Haptics, and `stop()` cancels it. It ignores the 120ms limit above. iOS plays no haptics on the simulator.
 
 ### Components (`components/ui/`)
 - **`PressableScale`**: Pressable with spring scale (0.96). Props: `haptic` ('tap' default | 'press' | 'primary' | 'success' | null), `scaleTo`, everything

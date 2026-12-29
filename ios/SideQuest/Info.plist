@@ -21,7 +21,7 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.3.6</string>
+    <string>1.4.0</string>
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleURLTypes</key>
@@ -50,6 +50,10 @@
     <string>1</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+      <string>whatsapp</string>
+    </array>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>LSRequiresIPhoneOS</key>
@@ -62,9 +66,9 @@
       <true/>
     </dict>
     <key>NSCameraUsageDescription</key>
-    <string>SideQuest uses your camera to take photos for quests. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.</string>
+    <string>SideQuest uses your camera to take photos for quests and your profile picture. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.</string>
     <key>NSContactsUsageDescription</key>
-    <string>SideQuest uses your contacts to find friends already on the app. For example, if a contact is on SideQuest, we suggest them as a friend.</string>
+    <string>SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Phone numbers are sent to our server and stored hashed; names stay on your phone.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>SideQuest keeps your sign-in in secure storage on this device. It does not currently use Face ID or see your face data.</string>
     <key>NSHumanReadableCopyright</key>

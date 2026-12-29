@@ -257,6 +257,30 @@ jest.mock('expo-haptics', () => ({
   },
 }));
 
+jest.mock('react-native-haptic-feedback', () => ({
+  __esModule: true,
+  default: { triggerPattern: jest.fn(), stop: jest.fn(), isSupported: jest.fn(() => true) },
+}));
+
+jest.mock('expo-brightness', () => ({
+  getBrightnessAsync: jest.fn(async () => 0.5),
+  setBrightnessAsync: jest.fn(async () => {}),
+}));
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+  getStringAsync: jest.fn(async () => ''),
+}));
+
+jest.mock('expo-localization', () => ({
+  getLocales: jest.fn(() => [{ languageTag: 'en-US', languageCode: 'en', regionCode: 'US' }]),
+}));
+
+jest.mock('expo-sms', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  sendSMSAsync: jest.fn(async () => ({ result: 'sent' })),
+}));
+
 jest.mock('react-native-volume-manager', () => ({
   VolumeManager: {
     addVolumeListener: jest.fn(() => ({ remove: jest.fn() })),
