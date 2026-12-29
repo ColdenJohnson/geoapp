@@ -41,10 +41,7 @@ The whole release from start to finish. Claude can do every step. The user only 
       - to create one: `POST /v1/appStoreVersions` with `versionString`, platform `IOS`, and the app relationship
    3. Attach the build with `PATCH /v1/appStoreVersions/<id>/relationships/build`.
    4. Set "What's New" with `PATCH /v1/appStoreVersionLocalizations/<id>` and `whatsNew`.
-   5. **Next version only (first one on `newside.quest`):** set the new URLs. App Store Connect still has the old GitHub Pages and `startside.quest` ones. Later versions copy them, so delete this step afterwards.
-      - Support URL `https://newside.quest/support` and marketing URL `https://newside.quest`: `PATCH /v1/appStoreVersionLocalizations/<id>` with `supportUrl` and `marketingUrl`.
-      - Privacy policy URL `https://newside.quest/privacy`: `PATCH /v1/appInfoLocalizations/<id>` with `privacyPolicyUrl`. Find the id through `GET /v1/apps/6753264647/appInfos`, using the editable appInfo, then `GET /v1/appInfos/<id>/appInfoLocalizations`.
-   6. Submit:
+   5. Submit:
       - `POST /v1/reviewSubmissions` with platform `IOS` and the app
       - `POST /v1/reviewSubmissionItems` with the appStoreVersion
       - `PATCH /v1/reviewSubmissions/<id>` with `submitted: true`

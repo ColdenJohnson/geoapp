@@ -2,20 +2,19 @@
 
 Things deferred during the redesign. Add new items as they come up.
 
-## ACTION NEEDED: open the daily drop push to everyone
-**"New daily quest just dropped" goes only to the accounts in the `DAILY_DROP_PUSH_UIDS` env var on Cloud Run (unset = nobody).** The featured pop-up in the app is not affected.
-It's unset in production since the 2026-12-29 deploy, so nobody gets it yet. Two steps, both with `gcloud run services update geode-backend --region=us-central1 --update-env-vars=DAILY_DROP_PUSH_UIDS=<value>`:
-1. **Try it on the owner's phone:** set it to the owner's uid. That looks like the account with the handle `colden`, but only the owner can confirm it.
-2. **Open it to everyone** once the owner approves: set it to `all`.
-
-It takes effect at the next 9am ET drop; quests already released don't resend. (`geoapp_backend/utils/dailyPromptNotices.js`)
+## Daily drop push: on for everyone since 2026-12-29
+`DAILY_DROP_PUSH_UIDS=all` on Cloud Run (unset = nobody, or a comma-separated list of uids). Turn it off with `gcloud run services update geode-backend --region=us-central1 --remove-env-vars=DAILY_DROP_PUSH_UIDS`.
+- **It can arrive late:** Cloud Run has no minimum instances, so a drop waits until the server is active (2026-12-28: 21 minutes late). A minimum of 1 instance with CPU always on, or a Cloud Scheduler ping at 9:00 ET, would fix it.
+- On 1.3.5 a tap only opens the app, because that build ignores the Quests route.
+- If Expo rejects a whole batch without tickets, the push is marked as sent and not retried (`claimAndSend` in `geoapp_backend/utils/dailyPromptNotices.js`).
+- **Keep the queue filled:** the 2026-12-29 drop was the last one queued.
 
 ## Owner: left over from the 2026-12-29 release
-Backend and website are live, and 1.3.6 is on TestFlight. Not submitted for review.
+Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-12-29. Check the review status of 1.3.6 with `GET /v1/apps/6753264647/appStoreVersions?limit=1`; it goes live by itself once approved.
 - **Confirm the admin inbox:** open Cloudflare's email in `hq_sidequest@proton.me` and click the link. Until then `newside.quest/admin` can't send a sign-in code. Then sign in once: email login hasn't been tested end to end.
 - **Fill in the dashboard's past:** `node scripts/backfill_daily_activity.js --apply --expect-db geode_prod` (dry run on 2026-12-29: 2,114 user-days).
 - **App Store downloads on the dashboard:** needs the vendor number (see "Admin dashboard and tracking").
-- **Before submitting 1.3.6:** review the privacy policy and App Store privacy answers, and set the new URLs (`docs/RELEASING.md`, step 5.5).
+- **Privacy:** the owner chose to submit 1.3.6 with the policy and App Privacy answers unchanged. Neither mentions phone numbers or contacts; the answers also leave out photos, comments and usage data, and list the user ID as not linked.
 - **Try by hand on a phone:** double tap on a feed photo, taking a daily photo from a locked card, and the unlock animation. The simulator couldn't check these.
 
 ## Product / design
