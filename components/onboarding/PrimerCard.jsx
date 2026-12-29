@@ -63,7 +63,7 @@ export default function PrimerCard({
           haptic={null}
           disabled={busy}
           testID="primer-quiet"
-          style={[styles.quiet, !isLong && styles.half]}
+          style={[styles.quiet, !isLong && styles.half, !isLong && styles.even]}
         />
         <RingButton
           label={loudLabel}
@@ -90,4 +90,5 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: 'column-reverse', alignItems: 'stretch' },
   quiet: { height: 56, borderRadius: 28, paddingHorizontal: space.s3 },
   half: { flex: 1 },
+  even: { paddingHorizontal: 0 }, // padding would make it wider than the loud one
 });
