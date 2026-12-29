@@ -129,7 +129,6 @@ function RootLayoutContent() {
     achievementCelebration,
     dismissAchievementCelebration,
   } = useContext(AuthContext);
-  usePushNotifications(user);
   useSessionTracking(user?.uid);
   const banned = useBanned();
 
@@ -193,6 +192,9 @@ function RootLayoutContent() {
 
   const shouldShowCreateUsernameGate = Boolean(user?.uid && !loadingProfile && !profile?.handle);
   const shouldShieldAuthedApp = Boolean(user?.uid && (loadingProfile || shouldShowCreateUsernameGate));
+  usePushNotifications(user, {
+    ready: !loadingAuth && fontsSettled && !banned && !shouldShowIntroGate && !shouldShieldAuthedApp,
+  });
 
   // Show splash screen while Firebase auth state resolves
   if (loadingAuth || !fontsSettled) {

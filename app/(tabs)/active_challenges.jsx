@@ -25,7 +25,7 @@ import {
   saveQuest,
   unsaveQuest
 } from '@/lib/api';
-import { useDailySegmentDot } from '@/lib/dailyPrompt';
+import { refreshDailyPrompt, useDailySegmentDot } from '@/lib/dailyPrompt';
 import { press, tap } from '@/lib/haptics';
 import { buildViewPhotoChallengeRoute, claimNavigation } from '@/lib/navigation';
 import { useLocationPrompt } from '@/lib/locationConsent';
@@ -113,11 +113,12 @@ export default function ActiveChallengesScreen() {
   const [forceQuestSearch, setForceQuestSearch] = useState(false);
   const [selectedQuestFilter, setSelectedQuestFilter] = useState('all');
   const [selectedQuestScope, setSelectedQuestScope] = useState('explore');
-  // `?scope=daily` (e.g. Back from daily results) opens a specific scope tab.
+  // `?scope=daily` (Back from daily results, the daily drop push) opens a specific scope tab.
   const { scope: scopeParam } = useLocalSearchParams();
   useEffect(() => {
     if (!QUEST_SCOPES.some((scope) => scope.id === scopeParam)) return;
     setSelectedQuestScope(scopeParam);
+    if (scopeParam === 'daily') refreshDailyPrompt(); // Daily may already be open, on the previous quest
     // Consumed: the next link with the same scope must switch again even if you moved away in between.
     router.setParams({ scope: undefined });
   }, [router, scopeParam]);

@@ -21,6 +21,7 @@ jest.mock('@/hooks/AuthContext', () => {
   return { AuthContext: React.createContext({}) };
 });
 
+jest.mock('@/lib/activity', () => ({ refreshActivityUnread: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   acceptFriendRequest: jest.fn(),
   fetchUserStats: jest.fn(async () => ({ photo_count: 3 })),
@@ -35,13 +36,14 @@ const { useLocalSearchParams } = require('expo-router');
 
 const photo = (id) => ({ _id: id, pin_id: `pin-${id}`, file_url: `https://img/${id}.jpg`, thumb_url: `https://img/${id}_t.jpg` });
 
-async function renderProfile({ friends = [], profile = { uid: 'them', handle: 'them', display_name: 'Them' } } = {}) {
+async function renderProfile({ friends = [], incoming = [], refreshFriendRequests = jest.fn(async () => null), profile = { uid: 'them', handle: 'them', display_name: 'Them' } } = {}) {
   fetchUsersByUID.mockResolvedValue(profile);
   const value = {
     user: { uid: 'me' },
     friends,
     friendsLoading: false,
-    friendRequests: { incoming: [], outgoing: [] },
+    friendRequests: { incoming, outgoing: [] },
+    refreshFriendRequests,
     achievementCatalog: [],
     refreshFriends: jest.fn(async () => null),
     applyUploadResult: jest.fn(),
@@ -66,6 +68,18 @@ describe('PublicUserProfileScreen', () => {
 
   afterAll(() => {
     useLocalSearchParams.mockReturnValue({});
+  });
+
+  it('opened from a friend request: checks for the request, and accepting it updates the Profile dot', async () => {
+    const { acceptFriendRequest } = require('@/lib/api');
+    const { refreshActivityUnread } = require('@/lib/activity');
+    acceptFriendRequest.mockResolvedValue({ success: true });
+    const refreshFriendRequests = jest.fn(async () => null);
+    const screen = await renderProfile({ incoming: [{ uid: 'them' }], refreshFriendRequests });
+    expect(refreshFriendRequests).toHaveBeenCalledWith({ force: true });
+    await act(async () => { fireEvent.press(screen.getByText('Accept')); });
+    expect(acceptFriendRequest).toHaveBeenCalledWith('them');
+    expect(refreshActivityUnread).toHaveBeenCalledWith({ force: true });
   });
 
   it('shows top photos to non-friends without requesting the gallery or a challenge button', async () => {
@@ -104,7 +118,7 @@ describe('PublicUserProfileScreen', () => {
     fetchUsersByUID.mockReturnValue(new Promise(() => {}));
     const value = {
       user: { uid: 'me' }, friends: [], friendsLoading: false, friendRequests: { incoming: [], outgoing: [] },
-      achievementCatalog: [], refreshFriends: jest.fn(), applyUploadResult: jest.fn(),
+      achievementCatalog: [], refreshFriends: jest.fn(), refreshFriendRequests: jest.fn(), applyUploadResult: jest.fn(),
     };
     const { findByText } = render(
       <AuthContext.Provider value={value}><PublicUserProfileScreen /></AuthContext.Provider>
