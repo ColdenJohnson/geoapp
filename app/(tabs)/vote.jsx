@@ -191,6 +191,7 @@ function createStyles(colors) {
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s5, paddingHorizontal: space.s8 },
     lockedCopy: { gap: space.s2 },
     lockedText: { color: colors.text, textAlign: 'center' },
-    lockedHint: { color: colors.textMuted, textAlign: 'center' },
+    // Wider than the headline, so it stays on one line on a 375pt screen.
+    lockedHint: { color: colors.textMuted, textAlign: 'center', marginHorizontal: -space.s4 },
   });
 }
