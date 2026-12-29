@@ -1,27 +1,32 @@
-// Stands in for the first quest's card while it loads: the card's shape, breathing.
-import React, { useEffect } from 'react';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+// The first quest's card while the quest itself still loads. We already have its photo and title, so they are there from the
+// first frame; the camera button and the hint appear in the space left for them once there is something to join.
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 
 import { usePalette } from '@/hooks/usePalette';
-import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { radii } from '@/theme/tokens';
+import { COPY, FIRST_QUEST_COVER } from '@/lib/firstQuest/guide';
+import { radii, space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
+
+export const HINT_HEIGHT = 68;
 
 export default function CardSkeleton({ width, height }) {
   const colors = usePalette();
-  const reduceMotion = useReduceMotion();
-  const breath = useSharedValue(1);
-  useEffect(() => {
-    if (reduceMotion) return undefined;
-    breath.value = withRepeat(withTiming(0.5, { duration: 700 }), -1, true);
-    return () => cancelAnimation(breath);
-  }, [breath, reduceMotion]);
-  const animated = useAnimatedStyle(() => ({ opacity: breath.value }));
   return (
-    <Animated.View
+    <View
       testID="first-quest-skeleton"
       accessible
       accessibilityLabel="Loading your first side quest"
-      style={[{ width, height, borderRadius: radii.card, backgroundColor: colors.surface }, animated]}
-    />
+      style={{ width, height, borderRadius: radii.card, overflow: 'hidden' }}
+    >
+      <Image source={FIRST_QUEST_COVER} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
+      <Text style={[type.displayL, styles.title, { color: colors.onMedia }]}>{COPY.title}</Text>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  title: { position: 'absolute', left: space.s5, right: space.s5, bottom: space.s5 + HINT_HEIGHT + space.s3 },
+});

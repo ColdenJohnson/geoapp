@@ -6,6 +6,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import WordsIn from '@/components/onboarding/WordsIn';
+import { HINT_HEIGHT } from '@/components/firstQuest/CardSkeleton';
 import { MediaPill } from '@/components/quests/MediaChrome';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
@@ -65,7 +66,7 @@ export default function SwipeHint({ hint, children }) {
 }
 
 const styles = StyleSheet.create({
-  track: { flex: 1, minHeight: 60, padding: space.s1, flexDirection: 'row', alignItems: 'center' },
+  track: { flex: 1, height: HINT_HEIGHT, paddingHorizontal: space.s1, flexDirection: 'row', alignItems: 'center' },
   text: { flex: 1, paddingLeft: space.s3 },
   label: { fontSize: 16 },
   chevrons: { flexDirection: 'row', paddingRight: space.s4, paddingLeft: space.s1 },

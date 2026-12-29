@@ -71,7 +71,7 @@ export default function VoteNowScreen() {
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + space.s4 }]}>
       {isGuided ? (
         <View style={styles.guide} testID="first-quest-vote-hint">
-          <Text accessibilityRole="header" style={[type.displayM, styles.centered]}>{COPY.vote}</Text>
+          <Text accessibilityRole="header" style={[type.displayM, styles.centered, styles.guideTitle]}>{COPY.vote}</Text>
           <Text style={[type.body, styles.centered, { color: colors.textMuted }]}>{COPY.voteHint}</Text>
         </View>
       ) : <Text style={[type.title, styles.header]}>Pick the better shot</Text>}
@@ -84,6 +84,7 @@ function createStyles(colors) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.canvas },
     guide: { gap: space.s2, paddingHorizontal: space.s6, paddingVertical: space.s4 },
+    guideTitle: { maxWidth: 280, alignSelf: 'center' }, // two even lines
     centered: { color: colors.text, textAlign: 'center' },
     header: { color: colors.text, textAlign: 'center', paddingVertical: space.s4 },
   });

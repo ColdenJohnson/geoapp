@@ -59,7 +59,7 @@ export default function PageHeader({ isPointing }) {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: sizes.iconButton,
-    paddingHorizontal: space.s5, paddingBottom: space.s3,
+    paddingHorizontal: space.s5, paddingBottom: space.s4,
   },
   ring: { position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderRadius: 30, borderWidth: 2 },
   text: { flex: 1, minHeight: sizes.iconButton, justifyContent: 'center' },

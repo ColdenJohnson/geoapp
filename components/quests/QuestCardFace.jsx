@@ -14,11 +14,9 @@ import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
-import { COPY } from '@/lib/firstQuest/guide';
+import { COPY, FIRST_QUEST_COVER } from '@/lib/firstQuest/guide';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
-
-const FIRST_QUEST_COVER = require('@/assets/onboarding/first-quest-cover.jpg');
 
 const stop = (event) => event?.stopPropagation?.();
 
@@ -194,7 +192,7 @@ export default function QuestCardFace({
 
         {guide ? <SwipeHint hint={guide.hint}>{joinButton}</SwipeHint> : <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {joinButton}
-          <Pressable
+          {isFirst && !challenge.uploadsCount ? null : <Pressable
             onPress={action(onViewPhotos)}
             onPressIn={stop}
             hitSlop={8}
@@ -208,7 +206,7 @@ export default function QuestCardFace({
               <IconSymbol name="photo.on.rectangle" size={15} color={fg} weight="semibold" />
               <Text style={[type.label, { color: fg }]}>{challenge.uploadsCount}</Text>
             </MediaPill>
-          </Pressable>
+          </Pressable>}
         </View>}
       </View>
     </View>

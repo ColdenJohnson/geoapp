@@ -15,6 +15,7 @@ import { radii } from '@/theme/tokens';
 
 const STAGGER_MS = 60;
 const BREATH_MS = 1800;
+const RIPPLE_MS = 220; // each tile breathes a little after the one before
 
 export function EmptyTile({ index, width, height }) {
   const colors = usePalette();
@@ -27,7 +28,7 @@ export function EmptyTile({ index, width, height }) {
     }
     shown.value = withDelay(250 + index * STAGGER_MS, withSequence(
       withTiming(1, { duration: 260 }),
-      withRepeat(withTiming(0.45, { duration: BREATH_MS }), -1, true),
+      withDelay(index * RIPPLE_MS, withRepeat(withTiming(0.45, { duration: BREATH_MS }), -1, true)),
     ));
     return () => cancelAnimation(shown);
   }, [index, reduceMotion, shown]);
@@ -37,7 +38,7 @@ export function EmptyTile({ index, width, height }) {
       testID="first-quest-empty-tile"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.empty, { width, height, borderColor: colors.chip }, animated]}
+      style={[styles.empty, { width, height, borderColor: colors.textMuted }, animated]}
     >
       <IconSymbol name="camera" size={20} color={colors.textMuted} />
     </Animated.View>
