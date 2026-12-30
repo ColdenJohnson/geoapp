@@ -14,7 +14,7 @@ import { space } from '@/theme/tokens';
 const LANDING = [light, medium, warning];
 const RESULTS = { granted: 'granted', limited: 'limited' };
 
-function Layer({ depth, children }) {
+function Layer({ depth, align, children }) {
   const { leaving, reduceMotion } = useContext(StepContext);
   const insets = useSafeAreaInsets();
   const shown = useSharedValue(0);
@@ -43,7 +43,7 @@ function Layer({ depth, children }) {
       style={[StyleSheet.absoluteFill, animated]}
     >
       <ScrollView
-        contentContainerStyle={[styles.center, { paddingTop: insets.top + space.s6, paddingBottom: insets.bottom + space.s6 }]}
+        contentContainerStyle={[styles.center, align === 'bottom' && styles.bottom, { paddingTop: insets.top + space.s6, paddingBottom: insets.bottom + space.s6 }]}
         alwaysBounceVertical={false}
       >
         {children}
@@ -53,8 +53,9 @@ function Layer({ depth, children }) {
 }
 
 // card, declines: PrimerCard copy. request: () => Promise<{ status }>.
+// align: 'bottom' leaves room for a scene above the cards. bare: no canvas, because the scene is drawn behind this component.
 // onResult(result, { declines }): 'granted' | 'limited' | 'denied_ios' | 'declined'.
-export default function PermissionPrimer({ card, declines, request, background, onResult, testID }) {
+export default function PermissionPrimer({ card, declines, request, background, align = 'center', bare = false, onResult, testID }) {
   const colors = usePalette();
   const { active } = useContext(StepContext);
   const [declined, setDeclined] = useState(0);
@@ -93,10 +94,10 @@ export default function PermissionPrimer({ card, declines, request, background, 
   };
 
   return (
-    <View testID={testID} style={[styles.screen, { backgroundColor: colors.canvas }]}>
+    <View testID={testID} style={[styles.screen, !bare && { backgroundColor: colors.canvas }]}>
       {background ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{background}</View> : null}
       {cards.slice(0, declined + 1).map((copy, index) => (
-        <Layer key={copy.title} depth={declined - index}>
+        <Layer key={copy.title} depth={declined - index} align={align}>
           <PrimerCard
             {...copy}
             shake={index === declines.length}
@@ -114,4 +115,5 @@ export default function PermissionPrimer({ card, declines, request, background, 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.s5 },
+  bottom: { justifyContent: 'flex-end' },
 });

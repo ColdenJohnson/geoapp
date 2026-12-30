@@ -11,7 +11,9 @@ import {
   requestFriend,
   searchUserByHandle,
 } from '@/lib/api';
-import { getContactsPermissionStatus } from '@/lib/contactDiscovery';
+import { hasSyncedContacts, syncContactsNow } from '@/lib/contactsSync';
+import { claimInvite } from '@/lib/onboarding/api';
+import { getContacts } from '@/lib/onboarding/permissions';
 import FriendsHubScreen from '@/app/friends';
 import { AuthContext } from '@/hooks/AuthContext';
 
@@ -43,11 +45,16 @@ jest.mock('@/lib/api', () => ({
 }));
 
 jest.mock('@/lib/contactDiscovery', () => ({
-  getContactsPermissionStatus: jest.fn(async () => 'granted'),
-  inferDefaultCountryFromPhone: jest.fn(() => 'US'),
-  loadNormalizedContactPhoneNumbers: jest.fn(async () => ['+15550001111']),
-  requestContactsPermission: jest.fn(async () => 'granted'),
+  deviceRegion: () => 'US',
+  loadContacts: jest.fn(async () => []),
+  toPhoneNumbers: jest.fn(async () => ['+15550001111']),
 }));
+jest.mock('@/lib/contactsSync', () => ({ hasSyncedContacts: jest.fn(async () => true), syncContactsNow: jest.fn(async () => ({ ok: true })) }));
+jest.mock('@/lib/onboarding/permissions', () => ({
+  getContacts: jest.fn(async () => ({ status: 'granted' })),
+  requestContacts: jest.fn(async () => ({ status: 'granted' })),
+}));
+jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getSuggestions: jest.fn() }));
 
 const friend = (uid, handle, display_name) => ({ uid, handle, display_name });
 
@@ -134,12 +141,14 @@ describe('Friends hub', () => {
 
   it('adds selected contacts after consent on first visit', async () => {
     AsyncStorage.__store.clear();
-    getContactsPermissionStatus.mockResolvedValueOnce('undetermined').mockResolvedValueOnce('undetermined'); // mount check + open()
+    getContacts.mockResolvedValueOnce({ status: 'undetermined' }).mockResolvedValueOnce({ status: 'undetermined' }); // mount check + open()
     fetchContactMatches.mockResolvedValue([friend('c1', 'cara', 'Cara'), friend('c2', 'cal', 'Cal')]);
     const { findByTestId, getByTestId, getByText } = await renderHub();
 
     expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
+    expect(syncContactsNow).not.toHaveBeenCalled();
     await act(async () => { fireEvent.press(getByText('Continue')); });
+    expect(syncContactsNow).toHaveBeenCalledTimes(1);
     expect(await findByTestId('contacts-overlay')).toBeTruthy();
 
     fireEvent.press(getByTestId('contact-match-c2')); // deselect
@@ -149,7 +158,7 @@ describe('Friends hub', () => {
   });
 
   it('advertises contacts until they are connected, below requests and above sent', async () => {
-    getContactsPermissionStatus.mockResolvedValueOnce('undetermined');
+    getContacts.mockResolvedValueOnce({ status: 'undetermined' });
     const { getByTestId, queryByTestId, toJSON } = await renderHub();
     expect(getByTestId('hub-contacts-card')).toBeTruthy();
     expect(queryByTestId('hub-contacts-icon')).toBeNull();
@@ -169,5 +178,29 @@ describe('Friends hub', () => {
     const { getByTestId, queryByTestId } = await renderHub();
     expect(queryByTestId('hub-contacts-card')).toBeNull();
     expect(getByTestId('hub-contacts-icon')).toBeTruthy();
+  });
+
+  it('doesn’t sync the contacts of someone who allowed them in an older version until they agree to the new card', async () => {
+    hasSyncedContacts.mockResolvedValue(false);
+    const { getByTestId, findByTestId } = await renderHub();
+    expect(getByTestId('hub-contacts-card')).toBeTruthy();
+    await act(async () => { fireEvent.press(getByTestId('hub-contacts')); });
+    expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
+    expect(syncContactsNow).not.toHaveBeenCalled();
+    hasSyncedContacts.mockResolvedValue(true);
+  });
+
+  it('takes an invite code, also from a pasted link', async () => {
+    claimInvite.mockResolvedValueOnce({ ok: false, status: 404, error: 'invite_not_found' })
+      .mockResolvedValueOnce({ ok: true, data: { status: 'requested', inviter: friend('sam', 'sam', 'Sam Lee') } });
+    const { getByTestId, getByText, queryByTestId, value } = await renderHub();
+    fireEvent.press(getByTestId('hub-invite-code'));
+    await act(async () => { fireEvent.changeText(getByTestId('invite-code-input'), 'zzz-zzzz'); });
+    expect(claimInvite).toHaveBeenLastCalledWith('zzzzzzz', 'code');
+    expect(getByText('No invite with that code.')).toBeTruthy();
+    await act(async () => { fireEvent.changeText(getByTestId('invite-code-input'), 'https://newside.quest/invite/k7m2p9x'); });
+    expect(claimInvite).toHaveBeenLastCalledWith('k7m2p9x', 'code');
+    expect(queryByTestId('invite-code-input')).toBeNull();
+    expect(value.refreshFriends).toHaveBeenCalled();
   });
 });

@@ -72,7 +72,7 @@ export default function PrimerCard({
           disabled={busy}
           on="surface"
           testID="primer-loud"
-          style={!isLong && styles.half}
+          style={!isLong && (loudLabel.length > 8 ? styles.loud : styles.half)}
         />
       </View>
       {footnote ? <Text style={[type.meta, { color: colors.textMuted }]}>{footnote}</Text> : null}
@@ -91,4 +91,5 @@ const styles = StyleSheet.create({
   quiet: { height: 56, borderRadius: 28, paddingHorizontal: space.s3 },
   half: { flex: 1 },
   even: { paddingHorizontal: 0 }, // padding would make it wider than the loud one
+  loud: { flex: 1.3 }, // “Find friends” stays on one line on small phones
 });
