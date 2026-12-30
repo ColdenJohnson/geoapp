@@ -1,5 +1,7 @@
 /* eslint-env jest */
+import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
+import { Linking } from 'react-native';
 import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import EditProfileScreen from '@/app/edit_profile';
 import { AuthContext } from '@/hooks/AuthContext';
@@ -11,6 +13,8 @@ jest.mock('@/lib/api', () => ({
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => {}),
   removeItem: jest.fn(async () => {}),
 }));
 
@@ -20,19 +24,18 @@ jest.mock('@react-native-firebase/auth', () => () => ({
   signOut: jest.fn(async () => {}),
 }));
 
-jest.mock('expo-image-picker', () => ({
-  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true })),
-  MediaTypeOptions: { Images: 'Images' },
+jest.mock('@/lib/profilePhoto', () => ({
+  pickPhoto: jest.fn(async () => ({ status: 'canceled' })),
+  cropPhoto: jest.fn(async () => 'file:///small.jpg'),
+  sendProfilePhoto: jest.fn(async () => true),
+}));
+jest.mock('@/lib/onboarding/permissions', () => ({
+  getNotifications: jest.fn(() => new Promise(() => {})), // unknown, unless a test says
+  requestNotifications: jest.fn(async () => ({ status: 'granted' })),
 }));
 
-jest.mock('@react-native-firebase/storage', () => () => ({
-  ref: () => ({
-    put: jest.fn(async () => {}),
-    getDownloadURL: jest.fn(async () => 'https://example.com/photo.jpg'),
-  }),
-}));
-
+const { cropPhoto, pickPhoto, sendProfilePhoto } = require('@/lib/profilePhoto');
+const { getNotifications, requestNotifications } = require('@/lib/onboarding/permissions');
 const { setUserHandle, updateUserProfile } = require('@/lib/api');
 
 function renderScreen(overrides = {}) {
@@ -130,20 +133,51 @@ describe('EditProfileScreen', () => {
   });
 
   it('shows hide gallery on for a new user and lets them turn it off', async () => {
-    const { getByRole } = renderScreen({ profile: { hide_gallery: true } });
-    expect(getByRole('switch').props.value).toBe(true);
-    fireEvent(getByRole('switch'), 'valueChange', false);
+    const { getByLabelText } = renderScreen({ profile: { hide_gallery: true } });
+    expect(getByLabelText('Hide gallery').props.value).toBe(true);
+    fireEvent(getByLabelText('Hide gallery'), 'valueChange', false);
     await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { hide_gallery: false }));
   });
 
   it('persists the hide gallery toggle and drops the removed settings', async () => {
-    const { getByRole, queryByText } = renderScreen();
+    const { getByLabelText, queryByText } = renderScreen();
 
     expect(queryByText('New pins private by default')).toBeNull();
     expect(queryByText('Save photo attribution')).toBeNull();
 
-    fireEvent(getByRole('switch'), 'valueChange', true);
+    fireEvent(getByLabelText('Hide gallery'), 'valueChange', true);
 
     await waitFor(() => expect(updateUserProfile).toHaveBeenCalledWith('user-1', { hide_gallery: true }));
+  });
+
+  it('suggests the user to new people unless they turn it off, and puts the switch back if saving fails', async () => {
+    const { getByLabelText } = renderScreen();
+    expect(getByLabelText('Suggest me to new people').props.value).toBe(true);
+    updateUserProfile.mockResolvedValueOnce(null);
+    await act(async () => { fireEvent(getByLabelText('Suggest me to new people'), 'valueChange', false); });
+    expect(updateUserProfile).toHaveBeenCalledWith('user-1', { suggest_to_strangers: false });
+  });
+
+  it('asks for notifications if iOS never did, else opens Settings', async () => {
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockImplementation(async () => {});
+    getNotifications.mockResolvedValueOnce({ status: 'undetermined' });
+    const { getByTestId, findByText } = renderScreen();
+    await findByText('Off');
+    await act(async () => { fireEvent.press(getByTestId('edit-notifications')); });
+    expect(requestNotifications).toHaveBeenCalledTimes(1);
+    await findByText('On');
+    await act(async () => { fireEvent.press(getByTestId('edit-notifications')); });
+    expect(openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('crops a new photo and uploads the small copy', async () => {
+    const photo = { uri: 'file:///big.jpg', width: 3000, height: 4000 };
+    pickPhoto.mockResolvedValueOnce({ status: 'picked', photo });
+    const { getByTestId } = renderScreen();
+    await act(async () => { fireEvent.press(getByTestId('edit-avatar')); });
+    fireEvent(getByTestId('crop-stage'), 'layout', { nativeEvent: { layout: { width: 390, height: 500 } } });
+    await act(async () => { fireEvent.press(getByTestId('crop-done')); });
+    expect(cropPhoto).toHaveBeenCalledWith('user-1', photo, { originX: 0, originY: 500, width: 3000, height: 3000 });
+    expect(sendProfilePhoto).toHaveBeenCalledWith('user-1', 'file:///small.jpg', expect.any(Function));
   });
 });

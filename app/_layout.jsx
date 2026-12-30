@@ -26,6 +26,7 @@ import { PUBLIC_BASE_URL } from '@/lib/apiClient';
 import { useSessionTracking, useStepSending } from '@/lib/analytics';
 import { useBanned } from '@/lib/banned';
 import { setGlobalToastListener } from '@/lib/globalToast';
+import { resumeProfilePhoto } from '@/lib/profilePhoto';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
 const FIRST_SCREEN = '/active_challenges';
@@ -43,7 +44,7 @@ function RootLayoutContent() {
   const colors = usePalette();
   const [fontsLoaded, fontError] = useFonts({ Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black });
   const [fontWaitOver, setFontWaitOver] = useState(false);
-  const { message: globalToast, show: showGlobalToast } = useToast(2000);
+  const { message: globalToast, show: showGlobalToast, onPress: globalToastPress } = useToast(2000);
   useEffect(() => setGlobalToastListener(showGlobalToast), [showGlobalToast]);
   useEffect(() => {
     const timer = globalThis.setTimeout(() => setFontWaitOver(true), FONT_WAIT_MS);
@@ -57,6 +58,7 @@ function RootLayoutContent() {
   const isOnboarded = phase === 'off';
   const {
     user,
+    patchProfile,
     loadingAuth,
     achievementCatalog,
     achievementCelebration,
@@ -92,6 +94,11 @@ function RootLayoutContent() {
   useEffect(() => {
     if (isOnboarded && user?.uid) maybeResyncContacts(user.uid);
   }, [isOnboarded, user?.uid]);
+
+  // A profile photo from the onboarding that hasn't arrived yet.
+  useEffect(() => {
+    if (isOnboarded && user?.uid) resumeProfilePhoto(user.uid, patchProfile);
+  }, [isOnboarded, user?.uid, patchProfile]);
 
   // The guide starts on Quests. An invite link may have opened its own screen behind the onboarding.
   useEffect(() => {
@@ -163,7 +170,7 @@ function RootLayoutContent() {
                 options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
               />
             </Stack>
-            <Toast message={globalToast} />
+            <Toast message={globalToast} onPress={globalToastPress} />
             <AchievementCelebrationModal
               achievement={achievementCelebration}
               achievementCatalog={achievementCatalog}

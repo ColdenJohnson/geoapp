@@ -1,4 +1,4 @@
-import { Alert, ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { Alert, ActivityIndicator, AppState, Linking, ScrollView, Text, View } from 'react-native';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,8 @@ import { updateUserProfile, setUserHandle, deleteMyAccount } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
 import Avatar from '@/components/friends/Avatar';
 import FieldEditorSheet from '@/components/editprofile/FieldEditorSheet';
+import CropModal from '@/components/onboarding/photo/CropModal';
+import usePhotoPicker, { BAD_PHOTO } from '@/components/onboarding/photo/usePhotoPicker';
 import Chip from '@/components/ui/Chip';
 import { GroupedList, ListRow } from '@/components/ui/GroupedList';
 import IconButton from '@/components/ui/IconButton';
@@ -17,10 +19,10 @@ import { PreferenceToggleRow } from '@/components/ui/PreferenceToggleRow';
 import PressableScale from '@/components/ui/PressableScale';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
-import * as ImagePicker from 'expo-image-picker';
 import auth from '@react-native-firebase/auth';
-import storage from '@react-native-firebase/storage';
 import { goBackOrHome } from '@/lib/navigation';
+import { getNotifications, requestNotifications } from '@/lib/onboarding/permissions';
+import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
 import { normalizeThemePreference } from '@/theme/themePreference';
 import { getHandleValidationMessage, normalizeHandleInput } from '@/lib/handleValidation';
 
@@ -138,49 +140,49 @@ export default function EditProfileScreen() {
     flushThemePreferenceUpdates();
   }, [flushThemePreferenceUpdates, setProfile, user?.uid]);
 
-  async function uploadImageToStorage(uri) {
-    // Minimal: no compression here; reuse your existing pattern from Upload tab
-    const resp = await fetch(uri);
-    const blob = await resp.blob();
-    const safeName = uri.split('/').pop() || 'photo.jpg';
-    const fileName = `profile_${user?.uid || 'anon'}_${Date.now()}_${safeName}`;
-    const ref = storage().ref(`profile_photos/${fileName}`);
-    await ref.put(blob);
-    const downloadURL = await ref.getDownloadURL();
-    return downloadURL;
-  }
-
-  const pickAndUploadPhoto = async () => {
+  // The new photo shows at once; the small copy is made and uploaded behind it.
+  const [picked, setPicked] = useState(null); // in the cropper
+  const [localPhoto, setLocalPhoto] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+  const { pick, busy: picking, error: pickError } = usePhotoPicker(setPicked);
+  const savePhoto = async (photo, rect) => {
+    setPicked(null);
+    setPhotoError('');
+    setUploading(true);
     try {
-      if (!user?.uid) return;
-      // Ask for permission
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm.status !== 'granted') {
-        console.warn('Media library permission not granted');
-        return;
-      }
-      // Launch picker
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.9,
-      });
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      if (!asset?.uri) return;
-      setUploading(true);
-
-      const url = await uploadImageToStorage(asset.uri);
-
-      // Persist to your profile
-      const updated = await updateUserProfile(user.uid, { photo_url: url });
-      if (updated) setProfile(updated);
+      const uri = await cropPhoto(user.uid, photo, rect);
+      setLocalPhoto(uri);
+      const sent = await sendProfilePhoto(user.uid, uri, (saved) => setProfile((prev) => ({ ...(prev || {}), ...saved })));
+      if (!sent) setPhotoError('Your photo didn’t upload. We’ll try again next time you open the app.');
     } catch (e) {
-      console.error('Profile photo upload failed:', e);
+      console.warn('Could not crop the photo', e?.message);
+      setPhotoError(BAD_PHOTO);
     } finally {
       setUploading(false);
     }
+  };
+
+  const [savingSuggest, setSavingSuggest] = useState(false);
+  const onToggleSuggest = async (next) => {
+    if (!user?.uid) return;
+    const show = (value) => setProfile((prev) => ({ ...(prev || {}), suggest_to_strangers: value }));
+    show(next);
+    setSavingSuggest(true);
+    if (!(await updateUserProfile(user.uid, { suggest_to_strangers: next }))) show(!next);
+    setSavingSuggest(false);
+  };
+
+  // Notifications can be changed in Settings, so look again whenever the app comes back.
+  const [notifications, setNotifications] = useState(null);
+  useEffect(() => {
+    const refresh = () => getNotifications().then(({ status }) => setNotifications(status)).catch(() => {});
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    return () => subscription.remove();
+  }, []);
+  const onPressNotifications = async () => {
+    if (notifications === 'undetermined') setNotifications((await requestNotifications()).status);
+    else Linking.openSettings();
   };
 
   // Each editor saves on its own. Resolves with an error message to keep the sheet open.
@@ -278,13 +280,13 @@ export default function EditProfileScreen() {
 
         <View style={{ alignItems: 'center', marginTop: space.s6, marginBottom: space.s8 }}>
           <PressableScale
-            onPress={pickAndUploadPhoto}
-            disabled={uploading}
+            onPress={() => pick('library')}
+            disabled={picking || uploading}
             scaleTo={0.97}
             accessibilityLabel="Change photo"
             testID="edit-avatar"
           >
-            <Avatar user={profile} size={120} />
+            <Avatar user={localPhoto ? { ...profile, photo_url: localPhoto } : profile} size={120} />
             {uploading ? (
               <View
                 style={{
@@ -305,6 +307,9 @@ export default function EditProfileScreen() {
               <IconSymbol name="pencil" size={14} color={colors.text} weight="semibold" />
             </View>
           </PressableScale>
+          {photoError || pickError ? (
+            <Text style={[type.meta, { color: colors.danger, marginTop: space.s3, textAlign: 'center' }]}>{photoError || pickError}</Text>
+          ) : null}
         </View>
 
         <GroupedList>
@@ -336,6 +341,27 @@ export default function EditProfileScreen() {
           Hidden, friends only see your top photos.
         </Text>
 
+        <GroupedList style={{ marginTop: space.s4 }}>
+          <PreferenceToggleRow
+            icon="person.2"
+            label="Suggest me to new people"
+            value={profile?.suggest_to_strangers !== false}
+            onValueChange={onToggleSuggest}
+            disabled={!user?.uid || savingSuggest}
+            testID="edit-suggest"
+          />
+          <ListRow
+            icon="bell"
+            label="Notifications"
+            value={notifications ? (notifications === 'granted' ? 'On' : 'Off') : ''}
+            onPress={onPressNotifications}
+            testID="edit-notifications"
+          />
+        </GroupedList>
+        <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s2, paddingHorizontal: space.s5 }]}>
+          People new to SideQuest may see you as a suggested friend.
+        </Text>
+
         <GroupedList style={{ marginTop: space.s6 }}>
           <ListRow
             icon="rectangle.portrait.and.arrow.right"
@@ -353,6 +379,12 @@ export default function EditProfileScreen() {
         </GroupedList>
       </ScrollView>
 
+      <CropModal
+        photo={picked}
+        onCancel={() => setPicked(null)}
+        onError={() => { setPicked(null); setPhotoError(BAD_PHOTO); }}
+        onDone={savePhoto}
+      />
       <FieldEditorSheet
         visible={editing === 'name'}
         title="Name"

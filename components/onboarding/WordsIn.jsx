@@ -59,7 +59,7 @@ function Word({ word, index, count, style, fixedSize, accent, delay, stagger, ex
     transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * motion.wordRise + gone.value * motion.wordOutRise }],
   }));
 
-  return <Animated.Text allowFontScaling={!fixedSize} style={[style, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
+  return <Animated.Text allowFontScaling={!fixedSize} style={[style, styles.word, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
 }
 
 function Words({
@@ -126,4 +126,6 @@ export default function WordsIn(props) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   centered: { justifyContent: 'center' },
+  // The row does the centering. Centered inside its own box, a word shifts by half of the space after it, and the last one doesn't.
+  word: { textAlign: 'left' },
 });
