@@ -13,6 +13,7 @@ maestro test .maestro/login.yaml
 ```
 
 - `login.yaml` signs in with the Firebase test number +1 650-555-3434 / 123456 (no real SMS) and lands on the Quests tab. Creates handle `e2e_tester` on first run.
+- `onboarding.yaml` takes a new user through their first side quest. Run `scripts/reset-new-user.sh --server-only` before it.
 - Flows without `launchApp` run against whatever is on screen, so you can chain steps without restarting.
 - Tab labels are full accessibility strings: tap `"Vote, tab.*"`, not `"Vote"`.
 - `maestro hierarchy --compact` dumps the current screen's labels/testIDs.

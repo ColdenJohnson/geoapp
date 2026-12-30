@@ -14,7 +14,8 @@ import { type } from '@/theme/typography';
 // Equal-width pills: the wrappers own the flex, the pill just fills its wrapper.
 const pillStyle = { alignSelf: 'stretch', paddingHorizontal: space.s3 };
 
-export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChallenge, ctaStyle, onLayout }) {
+// The first quest (new users) can't be sent to a friend and takes one photo: Join until you've posted, then `note`.
+export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChallenge, ctaStyle, onLayout, isFirst = false, note = null }) {
   const colors = usePalette();
 
   return (
@@ -25,8 +26,9 @@ export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChall
       <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={2}>
         {meta}
       </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        <Animated.View style={[{ flex: 1 }, ctaStyle]}>
+      {note ? <Text style={[type.bodyStrong, { color: colors.text }]} testID="first-quest-note">{note}</Text> : null}
+      {isFirst && posted ? null : <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
+        {isFirst ? null : <Animated.View style={[{ flex: 1 }, ctaStyle]}>
           <PillButton
             label="Challenge"
             icon="paperplane.fill"
@@ -36,7 +38,7 @@ export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChall
             testID="challenge-friend-cta"
             style={pillStyle}
           />
-        </Animated.View>
+        </Animated.View>}
         <View style={{ flex: 1 }}>
           <PillButton
             label="Join"
@@ -48,7 +50,7 @@ export default function QuestPageHeader({ prompt, meta, posted, onShoot, onChall
             style={pillStyle}
           />
         </View>
-      </View>
+      </View>}
     </Card>
   );
 }

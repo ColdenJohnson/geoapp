@@ -8,7 +8,7 @@ import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 import { usePalette } from '@/hooks/usePalette';
 
-export default function SwipeBadges({ joinOpacity, skipOpacity, saveOpacity, saveLabel }) {
+export default function SwipeBadges({ joinOpacity, skipOpacity, saveOpacity, saveLabel, canSkip = true, canSave = true }) {
   const colors = usePalette();
   const badge = (opacity, label, position) => (
     <Animated.View pointerEvents="none" style={[styles.badge, position, { opacity }]}>
@@ -20,8 +20,8 @@ export default function SwipeBadges({ joinOpacity, skipOpacity, saveOpacity, sav
   return (
     <>
       {badge(joinOpacity, 'Join', styles.left)}
-      {badge(skipOpacity, 'Skip', styles.right)}
-      {badge(saveOpacity, saveLabel, styles.center)}
+      {canSkip ? badge(skipOpacity, 'Skip', styles.right) : null}
+      {canSave ? badge(saveOpacity, saveLabel, styles.center) : null}
     </>
   );
 }

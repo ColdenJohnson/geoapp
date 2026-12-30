@@ -31,7 +31,6 @@ jest.mock('@/hooks/AuthContext', () => {
   const React = require('react');
   return {
     AuthContext: React.createContext({}),
-    APP_TUTORIAL_STEPS: { QUESTS_TAB: 'quests_tab', FRIENDS_ADD: 'friends_add', PROFILE_EDIT: 'profile_edit' },
   };
 });
 
@@ -76,8 +75,6 @@ function renderScreen(overrides = {}) {
     friendRequests: { incoming: [], outgoing: [] },
     refreshFriendRequests: jest.fn(async () => null),
     markFriendActivitySeen: jest.fn(),
-    isAppTutorialStepVisible: jest.fn(() => false),
-    advanceAppTutorial: jest.fn(),
     ...overrides,
   };
   return render(
@@ -240,15 +237,15 @@ describe('FriendsTabScreen (feed)', () => {
     expect(router.push).toHaveBeenCalledWith('/friends');
   });
 
-  it('marks activity seen on focus and asks for notifications once', async () => {
+  it('marks activity seen on focus, and never asks for notifications (the onboarding does)', async () => {
     getNotificationPermissionStatus.mockResolvedValueOnce('undetermined');
     fetchFeed.mockResolvedValue(emptyPage);
     await act(async () => { await hydrateFeed('me'); });
     const markFriendActivitySeen = jest.fn();
-    const { findByTestId } = await renderSettled({ markFriendActivitySeen });
+    const { queryByTestId } = await renderSettled({ markFriendActivitySeen });
 
     expect(markFriendActivitySeen).toHaveBeenCalled();
-    expect(await findByTestId('notifications-consent-overlay')).toBeTruthy();
+    expect(queryByTestId('notifications-consent-overlay')).toBeNull();
   });
 
   it('ends with "That\'s everything for now", only when there is no next page', async () => {
@@ -358,7 +355,7 @@ describe('FriendsTabScreen (feed)', () => {
     const scroll = (y) => first.UNSAFE_getByType(FlatList).props.onScroll({ nativeEvent: { contentOffset: { y } } });
     const refocus = () => act(async () => {
       first.rerender(
-        <AuthContext.Provider value={{ user: { uid: 'me' }, refreshFriendRequests: jest.fn(), markFriendActivitySeen: jest.fn(), isAppTutorialStepVisible: () => false }}>
+        <AuthContext.Provider value={{ user: { uid: 'me' }, refreshFriendRequests: jest.fn(), markFriendActivitySeen: jest.fn() }}>
           <FriendsTabScreen />
         </AuthContext.Provider>
       );

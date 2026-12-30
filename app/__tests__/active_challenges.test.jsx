@@ -11,6 +11,9 @@ jest.mock('@react-navigation/native', () => {
   };
 });
 
+jest.mock('@/hooks/useOnboarding', () => ({ useOnboarding: () => ({ phase: 'off', guideStep: null }) })); // an existing user
+
+jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
   setItem: jest.fn(() => Promise.resolve()),
@@ -52,11 +55,8 @@ jest.mock('@/components/ui/Toast', () => ({
 jest.mock('@/hooks/AuthContext', () => {
   const React = require('react');
   return {
-    APP_TUTORIAL_STEPS: { QUESTS_TAB: 'quests-tab' },
     AuthContext: React.createContext({
       user: { uid: 'user-1' },
-      isAppTutorialStepVisible: () => false,
-      advanceAppTutorial: jest.fn(),
     }),
   };
 });
@@ -89,8 +89,6 @@ const {
 function renderScreen(contextOverrides = {}) {
   const defaultValue = {
     user: { uid: 'user-1' },
-    isAppTutorialStepVisible: () => false,
-    advanceAppTutorial: jest.fn(),
   };
 
   return render(

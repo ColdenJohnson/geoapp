@@ -21,7 +21,7 @@ const DEFAULT_VISIBLE = 20;
 // Same cache the Quests tab persists its ranked list to, so this works offline.
 export async function readCachedQuests(uid) {
   const cached = await readRankedQuestCache(uid);
-  return (cached?.challenges || []).filter((quest) => quest.prompt);
+  return (cached?.challenges || []).filter((quest) => quest.prompt && !quest.firstQuest); // the first quest can't be sent
 }
 
 // Pick one of the cached quests and challenge `friend` to it.

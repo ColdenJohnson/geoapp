@@ -16,7 +16,6 @@ jest.mock('@/hooks/AuthContext', () => {
   const React = require('react');
   return {
     AuthContext: React.createContext({}),
-    APP_TUTORIAL_STEPS: { PROFILE_EDIT: 'profile_edit' },
   };
 });
 jest.mock('@react-navigation/native', () => {
@@ -43,8 +42,6 @@ async function renderProfile({ incoming = [] } = {}) {
     stats: { photo_count: 4, friend_count: 9, current_streak: 3, earned_achievements: [{ id: 'photos_1' }] },
     achievementCatalog: [{ id: 'photos_1', label: 'First Photo', icon: 'camera-alt', metric: 'photo_count', threshold: 1 }],
     refreshStats: jest.fn(async () => null),
-    isAppTutorialStepVisible: () => false,
-    advanceAppTutorial: jest.fn(),
   };
   const utils = render(<AuthContext.Provider value={value}><ProfileScreen /></AuthContext.Provider>);
   await act(async () => {});

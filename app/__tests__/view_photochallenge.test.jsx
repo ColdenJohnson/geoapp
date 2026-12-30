@@ -7,6 +7,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async () => {}),
 }));
 
+jest.mock('@/hooks/useOnboarding', () => ({ useOnboarding: () => ({ phase: 'off', guideStep: null }) })); // an existing user
+
+jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('@react-navigation/native', () => {
   const React = require('react');
   return {

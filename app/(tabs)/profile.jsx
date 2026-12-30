@@ -1,6 +1,6 @@
 import { Alert, Share, RefreshControl, View } from 'react-native';
-import { useCallback, useContext, useRef, useState } from 'react';
-import { APP_TUTORIAL_STEPS, AuthContext } from '../../hooks/AuthContext';
+import { useCallback, useContext, useState } from 'react';
+import { AuthContext } from '../../hooks/AuthContext';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,6 @@ import { AchievementsCatalogModal } from '@/components/ui/AchievementsCatalogMod
 import { GroupedList, ListRow } from '@/components/ui/GroupedList';
 import IconButton from '@/components/ui/IconButton';
 import { useTabBarInset } from '@/components/ui/tabBarMetrics';
-import { TutorialCallout } from '@/components/ui/TutorialCallout';
 import { usePalette } from '@/hooks/usePalette';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { refreshFeed } from '@/lib/feedStore';
@@ -32,8 +31,6 @@ export default function ProfileScreen() {
     stats,
     achievementCatalog,
     refreshStats,
-    isAppTutorialStepVisible,
-    advanceAppTutorial,
   } = useContext(AuthContext);
   const [refreshing, setRefreshing] = useState(false);
   const [achievementsModalVisible, setAchievementsModalVisible] = useState(false);
@@ -41,8 +38,6 @@ export default function ProfileScreen() {
   const colors = usePalette();
   const inset = useTabBarInset();
   const unread = useProfileUnread();
-  const showProfileEditTutorial = isAppTutorialStepVisible(APP_TUTORIAL_STEPS.PROFILE_EDIT);
-  const profileTutorialVisitedRef = useRef(false);
   const incomingCount = friendRequests?.incoming?.length || 0;
   const gallery = useGalleryPages(user?.uid);
   const { photos: topPhotos, refresh: refreshTop } = useTopPhotos(user?.uid);
@@ -59,25 +54,6 @@ export default function ProfileScreen() {
       refreshTop().catch((error) => console.warn('Failed to refresh top photos', error));
       refreshFeed();
     }, [refreshTop])
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!showProfileEditTutorial) {
-        profileTutorialVisitedRef.current = false;
-        return undefined;
-      }
-
-      profileTutorialVisitedRef.current = true;
-
-      return () => {
-        if (!profileTutorialVisitedRef.current) {
-          return;
-        }
-        profileTutorialVisitedRef.current = false;
-        advanceAppTutorial(APP_TUTORIAL_STEPS.PROFILE_EDIT);
-      };
-    }, [advanceAppTutorial, showProfileEditTutorial])
   );
 
   const onShareProfile = useCallback(async () => {
@@ -99,12 +75,8 @@ export default function ProfileScreen() {
   }, [user?.uid]);
 
   const onEditProfile = useCallback(() => {
-    if (showProfileEditTutorial) {
-      profileTutorialVisitedRef.current = false;
-      advanceAppTutorial(APP_TUTORIAL_STEPS.PROFILE_EDIT);
-    }
     router.push('/edit_profile');
-  }, [advanceAppTutorial, router, showProfileEditTutorial]);
+  }, [router]);
 
   const onPressPhoto = useCallback((photo) => {
     openPhotoInstant(router, { pinId: photo?.pin_id, photoId: photo?._id, photo });
@@ -120,17 +92,6 @@ export default function ProfileScreen() {
 
   const header = (
     <View style={{ paddingTop: space.s2 }}>
-      {showProfileEditTutorial ? (
-        <View style={{ position: 'absolute', right: 0, top: 96, zIndex: 5, alignItems: 'flex-end' }}>
-          <TutorialCallout
-            title="Profile"
-            body="Edit profile for your friends!"
-            maxWidth={212}
-            arrowSide="right"
-            arrowOffset={16}
-          />
-        </View>
-      ) : null}
       <ProfileHeader
         profile={profile}
         stats={buildProfileStats({ stats, profile })}

@@ -1,0 +1,104 @@
+# A new user's first side quest: the card, camera, vote and quest page, then the normal deck without it.
+# The account must be new, because the quest takes one photo per person: run scripts/reset-new-user.sh --server-only first.
+appId: com.coldenjohnson.geode
+env:
+  METRO_PORT: ${METRO_PORT || "8081"}
+---
+# Firebase keeps the session in the Keychain, which clearState doesn't touch.
+- clearKeychain
+- launchApp:
+    clearState: true
+# Dev client: point it at local Metro (no-op deep link in release builds). Another port: maestro test -e METRO_PORT=8110 ...
+- openLink: "exp+geoapp://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}"
+# Dev-menu first-run sheet, then the menu itself (its X has no label;
+# ponytail: point tap, breaks if expo-dev-menu layout moves).
+- tapOn:
+    text: "Continue"
+    optional: true
+- runFlow:
+    when:
+      visible: "Connected to:"
+    commands:
+      - tapOn:
+          point: "94%,43%"
+# First step of the onboarding; "finish" goes from there to the login screen.
+- extendedWaitUntil:
+    visible:
+      id: "primer-loud"
+    timeout: 60000
+- openLink: "sidequest://dev/onboarding?action=finish"
+- extendedWaitUntil:
+    visible:
+      id: "phone-number-input"
+    timeout: 10000
+- tapOn:
+    id: "phone-number-input"
+- inputText: "6505553434"
+- tapOn: "Send verification text|Continue"
+# sms-code-input is a hidden, auto-focused TextInput; LoginScreen auto-confirms at 6 digits.
+- extendedWaitUntil:
+    visible: "Verify your number"
+    timeout: 30000
+- inputText: "123456"
+- extendedWaitUntil:
+    notVisible: "Verify your number"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "handle-input"
+    timeout: 30000
+- tapOn:
+    id: "handle-input"
+- inputText: "e2e_tester"
+- tapOn:
+    id: "handle-next"
+- extendedWaitUntil:
+    notVisible:
+      id: "handle-input"
+    timeout: 15000
+# Straight to the last step: the ones between have their own tests.
+- openLink: "sidequest://dev/onboarding?action=replay&step=first_quest"
+- extendedWaitUntil:
+    visible: "Start here"
+    timeout: 20000
+# The wrong way: the card comes back and says so.
+- swipe:
+    start: "70%,40%"
+    end: "5%,40%"
+- assertVisible: "Other way.*"
+- swipe:
+    start: "30%,40%"
+    end: "95%,40%"
+- extendedWaitUntil:
+    visible:
+      id: "camera-shutter"
+    timeout: 10000
+- tapOn:
+    id: "camera-shutter"
+- extendedWaitUntil:
+    visible: "Post it"
+    timeout: 10000
+- tapOn: "Post it"
+# Only with two photos to compare in the database.
+- runFlow:
+    when:
+      visible: "Swipe to make the best one bigger"
+    commands:
+      - swipe:
+          start: "30%,50%"
+          end: "95%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "first-quest-exit"
+    timeout: 15000
+- takeScreenshot: first-quest-page
+- tapOn:
+    id: "first-quest-exit"
+# The achievement waited for the tour to end.
+- tapOn:
+    text: "Nice"
+    optional: true
+- extendedWaitUntil:
+    visible: "Quests(, tab.*)?"
+    timeout: 10000
+- assertNotVisible: "Start here"

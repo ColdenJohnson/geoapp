@@ -23,7 +23,7 @@ import {
   normalizeThemePreference,
 } from '@/theme/themePreference';
 import { ThemeContext } from '@/hooks/ThemeContext';
-import { trackSignedIn, trackStep } from '@/lib/analytics';
+import { trackSignedIn } from '@/lib/analytics';
 import { isAccountDisabledError, setBanned } from '@/lib/banned';
 import { clearDailyVoteOptions, prefetchDailyVoteOptions } from '@/lib/dailyVoteCache';
 
@@ -38,93 +38,13 @@ const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v3';
 const ACHIEVEMENT_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
-export const APP_TUTORIAL_STEPS = Object.freeze({
-  QUESTS_TAB: 'quests_tab',
-  FRIENDS_ADD: 'friends_add',
-  PROFILE_EDIT: 'profile_edit',
-});
-const APP_TUTORIAL_STEP_LIST = Object.values(APP_TUTORIAL_STEPS);
-const TUTORIAL_ANALYTICS_STEPS = {
-  [APP_TUTORIAL_STEPS.QUESTS_TAB]: 'tip_quests',
-  [APP_TUTORIAL_STEPS.FRIENDS_ADD]: 'tip_friends',
-  [APP_TUTORIAL_STEPS.PROFILE_EDIT]: 'tip_profile',
-};
-const NEW_ACCOUNT_TUTORIAL_WINDOW_MS = 60 * 1000;
+const NEW_ACCOUNT_WINDOW_MS = 60 * 1000;
 // Firebase errors meaning the signed-in account was deleted or disabled server-side
 // (e.g. scripts/reset-new-user.sh). The device then signs out and drops local state, as a new user.
 const GONE_ACCOUNT_ERROR_CODES = new Set(['auth/user-not-found', 'auth/user-disabled']);
 
-function getAppTutorialSeenStorageKey(uid) {
-  return `app_tutorial_seen_${uid}`;
-}
-
-function getAppTutorialProgressStorageKey(uid) {
-  return `app_tutorial_progress_${uid}`;
-}
-
 function getFriendActivityWatermarkKey(uid) {
   return `friend_activity_watermark_${uid}`;
-}
-
-function createAppTutorialVisibilityState(visibleSteps = []) {
-  const visibleSet = new Set(Array.isArray(visibleSteps) ? visibleSteps : []);
-  return APP_TUTORIAL_STEP_LIST.reduce((accumulator, step) => {
-    accumulator[step] = visibleSet.has(step);
-    return accumulator;
-  }, {});
-}
-
-function isTruthyEnvFlag(value) {
-  if (typeof value !== 'string') return false;
-  const normalized = value.trim().toLowerCase();
-  return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on';
-}
-
-function getForcedAppTutorialStep() {
-  const debugForcedStep = globalThis.__DEV_FORCE_APP_TUTORIAL_STEP__;
-  if (Object.values(APP_TUTORIAL_STEPS).includes(debugForcedStep)) {
-    return debugForcedStep;
-  }
-
-  const forcedStep = process.env.EXPO_PUBLIC_FORCE_APP_TUTORIAL_STEP;
-  if (Object.values(APP_TUTORIAL_STEPS).includes(forcedStep)) {
-    return forcedStep;
-  }
-  return null;
-}
-
-function getForcedAppTutorialVisibility() {
-  const forcedStep = getForcedAppTutorialStep();
-  if (forcedStep) {
-    return createAppTutorialVisibilityState([forcedStep]);
-  }
-  if (globalThis.__DEV_FORCE_APP_TUTORIAL__ === true || isTruthyEnvFlag(process.env.EXPO_PUBLIC_FORCE_APP_TUTORIAL)) {
-    return createAppTutorialVisibilityState(APP_TUTORIAL_STEP_LIST);
-  }
-  return null;
-}
-
-function getVisibleTutorialSteps(visibilityState) {
-  return APP_TUTORIAL_STEP_LIST.filter((step) => visibilityState?.[step]);
-}
-
-function parseTutorialProgress(rawValue) {
-  if (typeof rawValue !== 'string' || !rawValue.trim()) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(rawValue);
-    if (!Array.isArray(parsed)) {
-      return null;
-    }
-
-    const validSteps = parsed.filter((step) => APP_TUTORIAL_STEP_LIST.includes(step));
-    return validSteps.length ? validSteps : [];
-  } catch (error) {
-    console.warn('Failed to parse app tutorial progress', error);
-    return null;
-  }
 }
 
 function isNewAccountSession(metadata) {
@@ -133,7 +53,7 @@ function isNewAccountSession(metadata) {
   if (!Number.isFinite(createdAtMs) || !Number.isFinite(lastSignInAtMs)) {
     return false;
   }
-  return Math.abs(lastSignInAtMs - createdAtMs) <= NEW_ACCOUNT_TUTORIAL_WINDOW_MS;
+  return Math.abs(lastSignInAtMs - createdAtMs) <= NEW_ACCOUNT_WINDOW_MS;
 }
 
 function getNewestFriendFeedCreatedAt(items) {
@@ -228,8 +148,6 @@ export function AuthProvider({ children }) {
   const [topPhotosDirty, setTopPhotosDirty] = useState(false);
   const [topPhotosFetchedAt, setTopPhotosFetchedAt] = useState(null);
   const [hasUnseenFriendActivity, setHasUnseenFriendActivity] = useState(false);
-  const [appTutorialVisibility, setAppTutorialVisibility] = useState(createAppTutorialVisibilityState());
-  const appTutorialVisibilityRef = useRef(appTutorialVisibility);
   const preloadRef = useRef({ friends: false, stats: false, topPhotos: false, feed: false });
   const pendingStatsRefreshRef = useRef(false);
   const latestFriendsRef = useRef([]);
@@ -658,59 +576,7 @@ export function AuthProvider({ children }) {
     setHasUnseenFriendActivity(false);
     // Render this user's cached feed page right away (before any network).
     hydrateFeed(user?.uid || null);
-    setAppTutorialVisibility(createAppTutorialVisibilityState());
   }, [user?.uid]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function syncTutorialState() {
-      if (!user?.uid) {
-        setAppTutorialVisibility(createAppTutorialVisibilityState());
-        return;
-      }
-
-      const forcedVisibility = getForcedAppTutorialVisibility();
-      if (forcedVisibility) {
-        setAppTutorialVisibility(forcedVisibility);
-        return;
-      }
-
-      try {
-        const [hasSeenTutorial, storedProgress] = await Promise.all([
-          AsyncStorage.getItem(getAppTutorialSeenStorageKey(user.uid)),
-          AsyncStorage.getItem(getAppTutorialProgressStorageKey(user.uid)),
-        ]);
-        if (cancelled || hasSeenTutorial === 'true') {
-          return;
-        }
-
-        const visibleSteps = parseTutorialProgress(storedProgress);
-        if (visibleSteps) {
-          setAppTutorialVisibility(createAppTutorialVisibilityState(visibleSteps));
-          return;
-        }
-
-        if (!user?.isNewAccountSession) {
-          return;
-        }
-
-        setAppTutorialVisibility(createAppTutorialVisibilityState(APP_TUTORIAL_STEP_LIST));
-        await AsyncStorage.setItem(
-          getAppTutorialProgressStorageKey(user.uid),
-          JSON.stringify(APP_TUTORIAL_STEP_LIST)
-        );
-      } catch (error) {
-        console.warn('Failed to load app tutorial state', error);
-      }
-    }
-
-    syncTutorialState();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.isNewAccountSession, user?.uid]);
 
   useEffect(() => {
     latestFriendsRef.current = friends;
@@ -719,10 +585,6 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     latestFriendRequestsRef.current = friendRequests;
   }, [friendRequests]);
-
-  useEffect(() => {
-    appTutorialVisibilityRef.current = appTutorialVisibility;
-  }, [appTutorialVisibility]);
 
   useEffect(() => {
     async function loadFriendsCache() {
@@ -938,46 +800,6 @@ export function AuthProvider({ children }) {
     });
   }, [user?.uid]);
 
-  const isAppTutorialStepVisible = useCallback((step) => {
-    return Boolean(appTutorialVisibility?.[step]);
-  }, [appTutorialVisibility]);
-
-  const advanceAppTutorial = useCallback(async (expectedStep) => {
-    const currentVisibility = appTutorialVisibilityRef.current;
-    if (!currentVisibility?.[expectedStep]) {
-      return;
-    }
-
-    const nextVisibility = {
-      ...currentVisibility,
-      [expectedStep]: false,
-    };
-    appTutorialVisibilityRef.current = nextVisibility;
-    setAppTutorialVisibility(nextVisibility);
-
-    if (getForcedAppTutorialVisibility() || !user?.uid) {
-      return;
-    }
-    trackStep(TUTORIAL_ANALYTICS_STEPS[expectedStep]);
-
-    const visibleSteps = getVisibleTutorialSteps(nextVisibility);
-
-    try {
-      if (visibleSteps.length > 0) {
-        await AsyncStorage.setItem(
-          getAppTutorialProgressStorageKey(user.uid),
-          JSON.stringify(visibleSteps)
-        );
-        return;
-      }
-
-      await AsyncStorage.setItem(getAppTutorialSeenStorageKey(user.uid), 'true');
-      await AsyncStorage.removeItem(getAppTutorialProgressStorageKey(user.uid));
-    } catch (error) {
-      console.warn('Failed to persist app tutorial state', error);
-    }
-  }, [user?.uid]);
-
   useEffect(() => {
     if (!user?.uid) return;
     if (!preloadRef.current.friends) {
@@ -1074,9 +896,7 @@ export function AuthProvider({ children }) {
     topPhotos,
     topPhotosLoading,
     hasUnseenFriendActivity,
-    isAppTutorialStepVisible,
     markFriendActivitySeen,
-    advanceAppTutorial,
     dismissAchievementCelebration,
     ...stableActions,
   }), [
@@ -1099,9 +919,7 @@ export function AuthProvider({ children }) {
     topPhotos,
     topPhotosLoading,
     hasUnseenFriendActivity,
-    isAppTutorialStepVisible,
     markFriendActivitySeen,
-    advanceAppTutorial,
     dismissAchievementCelebration,
     stableActions,
   ]);
