@@ -27,14 +27,14 @@ The simulator can't show haptics, sound with the silent switch on, screen bright
 4. Tap **DEV**, then **Start over as a new user**, and log in with the test number above. Afterwards, shake the phone to find **Onboarding** in the menu.
 5. Pretend system prompts are on after starting over. To see the **real** iOS prompts, turn off "Simulated system prompts" in the DEV panel. iOS asks only once per install, so delete the app and install it again to see them another time.
 
-What to check on the phone: the film has sound with the silent switch on; the screen gets bright for the film and goes back afterwards; vibrations follow the film; the first quest's camera; opening Messages and WhatsApp from the invite step.
+What to check on the phone: the film has sound with the silent switch on; the screen gets bright for the film and goes back afterwards; vibrations follow the film; the first quest's camera; opening Messages and WhatsApp from the invite step. Also start some music before opening the app: it should stop for the film and continue afterwards.
 
 To go back to the normal app, delete this one and install SideQuest from the App Store.
 
 ## The DEV panel
 
 - **Start over as a new user** empties the account you're logged in with, on the test database only: handle, photos, friends. The app then forgets everything and restarts at the first screen. The Firebase user stays, because dev and production share one Firebase project, so the uid stays the same.
-- Jump to any step, switch between the five films, turn on Reduce Motion.
+- Jump to any step, switch between the five films, turn on Reduce Motion. `the-wall` is the default, and the only film in a release build.
 - **Simulated system prompts** show a copy marked "SIMULATED". Contacts then come from a made-up list that matches the pretend friends of step 4.
 
 The same actions work as links, for Maestro and `xcrun simctl openurl`:
