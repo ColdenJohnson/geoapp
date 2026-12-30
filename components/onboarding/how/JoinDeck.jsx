@@ -24,6 +24,7 @@ const COMMIT_PX = 80;
 const FLICK = 450; // px/s
 const BACK = { damping: 17, stiffness: 220 };
 const NUDGE_PX = 28;
+const SMALL_CARD = 220; // points wide, on a small phone: the large words don't fit
 
 function Card({ index, x, gone, enter, width, height, stageWidth, reduceMotion }) {
   const colors = usePalette();
@@ -65,7 +66,7 @@ function Card({ index, x, gone, enter, width, height, stageWidth, reduceMotion }
         </Animated.View>
       ) : null}
       <View style={styles.face}>
-        <Text maxFontSizeMultiplier={1.3} numberOfLines={3} style={[type.displayL, { color: colors.onMedia }]}>{quest.prompt}</Text>
+        <Text maxFontSizeMultiplier={1.3} numberOfLines={3} style={[width < SMALL_CARD ? type.title : type.displayL, { color: colors.onMedia }]}>{quest.prompt}</Text>
         <View style={[styles.camera, { backgroundColor: colors.accent }]}>
           <IconSymbol name="camera.fill" size={20} color={colors.accentTextOn} weight="semibold" />
         </View>

@@ -25,6 +25,7 @@ const CARDS = [
 const NEXT_AFTER_MS = 2500;
 const SKIP_AFTER_MS = 2000;
 const DECK_OUT_MS = 180;
+const SHORT = 700; // points: on an iPhone SE everything moves closer together, or the line under the cards is behind the button
 
 function Dot({ isOn, reduceMotion }) {
   const colors = usePalette();
@@ -36,7 +37,8 @@ function Dot({ isOn, reduceMotion }) {
 
 export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const colors = usePalette();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: screenHeight } = useWindowDimensions();
+  const isShort = screenHeight < SHORT;
   const [index, setIndex] = useState(0);
   const [isDone, setIsDone] = useState(false);
   const [canPass, setCanPass] = useState(false); // "Next" without doing it
@@ -119,15 +121,15 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
         </View>
       )}
     >
-      <View style={styles.top}>
+      <View style={[styles.top, isShort && styles.topShort]}>
         <Text style={[type.label, { color: colors.textMuted }]}>How it works</Text>
         <View style={styles.dots} accessibilityElementsHidden>
           {CARDS.map((item, i) => <Dot key={item.heading} isOn={i === index} reduceMotion={reduceMotion} />)}
         </View>
       </View>
-      <StepTitle heading={card.heading} accentWord={card.accentWord} align="center" style={[styles.title, { minHeight: 88 * fontScale }]} />
+      <StepTitle heading={card.heading} accentWord={card.accentWord} align="center" style={[styles.title, isShort && styles.closer, { minHeight: 88 * fontScale }]} />
       <View
-        style={styles.stage}
+        style={[styles.stage, isShort && styles.stageShort]}
         testID="how-stage"
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
@@ -143,7 +145,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
           <SendAndVote key={round} {...stage} photos={photos} isVote={index === 2} active={active} onDone={finish} reduceMotion={reduceMotion} />
         ) : null}
       </View>
-      <View style={styles.line}>
+      <View style={[styles.line, isShort && styles.lineShort]}>
         <Arrive key={line} rise={8} duration={220}>
           <Text style={[isDone ? type.title : type.body, styles.lineText, { color: isDone ? colors.text : colors.textMuted }]}>{line}</Text>
         </Arrive>
@@ -160,6 +162,11 @@ const styles = StyleSheet.create({
   stage: { flex: 1, minHeight: 260, marginTop: space.s5 },
   line: { minHeight: 48, marginTop: space.s5, alignItems: 'center', justifyContent: 'center' },
   lineText: { textAlign: 'center' },
+  // The first and last also take back StepScreen's space around the content.
+  topShort: { marginTop: -space.s6 },
+  closer: { marginTop: space.s1 },
+  stageShort: { minHeight: 220, marginTop: space.s2 },
+  lineShort: { marginTop: space.s2, marginBottom: -space.s6 },
   footer: { gap: space.s1 },
   next: { minHeight: 60, justifyContent: 'flex-end' },
   skip: { minHeight: 44 },
