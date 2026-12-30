@@ -122,8 +122,9 @@ function Film({ video, variant, active, onNext }) {
     return () => {
       globalThis.clearInterval(frames);
       globalThis.clearTimeout(stalled);
-      if (!over.current) player.pause();
       stopRumble();
+      if (over.current) return;
+      try { player.pause(); } catch { /* unmounting: the player is already released, and calling it throws */ }
     };
   }, [playCues, player, playing]);
 
@@ -207,9 +208,10 @@ export default function VideoStep({ active, onNext, reduceMotion }) {
   const variant = useSyncExternalStore(subscribeDev, getSelectedVideoId);
   const video = getSelectedVideo();
   const Version = reduceMotion ? Still : Film;
+  const isKnown = reduceMotion !== null; // a launch starts here if the app was closed during the film
   return (
     <View style={[styles.fill, { backgroundColor: video.cues.end.background }]} testID="step-video">
-      <Version key={variant} video={video} variant={variant} active={active} onNext={onNext} />
+      {isKnown ? <Version key={variant} video={video} variant={variant} active={active} onNext={onNext} /> : null}
     </View>
   );
 }

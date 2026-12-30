@@ -106,3 +106,14 @@ it('shows a still with a button when motion is reduced', async () => {
   fireEvent.press(screen.getByTestId('video-continue'));
   expect(onNext).toHaveBeenCalledWith('finished', { variant: DEFAULT_VIDEO_ID, muted: false });
 });
+
+it('waits for the Reduce Motion setting, and survives a player that is released before it is paused', async () => {
+  const { unmount } = render(element({ reduceMotion: null }));
+  await pass(50);
+  expect(mockPlayer.play).not.toHaveBeenCalled();
+  screen.rerender(element({ reduceMotion: false }));
+  await pass(50);
+  expect(mockPlayer.play).toHaveBeenCalled();
+  mockPlayer.pause.mockImplementationOnce(() => { throw new Error('released'); });
+  expect(() => unmount()).not.toThrow();
+});
