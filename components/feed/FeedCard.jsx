@@ -34,7 +34,7 @@ export function formatShortTime(value, now = Date.now()) {
 // Global items carry a small quiet badge on the right of the header.
 const SOURCE_LABELS = { trending: 'Trending', same_quest: 'Same quest' };
 const PLACE_LABELS = { 1: 'won the daily quest', 2: 'placed 2nd in the daily quest', 3: 'placed 3rd in the daily quest' };
-const EXTRA_LABELS = { friend_of_friend: 'Friend of a friend', top_photo: 'Top photo' }; // item.label or item.highlight, more specific than the source
+const EXTRA_LABELS = { friend_of_friend: 'Friend of a friend', top_photo: 'Top photo of the day' }; // item.label or item.highlight, more specific than the source
 
 export const CARD_MARGIN = space.s2; // between the card and the screen edge
 export const CARD_FRAME = space.s2; // frame around the photo

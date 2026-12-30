@@ -118,11 +118,6 @@ describe('FeedCard layout', () => {
     expect(queryByText('Same quest')).toBeNull();
     expect(queryByText('Trending')).toBeNull();
   });
-
-  it('so does the top photo of a day', () => {
-    const { getByText } = setup({ item: { ...item, source: 'trending', highlight: 'top_photo' } });
-    expect(getByText('Top photo')).toBeTruthy();
-  });
 });
 
 describe('FeedCard report', () => {
@@ -244,6 +239,6 @@ describe('FeedCard daily quest', () => {
 
   it('so does the top photo of a day', () => {
     const { getByText } = setup({ item: { ...item, source: 'trending', highlight: 'top_photo' } });
-    expect(getByText('Top photo')).toBeTruthy();
+    expect(getByText('Top photo of the day')).toBeTruthy();
   });
 });
