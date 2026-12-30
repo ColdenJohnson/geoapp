@@ -7,6 +7,7 @@ import * as Contacts from 'expo-contacts';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
+import { getFixtureContacts } from '@/lib/onboarding/permissions';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -22,6 +23,7 @@ function useContactPhoto(id) {
     if (photos.has(id)) { setPhoto(photos.get(id)); return undefined; }
     let cancelled = false;
     const timer = globalThis.setTimeout(async () => {
+      if (await getFixtureContacts()) return; // made-up people have no photo, and asking would show the real iOS prompt
       const contact = await Contacts.getContactByIdAsync(id, [Contacts.Fields.Image]).catch(() => null);
       photos.set(id, contact?.image?.uri || null);
       if (!cancelled) setPhoto(photos.get(id));
