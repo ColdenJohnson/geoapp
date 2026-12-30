@@ -5,9 +5,10 @@ import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 const TIMEOUT_MS = 10000;
-const PAGE = `<!DOCTYPE html><html><body><script>
-const send = (data) => window.ReactNativeWebView.postMessage(data);
-window.bake = (photo, layers, quality) => {
+const PAGE = '<!DOCTYPE html><html><body></body></html>';
+// Runs in the page. Sent along with every photo rather than put in the page, where it wasn't there yet when onLoadEnd came.
+const BAKE = `(photo, layers, quality) => {
+  const send = (data) => window.ReactNativeWebView.postMessage(data);
   const image = new Image();
   image.onerror = () => send('');
   image.onload = () => {
@@ -24,8 +25,7 @@ window.bake = (photo, layers, quality) => {
     send(canvas.toDataURL('image/jpeg', quality).split(',')[1] || '');
   };
   image.src = 'data:image/jpeg;base64,' + photo;
-};
-</script></body></html>`;
+}`;
 
 const EffectBaker = forwardRef(function EffectBaker(props, ref) {
   const web = useRef(null);
@@ -33,7 +33,7 @@ const EffectBaker = forwardRef(function EffectBaker(props, ref) {
   const job = useRef(null);
   const [life, setLife] = useState(0);
   const start = () => {
-    if (isLoaded.current && job.current) web.current?.injectJavaScript(`bake(${job.current.args}); true;`);
+    if (isLoaded.current && job.current) web.current?.injectJavaScript(`(${BAKE})(${job.current.args}); true;`);
   };
 
   useImperativeHandle(ref, () => ({

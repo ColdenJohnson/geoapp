@@ -220,7 +220,7 @@ describe('PhotoStep', () => {
     await press('photo-effect-cold');
     await press('photo-confirm');
     await cropPhoto.mock.calls[0][3]('PLAIN', 0.85);
-    expect(mockBake).toHaveBeenCalledWith('PLAIN', [['multiply', '#D2E8FF'], ['screen', '#000F2D']], 0.85);
+    expect(mockBake).toHaveBeenCalledWith('PLAIN', [['multiply', '#D2E8FF'], ['screen', '#000A20']], 0.85);
     await press('photo-next');
     expect(onNext).not.toHaveBeenCalled();
     await act(async () => { finish('file:///small.jpg'); });
