@@ -1,4 +1,5 @@
-// The one animated button of a screen: accent fill, with a light that runs round its edge every 2 s (SPEC 7.1).
+// The main button of a screen: accent fill. With `ring`, a light runs round its edge every 2 s (SPEC 7.1). Only for a real choice
+// where people might not pick the one we want, never on a plain Continue.
 // From the outside in: a hidden-overflow pill holding the moving light, a gap in the color behind the button, the button.
 import React, { useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -20,7 +21,7 @@ const DARK_MS = 700;
 const BAND = 0.7; // width of the light, as a share of the button
 
 export default function RingButton({
-  label, onPress, loading = false, disabled = false, ring = true, testID, on = 'canvas', haptic = 'primary', style, accessibilityHint,
+  label, onPress, loading = false, disabled = false, ring = false, testID, on = 'canvas', haptic = 'primary', style, accessibilityHint,
   children, // instead of the label, which VoiceOver still reads
 }) {
   const colors = usePalette();

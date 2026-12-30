@@ -17,6 +17,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { raiseBrightness, restoreBrightness } from '@/lib/onboarding/brightness';
 import { motion, outExpo } from '@/lib/onboarding/feel';
+import { canGoBack } from '@/lib/onboarding/steps';
 import { radii, space } from '@/theme/tokens';
 
 const DevPanel = __DEV__ ? require('@/components/onboarding/DevPanel').default : null;
@@ -123,8 +124,9 @@ function StepSlot({ id, active, leaving, topOffset = 0, reduceMotion }) {
     advance(id, result, props);
   }, [advance, id, onViewed]);
   const onSkip = useCallback((props) => onNext('skipped', props), [onNext]);
-  const onBack = useCallback(() => goBack(id), [goBack, id]);
-  const context = useMemo(() => ({ active, leaving, reduceMotion, topOffset }), [active, leaving, reduceMotion, topOffset]);
+  const back = useCallback(() => goBack(id), [goBack, id]);
+  const onBack = canGoBack(id) ? back : undefined;
+  const context = useMemo(() => ({ active, leaving, reduceMotion, topOffset, onBack }), [active, leaving, reduceMotion, topOffset, onBack]);
 
   return (
     <StepContext.Provider value={context}>
@@ -132,7 +134,7 @@ function StepSlot({ id, active, leaving, topOffset = 0, reduceMotion }) {
         active={active}
         onNext={onNext}
         onSkip={onSkip}
-        onBack={[...SHEETS, 'handle'].includes(id) ? onBack : undefined}
+        onBack={onBack}
         onViewed={onViewed}
         flow={flow}
         reduceMotion={reduceMotion}

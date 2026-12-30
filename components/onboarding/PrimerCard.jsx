@@ -68,6 +68,7 @@ export default function PrimerCard({
         />
         <RingButton
           label={loudLabel}
+          ring
           onPress={onLoud}
           haptic="press"
           disabled={busy}

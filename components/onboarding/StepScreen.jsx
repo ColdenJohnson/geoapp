@@ -4,24 +4,25 @@ import React, { useContext } from 'react';
 import { FlatList, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import IconButton from '@/components/ui/IconButton';
 import Arrive from '@/components/onboarding/Arrive';
+import BackButton, { BAR } from '@/components/onboarding/BackButton';
 import { StepContext } from '@/components/onboarding/stepContext';
 import WordsIn, { wordsDuration } from '@/components/onboarding/WordsIn';
 import { usePalette } from '@/hooks/usePalette';
-import { sizes, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const BEAT = 80; // between the parts: heading, sub, content, footer
 const LATEST = 560; // everything has landed within 900 ms
 
+// onBack: only to do something else than the step before (see StepContext), e.g. back inside the step. null: no button now.
 // list: FlatList props, for a long list under `children`. The heading scrolls away with it.
 export default function StepScreen({
   heading, accentWord, sub, onBack, align = 'left', footer, keyboard = false, list, scrollRef, testID, children,
 }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
-  const { reduceMotion, topOffset = 0 } = useContext(StepContext);
+  const { reduceMotion, topOffset = 0, onBack: toStepBefore } = useContext(StepContext);
   const textAlign = align;
   const headingEnd = reduceMotion || !heading ? 0 : Math.min(wordsDuration(heading), LATEST);
   const after = (beats) => (reduceMotion ? 0 : headingEnd + 60 + beats * BEAT);
@@ -57,7 +58,7 @@ export default function StepScreen({
       style={[styles.screen, { backgroundColor: colors.canvas, paddingTop: insets.top }]}
     >
       <View style={styles.bar}>
-        {onBack ? <IconButton name="chevron.left" accessibilityLabel="Go back" onPress={onBack} testID="onb-back" /> : null}
+        <BackButton onPress={onBack === undefined ? toStepBefore : onBack} />
       </View>
       {list ? <FlatList {...scroll} {...list} ListHeaderComponent={<View>{content}</View>} /> : <ScrollView ref={scrollRef} {...scroll}>{content}</ScrollView>}
       {footer ? (
@@ -72,7 +73,7 @@ export default function StepScreen({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   fill: { flex: 1 },
-  bar: { height: sizes.iconButton + space.s2, paddingHorizontal: space.s4, justifyContent: 'center', alignItems: 'flex-start' },
+  bar: { height: BAR, paddingHorizontal: space.s4, justifyContent: 'center', alignItems: 'flex-start' },
   content: { flexGrow: 1, paddingHorizontal: space.s6, paddingTop: space.s4, paddingBottom: space.s6 },
   sub: { marginTop: space.s2, fontSize: 17, lineHeight: 24 },
   children: { flexGrow: 1, marginTop: space.s6 },

@@ -136,7 +136,7 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
         <Animated.View style={form}>
           <Text style={[type.body, styles.small, { color: colors.textMuted }]}>side quests with your friends</Text>
           <Animated.View ref={phoneButton} collapsable={false} onLayout={measureButton} style={landing}>
-            <RingButton label="Your phone number" onPress={choosePhone} testID="login-phone">
+            <RingButton label="Your phone number" ring onPress={choosePhone} testID="login-phone">
               <View style={styles.phone}>
                 <View style={[styles.country, { backgroundColor: colors.accentPressed }]}>
                   <Text maxFontSizeMultiplier={1.3} style={styles.flag}>{flag(country)}</Text>

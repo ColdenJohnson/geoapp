@@ -185,6 +185,38 @@ describe('a new user', () => {
   });
 });
 
+describe('back after the handle', () => {
+  const at = async (step, { profile, flow } = {}) => {
+    mockStore['onb_progress_v1:u1'] = JSON.stringify({ step, flow });
+    return start({ user: PHONE_USER, profile: { uid: 'u1', handle: 'j', onboarding: active, ...profile } });
+  };
+  const back = async (app) => { await app.do((now) => now.goBack(app.at[1])); return app.at[1]; };
+
+  it('goes from the invite to the name, and not to the handle, which is claimed', async () => {
+    const app = await at('invite');
+    expect(await back(app)).toBe('add_friends');
+    expect(await back(app)).toBe('contacts');
+    expect(await back(app)).toBe('how');
+    expect(await back(app)).toBe('photo');
+    expect(await back(app)).toBe('name');
+    expect(await back(app)).toBe('name');
+    expect(events()).toEqual([]);
+    await app.next('name', 'saved');
+    expect(app.at).toEqual(['post', 'photo']);
+  });
+
+  it('passes the contacts card if iOS says no, and a photo from before this sign-up', async () => {
+    permissions.getContacts.mockResolvedValue({ status: 'denied' });
+    const app = await at('add_friends', { profile: { photo_url: 'x' } });
+    expect(await back(app)).toBe('how');
+    expect(await back(app)).toBe('name');
+  });
+
+  it('goes back to a photo that was just picked', async () => {
+    expect(await back(await at('how', { profile: { photo_url: 'x' }, flow: { photoUri: 'file:///p.jpg' } }))).toBe('photo');
+  });
+});
+
 describe('killed and reopened', () => {
   it.each([
     ['notif', 'notif'], ['video', 'video'], ['login', 'login'], ['number', 'login'], ['code', 'login'],

@@ -3,6 +3,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import PermissionPrimer from '../PermissionPrimer';
 import ResolvingGate from '../ResolvingGate';
+import StepScreen from '../StepScreen';
 import Slogans from '../Slogans';
 import { StepContext } from '../stepContext';
 import WordsIn from '../WordsIn';
@@ -52,6 +53,39 @@ describe('PermissionPrimer', () => {
     await wait(0);
     expect(request).toHaveBeenCalledTimes(1);
     expect(onResult.mock.calls).toEqual([[result, { declines: 1 }]]);
+  });
+});
+
+describe('the back button', () => {
+  const inStep = (child, onBack) => render(<StepContext.Provider value={{ active: true, leaving: false, reduceMotion: false, onBack }}>{child}</StepContext.Provider>);
+  const press = () => fireEvent.press(screen.getByTestId('onb-back'));
+
+  it('goes to the step before by itself, or does what the step wants, or is not there', () => {
+    const toStepBefore = jest.fn();
+    const inside = jest.fn();
+    inStep(<StepScreen heading="Hi" />, toStepBefore);
+    press();
+    expect(toStepBefore).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    inStep(<StepScreen heading="Hi" onBack={inside} />, toStepBefore);
+    press();
+    expect(inside).toHaveBeenCalledTimes(1);
+    expect(toStepBefore).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    inStep(<StepScreen heading="Hi" onBack={null} />, toStepBefore);
+    expect(screen.queryByTestId('onb-back')).toBeNull();
+    screen.unmount();
+    inStep(<StepScreen heading="Hi" />);
+    expect(screen.queryByTestId('onb-back')).toBeNull();
+  });
+
+  it('goes from the second permission card to the first', () => {
+    render(<PermissionPrimer card={{ title: 'One', quietLabel: 'No', loudLabel: 'Yes' }} declines={[{ title: 'Two', quietLabel: 'No, no', loudLabel: 'Yes' }]} onResult={jest.fn()} />);
+    expect(screen.queryByTestId('onb-back')).toBeNull();
+    fireEvent.press(screen.getByLabelText('No'));
+    expect(screen.getByText(/Two/)).toBeTruthy();
+    press();
+    expect(screen.queryByText(/Two/)).toBeNull();
   });
 });
 

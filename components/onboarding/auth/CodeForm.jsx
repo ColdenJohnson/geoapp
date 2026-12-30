@@ -127,7 +127,7 @@ export default function CodeForm({ testID, active, reduceMotion, doneText = 'You
       heading="Check your texts"
       accentWord="texts"
       sub={number ? `Sent to ${formatInternational(number)}` : 'Sent to your phone'}
-      onBack={isTyping ? onBack : undefined}
+      onBack={isTyping ? onBack : null}
       keyboard
       footer={onSkip && isTyping ? <PillButton label="Not now" variant="ghost" onPress={onSkip} testID="phone-link-skip" /> : null}
     >

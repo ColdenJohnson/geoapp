@@ -9,7 +9,7 @@ import { claimPendingInvite, forgetPendingInvite, watchInviteLinks } from '@/lib
 import { getContacts, getNotifications } from '@/lib/onboarding/permissions';
 import { loadDevice, loadProgress, saveDevice, saveProgress, sawOldIntro } from '@/lib/onboarding/progress';
 import {
-  FLOW_VERSION, getStep, isBefore, REPORTS_OWN_VIEW, resolvePhase, startOfPost, startOfPre, stepAfter,
+  canGoBack, FLOW_VERSION, getStep, isBefore, REPORTS_OWN_VIEW, resolvePhase, startOfPost, startOfPre, stepAfter, stepBefore,
 } from '@/lib/onboarding/steps';
 
 const noop = () => {};
@@ -159,8 +159,7 @@ export function OnboardingProvider({ children }) {
     });
   }, [outcome, serverState, patchProfile]);
 
-  const goTo = useCallback(async (from, to) => {
-    const next = await settle(to);
+  const show = useCallback((from, next) => {
     if (latest.current.step !== from) return; // the flow moved on meanwhile, e.g. signed out
     if (latest.current.replay) {
       setReplay({ step: next });
@@ -170,7 +169,8 @@ export function OnboardingProvider({ children }) {
       setGuideStepState('card');
       setProgress({ ...latest.current.progress, step: next });
     }
-  }, [setDevice, setProgress, settle]);
+  }, [setDevice, setProgress]);
+  const goTo = useCallback(async (from, to) => show(from, await settle(to)), [settle, show]);
 
   // A step is done. Ignored once that step isn't current.
   const advance = useCallback((from, result, props) => {
@@ -198,14 +198,15 @@ export function OnboardingProvider({ children }) {
     goTo(from, stepAfter(from));
   }, [flow, goTo, patchProfile]);
 
-  const goBack = useCallback((from) => {
-    if (latest.current.step !== from) return;
+  const goBack = useCallback(async (from) => {
+    if (latest.current.step !== from || !canGoBack(from)) return;
     if (from === 'handle') {
       auth().signOut().catch((error) => console.warn('Sign out failed during onboarding', error)); // the step has asked first
       return;
     }
-    goTo(from, from === 'code' ? 'number' : 'login');
-  }, [goTo]);
+    const permissions = from === 'add_friends' ? { contacts: (await getContacts().catch(() => ({}))).status } : {};
+    show(from, stepBefore(from, { permissions, profile: latest.current.profile, flow }));
+  }, [flow, show]);
 
   const reportView = useCallback((id, props) => track(`onb_${id}_viewed`, props), []);
 

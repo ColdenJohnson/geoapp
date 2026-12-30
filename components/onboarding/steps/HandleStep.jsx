@@ -137,7 +137,6 @@ export default function HandleStep({ onNext, onBack, flow, reduceMotion }) {
           label="Claim it"
           loading={busy}
           disabled={!isValid || status === 'taken' || isClaimed}
-          ring={status === 'free'}
           onPress={claim}
           haptic={null}
           testID="handle-next"

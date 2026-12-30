@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import BackButton from '@/components/onboarding/BackButton';
 import PrimerCard from '@/components/onboarding/PrimerCard';
 import { StepContext } from '@/components/onboarding/stepContext';
 import { usePalette } from '@/hooks/usePalette';
@@ -57,7 +58,7 @@ function Layer({ depth, align, children }) {
 // onResult(result, { declines }): 'granted' | 'limited' | 'denied_ios' | 'declined'.
 export default function PermissionPrimer({ card, declines, request, background, align = 'center', bare = false, onResult, testID }) {
   const colors = usePalette();
-  const { active } = useContext(StepContext);
+  const { active, leaving, onBack } = useContext(StepContext);
   const [declined, setDeclined] = useState(0);
   const [busy, setBusy] = useState(false);
   const finished = useRef(false);
@@ -108,6 +109,7 @@ export default function PermissionPrimer({ card, declines, request, background, 
           />
         </Layer>
       ))}
+      {leaving || busy ? null : <BackButton floating onPress={declined ? () => setDeclined(declined - 1) : onBack} />}
     </View>
   );
 }
