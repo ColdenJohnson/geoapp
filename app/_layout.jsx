@@ -58,6 +58,7 @@ function RootLayoutContent() {
   const isOnboarded = phase === 'off';
   const {
     user,
+    profileError,
     patchProfile,
     loadingAuth,
     achievementCatalog,
@@ -133,7 +134,8 @@ function RootLayoutContent() {
   return (
     <ThemeProvider value={navigationTheme}>
       <>
-        {user ? (
+        {/* Not while the profile can't load: the screens would load empty too, and stay empty after "Try again". */}
+        {user && !profileError ? (
           <View
             style={styles.authedRoot}
             // Mounted under the onboarding so quests and votes load early, but not there for VoiceOver.

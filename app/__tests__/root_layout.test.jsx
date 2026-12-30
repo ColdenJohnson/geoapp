@@ -79,6 +79,12 @@ describe('RootLayout', () => {
     expect(usePushNotifications).toHaveBeenLastCalledWith({ uid: 'abc' }, { ready: true });
   });
 
+  it('leaves the app unmounted while the profile can’t load, so it loads fresh after a retry', async () => {
+    await renderIn('resolving', { profileError: true });
+    expect(screen.getByText('onboarding host')).toBeTruthy();
+    expect(screen.queryByText('update prompt false', hidden)).toBeNull();
+  });
+
   it('goes to Quests when the guide starts, wherever an invite link led', async () => {
     router.replace.mockClear();
     await renderIn('guide');

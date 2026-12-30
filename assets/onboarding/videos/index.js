@@ -1,8 +1,8 @@
-// The hype videos (SPEC 8.2). A release carries only the default; Metro drops the `if (__DEV__)` block, and with it the files.
+// The hype videos (SPEC 8.2). A release carries only `shutter`; Metro drops the `if (__DEV__)` block, and with it the files.
 // Install a film with scripts/install-onboarding-video.sh; it also saves the last frame (<id>.end.jpg).
 import { getDev } from '@/lib/onboarding/dev';
 
-export const DEFAULT_VIDEO_ID = 'shutter';
+export const DEFAULT_VIDEO_ID = __DEV__ ? 'the-wall' : 'shutter'; // the owner is still choosing
 
 const VIDEOS = {
   shutter: { source: require('./shutter.mp4'), poster: require('./shutter.poster.jpg'), end: require('./shutter.end.jpg'), cues: require('./shutter.cues.json') },
