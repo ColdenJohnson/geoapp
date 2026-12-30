@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
+import { DEFAULT_VIDEO_ID } from '@/assets/onboarding/videos';
 
 const mockListeners = {};
 const mockPlayer = {
@@ -42,8 +43,8 @@ it('waits behind the card, then plays, and hands its last frame to the login pag
   await pass(20);
   expect(playCue).toHaveBeenCalledTimes(1); // the cue at 0
   act(() => { mockListeners.playToEnd(); });
-  expect(onNext.mock.calls).toEqual([['finished', { variant: 'shutter', muted: false }]]);
-  expect(takeFilmEnd()).toMatchObject({ cues: { id: 'shutter' } });
+  expect(onNext.mock.calls).toEqual([['finished', { variant: DEFAULT_VIDEO_ID, muted: false }]]);
+  expect(takeFilmEnd()).toMatchObject({ cues: { id: DEFAULT_VIDEO_ID } });
 });
 
 it('mutes without starting the haptics over', async () => {
@@ -69,14 +70,14 @@ it('shows Skip for 3 s after a tap, and skipping leaves no last frame', async ()
   fireEvent.press(screen.getByTestId('video-skip'));
   fireEvent.press(screen.getByTestId('video-skip'));
   await pass(200);
-  expect(onNext.mock.calls).toEqual([['skipped', { variant: 'shutter', muted: false }]]);
+  expect(onNext.mock.calls).toEqual([['skipped', { variant: DEFAULT_VIDEO_ID, muted: false }]]);
   expect(takeFilmEnd()).toBeNull();
 });
 
 it('moves on when the video cannot start or fails', async () => {
   render(element());
   await pass(4200);
-  expect(onNext.mock.calls).toEqual([['error', { variant: 'shutter', muted: false }]]);
+  expect(onNext.mock.calls).toEqual([['error', { variant: DEFAULT_VIDEO_ID, muted: false }]]);
   screen.unmount();
   onNext.mockClear();
   mockPlayer.status = 'error'; // it failed behind the card
@@ -103,5 +104,5 @@ it('shows a still with a button when motion is reduced', async () => {
   expect(mockPlayer.play).not.toHaveBeenCalled();
   expect(onNext).not.toHaveBeenCalled();
   fireEvent.press(screen.getByTestId('video-continue'));
-  expect(onNext).toHaveBeenCalledWith('finished', { variant: 'shutter', muted: false });
+  expect(onNext).toHaveBeenCalledWith('finished', { variant: DEFAULT_VIDEO_ID, muted: false });
 });

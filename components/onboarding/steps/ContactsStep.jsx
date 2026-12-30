@@ -1,11 +1,9 @@
 // Asks for contacts under the user's own photo, then looks for friends in the same scene and shows who it found.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { contactsIntroKey } from '@/components/friends/useContactsFlow';
 import Arrive from '@/components/onboarding/Arrive';
 import Orbit from '@/components/onboarding/friends/Orbit';
 import { countKnown, findPeople } from '@/components/onboarding/friends/people';
@@ -79,8 +77,6 @@ export default function ContactsStep({ onNext, flow }) {
   const handleResult = async (result, props) => {
     const access = ACCESS[result] || 'none';
     flow.set('contacts', access);
-    // Asked and answered here, so the friends hub doesn't bring it up again by itself.
-    AsyncStorage.setItem(contactsIntroKey(me.uid), 'true').catch(() => {});
     if (access === 'none') {
       onNext(result, props);
       return;

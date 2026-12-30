@@ -12,6 +12,7 @@ import {
   searchUserByHandle,
 } from '@/lib/api';
 import { hasSyncedContacts, syncContactsNow } from '@/lib/contactsSync';
+import { sendInvite } from '@/lib/invites';
 import { claimInvite } from '@/lib/onboarding/api';
 import { getContacts } from '@/lib/onboarding/permissions';
 import FriendsHubScreen from '@/app/friends';
@@ -54,7 +55,8 @@ jest.mock('@/lib/onboarding/permissions', () => ({
   getContacts: jest.fn(async () => ({ status: 'granted' })),
   requestContacts: jest.fn(async () => ({ status: 'granted' })),
 }));
-jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getSuggestions: jest.fn() }));
+jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getSuggestions: jest.fn(), getMyInvite: jest.fn(async () => ({ ok: true, data: { url: 'https://x.test/i/abc' } })) }));
+jest.mock('@/lib/invites', () => ({ sendInvite: jest.fn(async () => 'opened') }));
 
 const friend = (uid, handle, display_name) => ({ uid, handle, display_name });
 
@@ -81,8 +83,6 @@ describe('Friends hub', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     AsyncStorage.__store.clear();
-    // Skip the first-visit contacts prompt unless a test wants it.
-    AsyncStorage.__store.set('friends_contacts_intro_seen_me', 'true');
   });
 
   it('lists friends alphabetically and filters them by search', async () => {
@@ -139,12 +139,14 @@ describe('Friends hub', () => {
     useLocalSearchParams.mockReturnValue({});
   });
 
-  it('adds selected contacts after consent on first visit', async () => {
+  it('adds selected contacts after consent, which only the card asks for', async () => {
     AsyncStorage.__store.clear();
     getContacts.mockResolvedValueOnce({ status: 'undetermined' }).mockResolvedValueOnce({ status: 'undetermined' }); // mount check + open()
     fetchContactMatches.mockResolvedValue([friend('c1', 'cara', 'Cara'), friend('c2', 'cal', 'Cal')]);
-    const { findByTestId, getByTestId, getByText } = await renderHub();
+    const { findByTestId, getByTestId, getByText, queryByTestId } = await renderHub();
 
+    expect(queryByTestId('contacts-consent-overlay')).toBeNull();
+    await act(async () => { fireEvent.press(getByTestId('hub-contacts')); });
     expect(await findByTestId('contacts-consent-overlay')).toBeTruthy();
     expect(syncContactsNow).not.toHaveBeenCalled();
     await act(async () => { fireEvent.press(getByText('Continue')); });
@@ -172,6 +174,12 @@ describe('Friends hub', () => {
     const at = (id) => ids.indexOf(id);
     expect(at('hub-incoming-in1')).toBeLessThan(at('hub-contacts-card'));
     expect(at('hub-contacts-card')).toBeLessThan(at('hub-cancel-out1'));
+  });
+
+  it('shares the invite link', async () => {
+    const { getByTestId } = await renderHub();
+    await act(async () => { fireEvent.press(getByTestId('hub-invite')); });
+    expect(sendInvite).toHaveBeenCalledWith('share', { url: 'https://x.test/i/abc' });
   });
 
   it('swaps the contacts card for a header icon once contacts are connected', async () => {

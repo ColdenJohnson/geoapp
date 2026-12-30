@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 
 import { fetchContactMatches, requestFriend } from '@/lib/api';
@@ -7,8 +6,6 @@ import { deviceRegion, loadContacts, toPhoneNumbers } from '@/lib/contactDiscove
 import { hasSyncedContacts, syncContactsNow } from '@/lib/contactsSync';
 import { getContacts, requestContacts } from '@/lib/onboarding/permissions';
 
-const CONTACTS_INTRO_SEEN_KEY_PREFIX = 'friends_contacts_intro_seen';
-export const contactsIntroKey = (uid) => `${CONTACTS_INTRO_SEEN_KEY_PREFIX}_${uid}`;
 const hasAccess = async (check) => ['granted', 'limited'].includes((await check()).status);
 
 // "Add from contacts": consent explainer -> system permission -> matches sheet (all preselected)
@@ -25,11 +22,6 @@ export function useContactsFlow({ user, onRequestsSent }) {
   const [connected, setConnected] = useState(false);
   const uid = user?.uid;
   const ownPhone = user?.phoneNumber;
-  const introKey = contactsIntroKey(uid);
-
-  const markSeen = useCallback(() => {
-    if (uid) AsyncStorage.setItem(introKey, 'true').catch(() => {});
-  }, [introKey, uid]);
 
   const isConnected = useCallback(async () => (await hasAccess(getContacts)) && hasSyncedContacts(uid), [uid]);
   useEffect(() => {
@@ -58,30 +50,21 @@ export function useContactsFlow({ user, onRequestsSent }) {
 
   const open = useCallback(async () => {
     if (await isConnected()) {
-      markSeen();
       await showMatches();
     } else {
       setConsentVisible(true);
     }
-  }, [isConnected, markSeen, showMatches]);
-
-  const openIfFirstVisit = useCallback(async () => {
-    if (!uid) return;
-    const seen = await AsyncStorage.getItem(introKey).catch(() => null);
-    if (seen !== 'true') await open();
-  }, [introKey, open, uid]);
+  }, [isConnected, showMatches]);
 
   const accept = useCallback(async () => {
     setConsentVisible(false);
-    markSeen();
     if (await hasAccess(requestContacts)) await showMatches();
-  }, [markSeen, showMatches]);
+  }, [showMatches]);
 
   const dismiss = useCallback(() => {
     setConsentVisible(false);
     setSheetVisible(false);
-    markSeen();
-  }, [markSeen]);
+  }, []);
 
   const toggle = useCallback((targetUid) => {
     setSelection((prev) => ({ ...prev, [targetUid]: !prev[targetUid] }));
@@ -113,7 +96,6 @@ export function useContactsFlow({ user, onRequestsSent }) {
     busy,
     connected,
     open,
-    openIfFirstVisit,
     accept,
     dismiss,
     toggle,

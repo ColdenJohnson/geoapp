@@ -6,7 +6,6 @@ import {
   Modal,
   Pressable,
   RefreshControl,
-  Share,
   Text,
   TextInput,
   View,
@@ -23,9 +22,10 @@ import {
   requestFriend,
   searchUserByHandle,
 } from '@/lib/api';
-import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { refreshFeed, removeFeedSuggestion, useFeed } from '@/lib/feedStore';
 import { showGlobalToast } from '@/lib/globalToast';
+import { sendInvite } from '@/lib/invites';
+import { getMyInvite } from '@/lib/onboarding/api';
 import { success } from '@/lib/haptics';
 import { useContactsFlow } from '@/components/friends/useContactsFlow';
 import ContactsSheet from '@/components/friends/ContactsSheet';
@@ -111,13 +111,11 @@ export default function FriendsHubScreen() {
     [refreshFriends, refreshFriendRequests]
   );
   const contacts = useContactsFlow({ user, onRequestsSent: refreshAll });
-  const { openIfFirstVisit } = contacts;
 
   useEffect(() => {
     refreshFriendRequests({ force: true });
     refreshFeed(); // suggestions come with the feed; no-op when it is fresh
-    openIfFirstVisit().catch(() => {});
-  }, [openIfFirstVisit, refreshFriendRequests]);
+  }, [refreshFriendRequests]);
 
   useEffect(() => {
     const handle = normalizeHandleQuery(Array.isArray(handleParam) ? handleParam[0] : handleParam);
@@ -212,17 +210,13 @@ export default function FriendsHubScreen() {
   }, []);
 
   const shareInvite = useCallback(async () => {
-    if (!user?.uid) return;
-    try {
-      await Share.share({
-        title: 'Add me on SideQuest',
-        message: "Let's Quest together. Join me on SideQuest!",
-        url: `${PUBLIC_WEB_URL}/user_profile/${encodeURIComponent(user.uid)}`,
-      });
-    } catch (error) {
-      console.warn('Failed to share profile', error);
+    const link = await getMyInvite();
+    if (!link.ok) {
+      showGlobalToast('No connection. Try again.');
+      return;
     }
-  }, [user?.uid]);
+    sendInvite('share', { url: link.data.url }).catch((error) => console.warn('Failed to share the invite', error));
+  }, []);
 
   const handleClaimed = useCallback(({ status, inviter }) => {
     setCodeOpen(false);
