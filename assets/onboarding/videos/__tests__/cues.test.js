@@ -39,6 +39,14 @@ describe.each(IDS)('%s', (id) => {
     expect(volume).toBeLessThanOrEqual(1);
   });
 
+  it('has a note for each of the six lines on the login page, in the music that plays there', () => {
+    const { startMs, durationMs, accentsMs } = cues.tail;
+    expect(accentsMs.length).toBeGreaterThanOrEqual(6);
+    expect(accentsMs[0]).toBeGreaterThanOrEqual(cues.handoverMs);
+    expect(accentsMs[accentsMs.length - 1]).toBeLessThan(startMs + durationMs);
+    expect(accentsMs).toEqual([...accentsMs].sort((a, b) => a - b));
+  });
+
   it('has valid haptics', () => {
     const { haptics } = cues;
     expect(cues.version).toBe(1);

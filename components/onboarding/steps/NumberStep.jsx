@@ -11,7 +11,7 @@ export default function NumberStep({ active, onNext, onBack }) {
       heading="What’s your number?"
       accentWord="number"
       sub="We’ll text you a code."
-      buttonLabel="Text me"
+      buttonLabel="Get me in"
       onSent={() => onNext('sent')}
       onBack={onBack}
       legal={<Legal />}

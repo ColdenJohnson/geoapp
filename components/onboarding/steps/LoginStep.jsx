@@ -1,24 +1,25 @@
-// The sign-up page. The film's last picture turns into the phone button, then slogans move above it. Phone first, Apple second,
-// a small email login. Signing in moves the flow on through the auth listener.
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+// The sign-up page. The film's last picture turns into the phone button, and above it our words come in with the notes of its music.
+// Phone first, Apple second, a small email login. Signing in moves the flow on through the auth listener.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BAR } from '@/components/onboarding/BackButton';
 import Afterglow from '@/components/onboarding/auth/Afterglow';
 import { signInWithApple } from '@/components/onboarding/auth/appleSignIn';
 import EmailSheet from '@/components/onboarding/auth/EmailSheet';
 import { errorText, isOffline, OFFLINE } from '@/components/onboarding/auth/errors';
-import { musicAfter, takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { momentsAfter, musicAfter, takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { closeFilm } from '@/components/onboarding/auth/filmSound';
 import FilmToButton from '@/components/onboarding/auth/FilmToButton';
 import FormStatus from '@/components/onboarding/auth/FormStatus';
 import Legal from '@/components/onboarding/auth/Legal';
 import { callingCode, deviceCountry, flag } from '@/components/onboarding/auth/phoneNumber';
-import PhotoStrip from '@/components/onboarding/auth/PhotoStrip';
 import RingButton from '@/components/onboarding/RingButton';
-import Slogans from '@/components/onboarding/Slogans';
-import { StepContext } from '@/components/onboarding/stepContext';
+import Slogans, { LINE_COUNT } from '@/components/onboarding/Slogans';
+import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
@@ -27,24 +28,18 @@ import { heavy, motion, outExpo, pop } from '@/lib/onboarding/feel';
 import { radii, space } from '@/theme/tokens';
 import { displayFonts, type } from '@/theme/typography';
 
-const SLOGANS = [
-  'FORGET THE SCROLL.', 'REMEMBER THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.', 'LESS FEED. MORE FIELD.', 'YOUR FRIENDS ARE OUT THERE.',
-];
-const FORM_DELAY_MS = 80;
+const LINE_EVERY_MS = 160; // without the film
 const NO_BUTTON_MS = 1000; // the film's last picture must not stay if the button is never measured
-const FORM_AT_THE_LATEST_MS = 1800; // whatever happens to the slogans
 const FORM_IN_MS = 420;
 const MIN_SLOGANS = 180;
-const STRIP = 132; // the row of photos, where the screen is tall enough for it
-const STRIP_NEEDS = 440;
 
-export default function LoginStep({ active, onNext, flow, reduceMotion }) {
+export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const context = useContext(StepContext);
   const [film, setFilm] = useState(() => (reduceMotion ? null : takeFilmEnd()));
   const [musicMs] = useState(film ? musicAfter(film.cues) : 0);
+  const [lineTimes] = useState(() => (film ? momentsAfter(film.cues, LINE_COUNT) : Array.from({ length: LINE_COUNT }, (_, i) => Date.now() + (i + 1) * LINE_EVERY_MS)));
   const [target, setTarget] = useState(null);
   const [room, setRoom] = useState(0); // height for the slogans
   const [formShown, setFormShown] = useState(false);
@@ -60,11 +55,7 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
   useEffect(() => { if (active) trackStep('login_viewed'); }, [active]);
   useEffect(() => { AppleAuthentication.isAvailableAsync().then(setHasApple).catch(() => {}); }, []);
 
-  useEffect(() => {
-    if (reduceMotion) setFormShown(true);
-    const timer = globalThis.setTimeout(() => setFormShown(true), FORM_AT_THE_LATEST_MS);
-    return () => globalThis.clearTimeout(timer);
-  }, [reduceMotion]);
+  useEffect(() => { if (!film) setFormShown(true); }, [film]);
   useEffect(() => {
     if (formShown) shown.value = withTiming(1, { duration: reduceMotion ? motion.reduced : FORM_IN_MS, easing: outExpo });
   }, [formShown, reduceMotion, shown]);
@@ -75,10 +66,6 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
     setFilm(null);
     bump.value = withSequence(withTiming(1.04, { duration: 70 }), withSpring(1, pop));
   }, [bump]);
-  const handleWord = useCallback((index) => {
-    // After a film the buttons are already there. Skipped it, or back again: no waiting.
-    if (index === 0) globalThis.setTimeout(showForm, FORM_DELAY_MS);
-  }, [showForm]);
   const measureButton = () => {
     if (!film || target) return;
     phoneButton.current?.measureInWindow((x, y, w, h) => { if (w) setTarget({ x, y, width: w, height: h }); });
@@ -87,10 +74,11 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
   const isStuck = Boolean(film) && !target;
   useEffect(() => {
     if (!isStuck) return undefined;
-    const timer = globalThis.setTimeout(() => { setFilm(null); showForm(); }, NO_BUTTON_MS);
+    const timer = globalThis.setTimeout(() => setFilm(null), NO_BUTTON_MS);
     return () => globalThis.clearTimeout(timer);
-  }, [isStuck, showForm]);
+  }, [isStuck]);
 
+  const replay = () => { closeFilm(); onBack(); };
   const choosePhone = () => onNext('phone');
   const chooseApple = async () => {
     if (appleBusy) return;
@@ -114,27 +102,21 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
   const form = useAnimatedStyle(() => ({ opacity: 0.02 + shown.value * 0.98 }));
   const rise = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * 48 }] }));
   const landing = useAnimatedStyle(() => ({ transform: [{ scale: bump.value }] }));
-  const hasStrip = room >= STRIP_NEEDS;
-  const sloganHeight = room - (hasStrip ? STRIP + space.s8 : 0) - space.s4;
-  const sloganContext = useMemo(() => ({ ...context, active: active && !emailOpen }), [active, context, emailOpen]);
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]} testID="step-login">
       <Afterglow musicMs={musicMs} reduceMotion={reduceMotion} />
       <ScrollView
         alwaysBounceVertical={false}
-        contentContainerStyle={[styles.page, { paddingTop: insets.top + space.s4, paddingBottom: Math.max(insets.bottom, space.s4) }]}
+        contentContainerStyle={[styles.page, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, space.s4) }]}
       >
+        <Animated.View style={[styles.bar, form]}>
+          <IconButton name="arrow.counterclockwise" accessibilityLabel="Replay the video" onPress={replay} disabled={appleBusy} testID="login-replay" />
+        </Animated.View>
         <View style={styles.slogans} onLayout={(event) => setRoom(event.nativeEvent.layout.height)}>
-          {room && !film ? (
-            <StepContext.Provider value={sloganContext}>
-              <Slogans lines={SLOGANS} width={width - space.s5 * 2} height={sloganHeight} onWord={handleWord} />
-              {hasStrip ? <View style={styles.strip}><PhotoStrip height={STRIP} glideMs={musicMs} /></View> : null}
-            </StepContext.Provider>
-          ) : null}
+          {room ? <Slogans times={lineTimes} width={width - space.s5 * 2} height={room - space.s5 * 2} /> : null}
         </View>
         <Animated.View style={form}>
-          <Text style={[type.body, styles.small, { color: colors.textMuted }]}>side quests with your friends</Text>
           <Animated.View ref={phoneButton} collapsable={false} onLayout={measureButton} style={landing}>
             <RingButton label="Your phone number" ring onPress={choosePhone} testID="login-phone">
               <View style={styles.phone}>
@@ -161,8 +143,8 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
               </View>
             ) : null}
             {error ? <FormStatus text={error} /> : null}
-            <PressableScale onPress={() => { setError(null); setEmailOpen(true); }} hitSlop={8} style={styles.email} testID="login-email">
-              <Text style={[type.label, { color: colors.textMuted }]}>Log in with email</Text>
+            <PressableScale onPress={() => { setError(null); setEmailOpen(true); }} style={styles.email} testID="login-email">
+              <Text style={[type.meta, { color: colors.textMuted }]}>I need to log in with email</Text>
             </PressableScale>
             <Legal style={styles.legal} />
           </Animated.View>
@@ -184,9 +166,8 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { flexGrow: 1, paddingHorizontal: space.s5 },
-  slogans: { flex: 1, minHeight: MIN_SLOGANS },
-  strip: { position: 'absolute', left: -space.s5, right: -space.s5, bottom: space.s4, overflow: 'hidden' },
-  small: { textAlign: 'center', marginBottom: space.s3 },
+  bar: { height: BAR, justifyContent: 'center', alignItems: 'flex-start' },
+  slogans: { flex: 1, minHeight: MIN_SLOGANS, justifyContent: 'center' },
   phone: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 48 },
   country: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 20, paddingHorizontal: space.s3, marginLeft: -space.s3 },
   flag: { fontSize: 18 },
@@ -194,6 +175,6 @@ const styles = StyleSheet.create({
   phoneLabel: { flex: 1, fontFamily: displayFonts.extraBold, fontSize: 19 },
   others: { marginTop: space.s3 },
   apple: { width: '100%', height: 50 },
-  email: { alignSelf: 'center', marginTop: space.s2, paddingVertical: space.s2, paddingHorizontal: space.s4 },
+  email: { alignSelf: 'center', marginTop: space.s1, minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s4 },
   legal: { textAlign: 'center', marginTop: space.s1 },
 });

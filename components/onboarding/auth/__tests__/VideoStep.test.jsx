@@ -22,7 +22,7 @@ jest.mock('@/lib/onboarding/feel', () => ({ ...jest.requireActual('@/lib/onboard
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
 
 const { playCue } = require('@/lib/onboarding/feel');
-const { takeFilmEnd } = require('../filmEnd');
+const { momentsAfter, takeFilmEnd } = require('../filmEnd');
 const { closeFilm } = require('../filmSound');
 const VideoStep = require('@/components/onboarding/steps/VideoStep').default;
 
@@ -128,6 +128,40 @@ it('shows a still with a button when motion is reduced', async () => {
   expect(onNext).toHaveBeenCalledWith('finished', { variant: VIDEO.id, muted: false });
 });
 
+it('starts over from the replay button: picture, sound and haptics', async () => {
+  render(element());
+  film().currentTime = 0.01;
+  await pass(20);
+  fireEvent.press(screen.getByTestId('video-tap'));
+  fireEvent.press(screen.getByTestId('video-replay'));
+  fireEvent.press(screen.getByTestId('video-replay'));
+  await pass(500);
+  expect(mockPlayers).toHaveLength(4); // one new film and tail
+  expect([film().release, tail().release].map((run) => run.mock.calls.length)).toEqual([1, 1]);
+  expect(onNext).not.toHaveBeenCalled();
+  const again = mockPlayers[2];
+  expect(again.play).toHaveBeenCalledTimes(1);
+  expect(again.volume).toBe(1);
+  playCue.mockClear();
+  again.currentTime = 0.01;
+  await pass(20);
+  expect(playCue).toHaveBeenCalledTimes(1);
+  act(() => { again.emit('playToEnd'); });
+  expect(onNext).toHaveBeenCalledTimes(1);
+});
+
+it('gives the login page the notes of the music, by where the film really was', async () => {
+  const cues = { ...VIDEO.cues, handoverMs: 1000, tail: { startMs: 900, durationMs: 5000, accentsMs: [1200, 2000, 3100] } };
+  render(element());
+  film().currentTime = 1.05;
+  act(() => { film().emit('playToEnd'); });
+  const now = Date.now();
+  expect(momentsAfter(cues, 3).map((time) => time - now)).toEqual([150, 950, 2050]);
+  delete cues.tail.accentsMs; // spread over the first half
+  const even = momentsAfter(cues, 2).map((time) => time - now + 1050);
+  expect(even).toEqual([2225, 3450]);
+});
+
 it('waits for the Reduce Motion setting', async () => {
   render(element({ reduceMotion: null }));
   await pass(50);
@@ -231,6 +265,16 @@ describe('the sound', () => {
     expect(tail().play).not.toHaveBeenCalled();
     await at(startMs + 5);
     expect(tail().play).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves the words on the login page along with a tail that started late', async () => {
+    VIDEO.cues.handoverMs = HANDOVER;
+    await start();
+    await at(startMs + 5);
+    tail().currentTime = (HANDOVER - startMs - 120) / 1000; // 120 ms behind
+    await at(HANDOVER);
+    const [first] = momentsAfter(VIDEO.cues, 6);
+    expect(first - Date.now()).toBeCloseTo(VIDEO.cues.tail.accentsMs[0] - HANDOVER + 120, -1);
   });
 
   it('never releases the film while its picture shows', async () => {

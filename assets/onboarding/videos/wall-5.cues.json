@@ -215,8 +215,16 @@
     "file": "wall-5.tail.m4a",
     "startMs": 15468.75,
     "overlapMs": 2348,
-    "durationMs": 16706,
+    "durationMs": 8672,
     "volume": 1,
-    "toleranceMs": 100
+    "toleranceMs": 200,
+    "accentsMs": [
+      16892,
+      17887,
+      18774,
+      19761,
+      20666,
+      21636
+    ]
   }
 }

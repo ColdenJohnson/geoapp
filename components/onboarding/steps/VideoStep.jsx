@@ -1,5 +1,5 @@
 // The hype video: sound also on silent (expo-video plays in the "playback" audio category), haptics from its cue file, mute, and
-// a tap that shows Skip. It is loaded behind the notification card, so it starts at once. If it can't play, the flow moves on.
+// a tap that shows Skip and Replay. It is loaded behind the notification card, so it starts at once. If it can't play, the flow moves on.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, Pressable, StyleSheet, View } from 'react-native';
 import { VideoView } from 'expo-video';
@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VIDEO } from '@/assets/onboarding/videos';
 import { createCuePlayer } from '@/components/onboarding/auth/cuePlayer';
 import { handoverOf, setFilmEnd } from '@/components/onboarding/auth/filmEnd';
-import { closeFilm, detachFilm, handOver, muteFilm, openFilm, pauseFilm, playFilm } from '@/components/onboarding/auth/filmSound';
+import { closeFilm, detachFilm, handOver, muteFilm, openFilm, pauseFilm, playFilm, tailLateMs } from '@/components/onboarding/auth/filmSound';
 import RingButton from '@/components/onboarding/RingButton';
 import WordsIn from '@/components/onboarding/WordsIn';
 import BlurPill from '@/components/ui/BlurPill';
@@ -25,6 +25,7 @@ const LAST_MS = 80; // this long before the login page takes over, the still it 
 const STALLED_MS = 4000;
 const SKIP_SHOWN_MS = 3000;
 const FADE_MS = 180; // skipping: the picture fades to the login page's color
+const REPLAY_AFTER_MS = 420; // once the sound has faded out (FADE_MS in filmSound)
 const STILL_MS = 6000; // Reduce Motion: all captions, one after another
 
 function useScreenReader() {
@@ -59,7 +60,7 @@ function Control({ shown = true, children, ...rest }) {
   );
 }
 
-function Film({ video, active, onNext }) {
+function Film({ video, active, onNext, onReplay }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const screenReader = useScreenReader();
@@ -82,8 +83,8 @@ function Film({ video, active, onNext }) {
     stopRumble();
     const props = { variant: video.id, muted: mutedRef.current };
     if (result === 'finished') {
+      setFilmEnd(video, player.currentTime * 1000 - tailLateMs()); // the words on the login page go by the music
       handOver();
-      setFilmEnd(video);
       onNext(result, props);
       return;
     }
@@ -91,7 +92,16 @@ function Film({ video, active, onNext }) {
     closeFilm();
     dim.value = withTiming(1, { duration: FADE_MS });
     globalThis.setTimeout(() => onNext(result, props), FADE_MS);
-  }, [dim, onNext, video]);
+  }, [dim, onNext, player, video]);
+
+  const replay = () => {
+    if (over.current) return;
+    over.current = true;
+    stopRumble();
+    closeFilm();
+    dim.value = withTiming(1, { duration: FADE_MS });
+    globalThis.setTimeout(onReplay, REPLAY_AFTER_MS);
+  };
 
   const latest = useRef({});
   latest.current = { leave }; // so a new function never pauses and restarts the film
@@ -176,6 +186,9 @@ function Film({ video, active, onNext }) {
             <IconSymbol name="chevron.right" size={12} color={colors.text} />
           </View>
         </Control>
+        <Control shown={canSkip && started && !atEnd} accessibilityLabel="Replay video" onPress={replay} testID="video-replay">
+          <IconSymbol name="arrow.counterclockwise" size={20} color={colors.text} />
+        </Control>
         <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
           <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
         </Control>
@@ -212,10 +225,11 @@ function Still({ video, active, onNext }) {
 
 export default function VideoStep({ active, onNext, reduceMotion }) {
   const Version = reduceMotion ? Still : Film;
+  const [take, setTake] = useState(0); // a replay loads the film again, so picture, sound and haptics all start together
   const isKnown = reduceMotion !== null; // a launch starts here if the app was closed during the film
   return (
     <View style={[styles.fill, { backgroundColor: VIDEO.cues.end.background }]} testID="step-video">
-      {isKnown ? <Version video={VIDEO} active={active} onNext={onNext} /> : null}
+      {isKnown ? <Version key={take} video={VIDEO} active={active} onNext={onNext} onReplay={() => setTake(take + 1)} /> : null}
     </View>
   );
 }

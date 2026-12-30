@@ -1,4 +1,4 @@
-// Our card before a system permission prompt, and two more if the answer is no (SPEC 1.1). Only the loud answer reaches the
+// Our card before a system permission prompt, and another one if the answer is no (SPEC 1.1). Only the loud answer reaches the
 // system prompt, so a "no" here never spends it.
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -29,8 +29,8 @@ function Layer({ depth, align, children }) {
     behind.value = withTiming(depth, { duration: reduceMotion ? motion.reduced : motion.sheetIn, easing: outExpo });
   }, [behind, depth, reduceMotion]);
   const animated = useAnimatedStyle(() => ({
-    // The card behind dims and settles back.
-    opacity: shown.value * (behind.value > 1 ? Math.max(0, 0.4 * (2 - behind.value)) : 1 - 0.6 * behind.value),
+    // The card before settles back and is gone: one question at a time.
+    opacity: shown.value * Math.max(0, 1 - behind.value),
     transform: reduceMotion ? [] : [
       { translateY: (1 - shown.value) * 24 - behind.value * 28 },
       { scale: 1 - behind.value * 0.06 },
@@ -101,7 +101,6 @@ export default function PermissionPrimer({ card, declines, request, background, 
         <Layer key={copy.title} depth={declined - index} align={align}>
           <PrimerCard
             {...copy}
-            shake={index === declines.length}
             busy={busy}
             onQuiet={handleQuiet}
             onLoud={handleLoud}
@@ -116,6 +115,6 @@ export default function PermissionPrimer({ card, declines, request, background, 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.s5 },
+  center: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.s4 },
   bottom: { justifyContent: 'flex-end' },
 });

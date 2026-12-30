@@ -30,6 +30,7 @@ jest.mock('expo-apple-authentication', () => {
     AppleAuthenticationButton: ({ onPress, testID }) => <Text testID={testID} onPress={onPress}>Apple</Text>,
   };
 });
+jest.mock('@/components/onboarding/auth/filmSound', () => ({ closeFilm: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'raw', digestStringAsync: async () => 'hashed', CryptoDigestAlgorithm: {} }));
 jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('@/lib/onboarding/api', () => ({ syncPhone: jest.fn(async () => ({ ok: true })) }));
@@ -213,6 +214,15 @@ describe('login', () => {
     await press('login-phone');
     expect(onNext.mock.calls).toEqual([['phone']]);
     expect(screen.queryByText(/sign up with email/i)).toBeNull();
+  });
+
+  it('offers the film again, and has no text from before', async () => {
+    await show('Login');
+    expect(screen.queryByText(/side quests with your friends/i)).toBeNull();
+    expect(screen.getByText('I need to log in with email')).toBeTruthy();
+    await press('login-replay');
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
   });
 
   it('logs in with email, and says when it is wrong', async () => {

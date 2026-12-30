@@ -108,6 +108,12 @@ export function muteFilm(muted) {
   if (sound.tail) sound.tail.muted = muted;
 }
 
+// How much later than planned the tail started, going by where both are now. 0 while it isn't playing.
+export function tailLateMs() {
+  if (!sound?.tailOn || !sound.film || !sound.tail?.currentTime) return 0;
+  return (sound.film.currentTime - sound.tail.currentTime) * 1000 - sound.cues.tail.startMs;
+}
+
 // The login page has the picture now, and the sound goes on. Not if it is muted: nobody could turn it on again.
 export function handOver() {
   const s = sound;

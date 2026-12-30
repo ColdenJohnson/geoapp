@@ -177,6 +177,10 @@ describe('a new user', () => {
     expect(app.at).toEqual(['pre', 'number']);
     await app.do((now) => now.goBack('number'));
     expect(app.at).toEqual(['pre', 'login']);
+    await app.do((now) => now.goBack('login')); // the replay button
+    expect(app.at).toEqual(['pre', 'video']);
+    await app.next('video', 'finished');
+    expect(app.at).toEqual(['pre', 'login']);
     await app.auth({ user: PHONE_USER, profile: { uid: 'u1' } });
     await app.do((now) => now.goBack('handle'));
     expect(mockSignOut).toHaveBeenCalled();

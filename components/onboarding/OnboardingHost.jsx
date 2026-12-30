@@ -176,7 +176,7 @@ function Overlay({ target }) {
   // Under the sheet: the login page. Under the notification card: the video, so its first frame is ready.
   const under = (isSheet && 'login') || (id === 'notif' && 'video') || null;
   const slot = (stepId, props) => <StepSlot id={stepId} reduceMotion={reduceMotion} {...props} />;
-  const isFading = leaving && (!target || (id === 'notif' && target === 'video'));
+  const isFading = leaving && (!target || target === 'video');
   // Back to the login page: the sheet slides down. Signed in: both fade, so the login page doesn't show up again.
   const isSheetLeaving = leaving && target === 'login';
   const isSignedIn = isSheet && leaving && Boolean(target) && target !== 'login' && !SHEETS.includes(target);

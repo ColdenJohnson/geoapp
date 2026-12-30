@@ -1,5 +1,5 @@
 // The warm light the film ends on goes on behind the login page. After the film it breathes with the end of the music, a little
-// less each time, and settles. Without the film it is just there, faintly.
+// less each time, and settles as the music ends. Without the film it is just there, faintly.
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -16,10 +16,11 @@ export default function Afterglow({ musicMs, reduceMotion }) {
   const level = useSharedValue(reduceMotion ? REST : 0); // from nothing, so the page doesn't flash after the film's dark end
   useEffect(() => {
     if (reduceMotion) return;
+    const levels = LEVELS.slice(0, Math.max(1, Math.floor((musicMs - SETTLE_AT_LEAST_MS) / HALF_BREATH_MS)));
     level.value = musicMs
       ? withSequence(
-        ...LEVELS.map((to) => withTiming(to, { duration: HALF_BREATH_MS, easing: calm })),
-        withTiming(REST, { duration: Math.max(SETTLE_AT_LEAST_MS, musicMs - LEVELS.length * HALF_BREATH_MS), easing: calm }),
+        ...levels.map((to) => withTiming(to, { duration: HALF_BREATH_MS, easing: calm })),
+        withTiming(REST, { duration: Math.max(SETTLE_AT_LEAST_MS, musicMs - levels.length * HALF_BREATH_MS), easing: calm }),
       )
       : withTiming(REST, { duration: HALF_BREATH_MS, easing: calm });
     // Plays once.

@@ -1,5 +1,6 @@
 /* eslint-env jest */
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import PermissionPrimer from '../PermissionPrimer';
 import ResolvingGate from '../ResolvingGate';
@@ -116,47 +117,34 @@ describe('WordsIn', () => {
 });
 
 describe('Slogans', () => {
-  const lines = ['GO OUTSIDE.', 'BRING PROOF.'];
+  const LINES = ['FORGET', 'THE SCROLL.', 'REMEMBER', 'THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.'];
   const setup = (context) => {
-    const onWord = jest.fn();
+    const times = LINES.map((_, i) => Date.now() + (i + 1) * 900);
     render(
       <StepContext.Provider value={{ active: true, leaving: false, reduceMotion: false, ...context }}>
-        <Slogans lines={lines} width={350} height={300} onWord={onWord} />
+        <Slogans times={times} width={350} height={400} />
       </StepContext.Provider>,
     );
-    ['GO', 'OUTSIDE.', 'BRING', 'PROOF.'].forEach((word) => {
-      fireEvent(screen.getByText(word), 'layout', { nativeEvent: { layout: { width: word.length * 70 } } });
-    });
-    return onWord;
+    LINES.forEach((line) => { fireEvent(screen.getByText(line), 'layout', { nativeEvent: { layout: { width: line.length * 70 } } }); });
   };
+  const sizeOf = (line) => StyleSheet.flatten(screen.getByText(line).props.style).fontSize;
 
-  it('brings a word every beat, loops, and buzzes in the first loop only', async () => {
-    const onWord = setup();
-    expect(screen.getByText('GO')).toBeTruthy();
-    expect(screen.queryByText('OUTSIDE.')).toBeNull();
-    await wait(500);
-    expect(screen.getByText('OUTSIDE.')).toBeTruthy();
-    await wait(1000);
-    await wait(260);
-    expect(screen.getByLabelText('BRING PROOF.')).toBeTruthy();
-    await wait(500);
-    await wait(1000);
-    await wait(260);
-    expect(screen.getByLabelText('GO OUTSIDE.')).toBeTruthy();
-    expect(onWord).toHaveBeenCalledTimes(5);
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(4);
+  it('is one sentence for VoiceOver, fits its room, and taps once with every line', async () => {
+    setup();
+    expect(screen.getByLabelText('Forget the scroll. Remember the feeling. Go outside. Bring proof.')).toBeTruthy();
+    expect(LINES.reduce((sum, line) => sum + sizeOf(line) * 0.8, 0)).toBeLessThanOrEqual(400);
+    await wait(850);
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+    await wait(100);
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    await wait(10000);
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(6);
   });
 
-  it('shows a whole line every 3 s with Reduce Motion, and stops when covered', async () => {
-    setup({ reduceMotion: true });
-    expect(screen.getByText('OUTSIDE.')).toBeTruthy();
-    await wait(3000);
-    expect(screen.getByText('PROOF.')).toBeTruthy();
+  it.each([['Reduce Motion', { reduceMotion: true }], ['another page on top', { active: false }]])('has no haptics with %s', async (_, context) => {
+    setup(context);
+    await wait(10000);
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
-    screen.unmount();
-    setup({ active: false });
-    await wait(5000);
-    expect(screen.getByLabelText('GO OUTSIDE.')).toBeTruthy();
   });
 });
 
