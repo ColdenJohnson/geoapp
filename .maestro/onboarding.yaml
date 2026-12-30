@@ -39,6 +39,7 @@ env:
     timeout: 10000
 - tapOn:
     id: "phone-number-input"
+- eraseText: 20
 - inputText: "650"
 - inputText: "555"
 - inputText: "3434"
