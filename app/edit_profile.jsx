@@ -147,17 +147,18 @@ export default function EditProfileScreen() {
   const [localPhoto, setLocalPhoto] = useState(null);
   const [photoError, setPhotoError] = useState('');
   const { pick, busy: picking, error: pickError } = usePhotoPicker(setPicked);
-  const savePhoto = async (photo, rect) => {
-    setPicked(null);
+  const savePhoto = async (photo, { rect, bake }) => {
     setPhotoError('');
     setUploading(true);
     try {
-      const uri = await cropPhoto(user.uid, photo, rect);
+      const uri = await cropPhoto(user.uid, photo, rect, bake);
       setLocalPhoto(uri);
+      setPicked(null);
       const sent = await sendProfilePhoto(user.uid, uri, (saved) => setProfile((prev) => ({ ...(prev || {}), ...saved })));
       if (!sent) setPhotoError('Your photo didn’t upload. We’ll try again next time you open the app.');
     } catch (e) {
       console.warn('Could not crop the photo', e?.message);
+      setPicked(null);
       setPhotoError(BAD_PHOTO);
     } finally {
       setUploading(false);
@@ -387,6 +388,7 @@ export default function EditProfileScreen() {
 
       <CropModal
         photo={picked}
+        busy={uploading}
         onCancel={() => setPicked(null)}
         onError={() => { setPicked(null); setPhotoError(BAD_PHOTO); }}
         onDone={savePhoto}

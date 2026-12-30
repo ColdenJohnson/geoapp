@@ -1,8 +1,8 @@
-// The round cropper as a screen of its own, for Edit profile.
+// The round cropper as a screen of its own, for Edit profile. onDone gets the photo and what PhotoCropper's confirm() gives;
+// it stays open while `busy`, because the effect is drawn in here.
 import React, { useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import QuietButton from '@/components/onboarding/profile/QuietButton';
@@ -11,30 +11,32 @@ import { usePalette } from '@/hooks/usePalette';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
-import PhotoCropper from './PhotoCropper';
+import PhotoCropper, { EFFECTS_ROOM } from './PhotoCropper';
 
-export default function CropModal({ photo, onCancel, onDone, onError }) {
+export default function CropModal({ photo: picked, busy, onCancel, onDone, onError }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const dragging = useSharedValue(0);
   const cropper = useRef(null);
   const [stage, setStage] = useState(null);
+  const last = useRef(null);
+  if (picked) last.current = picked;
+  const photo = last.current; // still there while the screen slides away
 
   return (
-    <Modal visible={Boolean(photo)} animationType="slide" onRequestClose={onCancel}>
+    <Modal visible={Boolean(picked)} animationType="slide" onRequestClose={busy ? undefined : onCancel}>
       <GestureHandlerRootView style={[styles.screen, { backgroundColor: colors.canvas, paddingTop: insets.top + space.s6, paddingBottom: insets.bottom + space.s2 }]}>
-        <Text style={[type.title, styles.title, { color: colors.text }]}>Drag and pinch to fit</Text>
+        <Text style={[type.title, styles.title, { color: colors.text }]}>Fit your photo</Text>
         <View testID="crop-stage" style={styles.stage} onLayout={(event) => setStage(event.nativeEvent.layout)}>
           {photo && stage ? (
             <PhotoCropper
               key={photo.uri}
               ref={cropper}
               photo={photo}
-              size={Math.round(Math.min(stage.width * 0.8, stage.height - space.s8))}
+              size={Math.round(Math.min(stage.width * 0.8, stage.height - EFFECTS_ROOM * 2))}
               width={stage.width}
               height={stage.height}
-              dragging={dragging}
+              locked={busy}
               reduceMotion={reduceMotion}
               onError={onError}
             />
@@ -43,10 +45,11 @@ export default function CropModal({ photo, onCancel, onDone, onError }) {
         <View style={styles.buttons}>
           <PillButton
             label="Looks good"
-            onPress={() => { if (cropper.current) onDone(photo, cropper.current.getRect()); }}
+            onPress={() => { if (cropper.current) onDone(photo, cropper.current.confirm()); }}
+            loading={busy}
             testID="crop-done"
           />
-          <QuietButton label="Cancel" onPress={onCancel} testID="crop-cancel" />
+          <QuietButton label="Cancel" onPress={busy ? undefined : onCancel} testID="crop-cancel" />
         </View>
       </GestureHandlerRootView>
     </Modal>

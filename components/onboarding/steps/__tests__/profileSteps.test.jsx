@@ -15,6 +15,15 @@ jest.mock('@react-native-firebase/auth', () => () => ({ currentUser: { uid: 'u1'
 jest.mock('@/lib/api', () => ({ updateUserProfile: jest.fn(async () => ({})) }));
 jest.mock('@/lib/profilePhoto', () => ({ pickPhoto: jest.fn(), cropPhoto: jest.fn(async () => 'file:///small.jpg'), sendProfilePhoto: jest.fn(async () => true) }));
 
+const mockBake = jest.fn(async () => 'BAKED');
+jest.mock('@/components/onboarding/photo/EffectBaker', () => {
+  const React = require('react');
+  return React.forwardRef(function EffectBaker(props, ref) {
+    React.useImperativeHandle(ref, () => ({ bake: mockBake }));
+    return null;
+  });
+});
+
 const { checkHandle, claimHandle } = require('@/lib/onboarding/api');
 const { updateUserProfile } = require('@/lib/api');
 const { cropPhoto, pickPhoto, sendProfilePhoto } = require('@/lib/profilePhoto');
@@ -176,11 +185,60 @@ describe('PhotoStep', () => {
     expect(pickPhoto.mock.calls).toEqual([['library']]);
     await press('photo-confirm');
     await wait(300);
-    expect(cropPhoto).toHaveBeenCalledWith('u1', picked.photo, { originX: 0, originY: 500, width: 3000, height: 3000 });
+    expect(cropPhoto).toHaveBeenCalledWith('u1', picked.photo, { originX: 0, originY: 500, width: 3000, height: 3000 }, null);
     expect(flow.set).toHaveBeenCalledWith('photoUri', 'file:///small.jpg');
     expect(sendProfilePhoto).toHaveBeenCalledWith('u1', 'file:///small.jpg', patchProfile);
     await press('photo-next');
     expect(onNext).toHaveBeenCalledWith('added');
+  });
+
+  it('turns one effect on at a time, and off with a second tap', async () => {
+    pickPhoto.mockResolvedValue(picked);
+    setup(PhotoStep);
+    await open();
+    await press('photo-library');
+    const on = () => ['warm', 'cold', 'bw'].filter((id) => screen.getByTestId(`photo-effect-${id}`).props.accessibilityState?.selected);
+    expect(on()).toEqual([]);
+    await press('photo-effect-warm');
+    expect(on()).toEqual(['warm']);
+    await press('photo-effect-bw');
+    expect(on()).toEqual(['bw']);
+    await press('photo-effect-bw');
+    expect(on()).toEqual([]);
+    await press('photo-confirm');
+    expect(cropPhoto.mock.calls[0][3]).toBeNull();
+  });
+
+  it('saves with the effect, and waits for that before the next step', async () => {
+    pickPhoto.mockResolvedValue(picked);
+    let finish;
+    cropPhoto.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { onNext } = setup(PhotoStep);
+    await open();
+    await press('photo-library');
+    await press('photo-effect-cold');
+    await press('photo-confirm');
+    await cropPhoto.mock.calls[0][3]('PLAIN', 0.85);
+    expect(mockBake).toHaveBeenCalledWith('PLAIN', [['multiply', '#D2E8FF'], ['screen', '#000F2D']], 0.85);
+    await press('photo-next');
+    expect(onNext).not.toHaveBeenCalled();
+    await act(async () => { finish('file:///small.jpg'); });
+    expect(onNext.mock.calls).toEqual([['added']]);
+  });
+
+  it('keeps the photo when only the effect failed, and can go back to adjust it', async () => {
+    pickPhoto.mockResolvedValue(picked);
+    cropPhoto.mockRejectedValueOnce(new Error('no web view'));
+    setup(PhotoStep);
+    await open();
+    await press('photo-library');
+    await press('photo-effect-warm');
+    await press('photo-confirm');
+    expect(screen.getByText('The effect didn’t work. Try again, or turn it off.')).toBeTruthy();
+    await press('photo-confirm');
+    expect(screen.getByTestId('photo-next')).toBeTruthy();
+    await press('onb-back');
+    expect(screen.getByTestId('photo-effect-warm')).toHaveProp('accessibilityState', { selected: true });
   });
 
   it('goes back to choosing when the picture can’t be read', async () => {

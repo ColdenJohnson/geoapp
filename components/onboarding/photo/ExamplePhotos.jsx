@@ -1,25 +1,20 @@
-// Real people on real side quests, passing by in circles: the one in the middle is large, its neighbors peek in from the sides.
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+// Real people, passing by in circles: the one in the middle is large, its neighbors peek in from the sides.
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
-  Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
+  Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 
-import { usePalette } from '@/hooks/usePalette';
-import { outExpo, soft } from '@/lib/onboarding/feel';
-import { radii, space } from '@/theme/tokens';
-import { type } from '@/theme/typography';
+import { soft } from '@/lib/onboarding/feel';
 
 const EXAMPLES = [
-  { photo: require('@/assets/onboarding/profile/garden.jpg'), quest: 'Get some sun' },
-  { photo: require('@/assets/onboarding/profile/summit.jpg'), quest: 'Get to the top' },
-  { photo: require('@/assets/onboarding/profile/bike.jpg'), quest: 'Go for a bike ride' },
-  { photo: require('@/assets/onboarding/profile/bass.jpg'), quest: 'Play in a band' },
-  { photo: require('@/assets/onboarding/profile/picnic.jpg'), quest: 'Have a picnic' },
-  { photo: require('@/assets/onboarding/profile/book.jpg'), quest: 'Read outside' },
-  { photo: require('@/assets/onboarding/profile/trail.jpg'), quest: 'Go for a hike' },
-  { photo: require('@/assets/onboarding/profile/cosplay.jpg'), quest: 'Dress up for no reason' },
+  require('@/assets/onboarding/profile/summit.jpg'),
+  require('@/assets/onboarding/profile/mirror.jpg'),
+  require('@/assets/onboarding/profile/bass.jpg'),
+  require('@/assets/onboarding/profile/beach.jpg'),
+  require('@/assets/onboarding/profile/cosplay.jpg'),
+  require('@/assets/onboarding/profile/stage.jpg'),
 ];
 const COUNT = EXAMPLES.length;
 const TURN_MS = 1600;
@@ -29,7 +24,6 @@ const SIDE_SCALE = 0.5;
 const SPACING = 0.86; // from one center to the next, in circles
 
 function Example({ index, at, swell, size }) {
-  const { photo } = EXAMPLES[index];
   const animated = useAnimatedStyle(() => {
     // How far from the middle, the short way round: -1 is the one that just left, 1 the next.
     const raw = (((index - at.value) % COUNT) + COUNT) % COUNT;
@@ -46,25 +40,12 @@ function Example({ index, at, swell, size }) {
   });
   return (
     <Animated.View style={[styles.photo, { width: size, height: size, borderRadius: size / 2 }, animated]}>
-      <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" />
-    </Animated.View>
-  );
-}
-
-function Quest({ text, reduceMotion }) {
-  const colors = usePalette();
-  const shown = useSharedValue(reduceMotion ? 1 : 0);
-  useEffect(() => { shown.value = withDelay(80, withTiming(1, { duration: 220, easing: outExpo })); }, [shown]);
-  const animated = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: (1 - shown.value) * 8 }] }));
-  return (
-    <Animated.View style={[styles.quest, { backgroundColor: colors.chip }, animated]}>
-      <Text numberOfLines={1} style={[type.label, { color: colors.text }]}>{text}</Text>
+      <Image source={EXAMPLES[index]} style={StyleSheet.absoluteFill} contentFit="cover" />
     </Animated.View>
   );
 }
 
 export default function ExamplePhotos({ size, active, reduceMotion }) {
-  const [turn, setTurn] = useState(0);
   const at = useSharedValue(0);
   const swell = useSharedValue(0);
   const turns = useRef(0);
@@ -77,7 +58,6 @@ export default function ExamplePhotos({ size, active, reduceMotion }) {
     breathe();
     const timer = globalThis.setInterval(() => {
       turns.current += 1;
-      setTurn(turns.current);
       at.value = withSpring(turns.current, SLIDE);
       breathe();
       if (turns.current <= FELT) soft();
@@ -93,10 +73,7 @@ export default function ExamplePhotos({ size, active, reduceMotion }) {
       importantForAccessibility="no-hide-descendants"
       testID="photo-examples"
     >
-      {EXAMPLES.map((example, index) => <Example key={example.quest} index={index} at={at} swell={swell} size={size} />)}
-      <View style={[styles.questSlot, { marginTop: size - space.s4 }]}>
-        <Quest key={turn} text={EXAMPLES[turn % COUNT].quest} reduceMotion={reduceMotion} />
-      </View>
+      {EXAMPLES.map((_, index) => <Example key={index} index={index} at={at} swell={swell} size={size} />)}
     </View>
   );
 }
@@ -104,6 +81,4 @@ export default function ExamplePhotos({ size, active, reduceMotion }) {
 const styles = StyleSheet.create({
   stage: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   photo: { position: 'absolute', overflow: 'hidden' },
-  questSlot: { zIndex: 2 },
-  quest: { borderRadius: radii.full, paddingHorizontal: space.s4, paddingVertical: space.s2 },
 });

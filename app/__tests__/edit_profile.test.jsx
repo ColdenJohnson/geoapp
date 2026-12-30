@@ -177,7 +177,7 @@ describe('EditProfileScreen', () => {
     await act(async () => { fireEvent.press(getByTestId('edit-avatar')); });
     fireEvent(getByTestId('crop-stage'), 'layout', { nativeEvent: { layout: { width: 390, height: 500 } } });
     await act(async () => { fireEvent.press(getByTestId('crop-done')); });
-    expect(cropPhoto).toHaveBeenCalledWith('user-1', photo, { originX: 0, originY: 500, width: 3000, height: 3000 });
+    expect(cropPhoto).toHaveBeenCalledWith('user-1', photo, { originX: 0, originY: 500, width: 3000, height: 3000 }, null);
     expect(sendProfilePhoto).toHaveBeenCalledWith('user-1', 'file:///small.jpg', expect.any(Function));
   });
 

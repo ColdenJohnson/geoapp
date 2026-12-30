@@ -2,12 +2,11 @@
 // is made and uploaded in the background, so nobody waits for it.
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import Arrive from '@/components/onboarding/Arrive';
 import PhotoCircle from '@/components/onboarding/PhotoCircle';
 import ExamplePhotos from '@/components/onboarding/photo/ExamplePhotos';
-import PhotoCropper from '@/components/onboarding/photo/PhotoCropper';
+import PhotoCropper, { EFFECTS_ROOM } from '@/components/onboarding/photo/PhotoCropper';
 import SourceButton from '@/components/onboarding/photo/SourceButton';
 import usePhotoPicker, { BAD_PHOTO } from '@/components/onboarding/photo/usePhotoPicker';
 import QuietButton from '@/components/onboarding/profile/QuietButton';
@@ -21,11 +20,11 @@ import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
 import { sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const NAME_ROOM = 74; // under the photo, for the name and handle
+const NO_EFFECT = 'The effect didn’t work. Try again, or turn it off.';
 
 const TITLES = {
   examples: { heading: 'Put a face to it', accentWord: 'face', sub: 'So friends know it’s really you.' },
-  fit: { heading: 'Put a face to it', accentWord: 'face', sub: 'Drag and pinch to fit' },
+  fit: { heading: 'Put a face to it', accentWord: 'face' },
   done: { heading: 'There you are', accentWord: 'are' },
 };
 
@@ -39,7 +38,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
   const [stage, setStage] = useState(null);
   const source = useRef('library');
   const cropper = useRef(null);
-  const dragging = useSharedValue(0);
+  const saving = useRef(true); // resolves to whether the photo could be saved
 
   const onPicked = useCallback((picked, from) => {
     source.current = from;
@@ -56,32 +55,46 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
 
   const confirm = () => {
     if (mode !== 'fit' || !cropper.current) return;
-    const rect = cropper.current.getRect();
+    const { rect, bake } = cropper.current.confirm();
+    setError('');
     setMode('done');
-    cropPhoto(user.uid, photo, rect)
+    saving.current = cropPhoto(user.uid, photo, rect, bake)
       .then((uri) => {
         flow.set('photoUri', uri);
         sendProfilePhoto(user.uid, uri, patchProfile);
+        return true;
       })
       .catch((cause) => {
         console.warn('Could not crop the photo', cause?.message);
-        reject();
+        if (bake) {
+          setMode('fit');
+          setError(NO_EFFECT);
+        } else {
+          reject();
+        }
+        return false;
       });
   };
+  // The effect is drawn on this screen, so the next one waits for it. That takes a moment at most.
+  const goOn = async () => { if (await saving.current) onNext('added'); };
 
-  const size = stage ? Math.round(Math.min(stage.width * 0.68, Math.max(160, stage.height - NAME_ROOM * 2))) : 0;
+  // From the examples, and from a photo chosen before a restart, back goes to the step before.
+  const goBack = {
+    fit: () => { setPhoto(null); setMode('examples'); },
+    done: photo ? () => setMode('fit') : undefined,
+  };
+
+  const size = stage ? Math.round(Math.min(stage.width * 0.68, Math.max(160, stage.height - EFFECTS_ROOM * 2))) : 0;
   const name = flow.get('name') || profile?.display_name;
   const handle = flow.get('handle') || profile?.handle;
   // The title and the footer are as tall in every state, so the photo stays where it is.
-  // While a finger is on the photo, everything but the photo steps back.
-  const aside = useAnimatedStyle(() => ({ opacity: 1 - dragging.value }));
 
   return (
     <StepScreen
       testID="step-photo"
-      onBack={mode === 'fit' ? () => { setPhoto(null); setMode('examples'); } : undefined}
+      onBack={goBack[mode]}
       footer={(
-        <Animated.View style={[styles.footer, aside]}>
+        <View style={styles.footer}>
           {error ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.error, { color: colors.danger }]}>{error}</Text> : null}
           {mode === 'examples' ? (
             <>
@@ -97,14 +110,14 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
           ) : null}
           {mode === 'done' ? (
             <>
-              <RingButton label="Continue" onPress={() => onNext('added')} testID="photo-next" />
+              <RingButton label="Continue" onPress={goOn} testID="photo-next" />
               <View style={styles.noButton} />
             </>
           ) : null}
-        </Animated.View>
+        </View>
       )}
     >
-      <Animated.View style={aside}><StepTitle {...TITLES[mode]} style={{ minHeight: 76 * fontScale }} /></Animated.View>
+      <StepTitle {...TITLES[mode]} style={{ minHeight: 76 * fontScale }} />
       <View
         testID="photo-stage"
         style={styles.stage}
@@ -124,7 +137,6 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
               size={size}
               width={stage.width}
               height={stage.height}
-              dragging={dragging}
               locked={mode === 'done'}
               reduceMotion={reduceMotion}
               onError={reject}
