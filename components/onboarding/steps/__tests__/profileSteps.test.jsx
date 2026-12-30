@@ -238,7 +238,7 @@ describe('PhotoStep', () => {
     await press('photo-confirm');
     expect(screen.getByTestId('photo-next')).toBeTruthy();
     await press('onb-back');
-    expect(screen.getByTestId('photo-effect-warm')).toHaveProp('accessibilityState', { selected: true });
+    expect(screen.getByTestId('photo-effect-warm')).toBeSelected();
   });
 
   it('goes back to choosing when the picture can’t be read', async () => {

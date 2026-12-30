@@ -45,6 +45,12 @@ jest.mock('expo-image', () => {
   return { Image };
 });
 
+// No native web view in Jest
+jest.mock('react-native-webview', () => {
+  const { View } = require('react-native');
+  return { WebView: View };
+});
+
 // Mock vector icons to avoid font loading
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');
