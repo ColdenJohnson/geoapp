@@ -48,14 +48,10 @@ export default function ReactionPicker({ visible, selected = null, onSelect, onC
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable
-        style={[styles.backdrop, { backgroundColor: colors.scrim }]}
-        onPress={onClose}
-        accessibilityLabel="Close"
-        testID="reaction-picker"
-      >
-        {/* A tap that just misses an emoji shouldn't close the picker. */}
-        <Pressable accessible={false} style={[styles.card, { backgroundColor: colors.surface }]}>
+      <View style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
+        {/* Next to the card, not around it: VoiceOver would read everything inside as one button. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" testID="reaction-picker" />
+        <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <View style={styles.grid}>
             {usable.map((emoji) => {
               const active = emoji === selected;
@@ -124,8 +120,8 @@ export default function ReactionPicker({ visible, selected = null, onSelect, onC
               </View>
             </View>
           ) : null}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
