@@ -9,7 +9,7 @@ import ContactsStep from '../../steps/ContactsStep';
 import InviteStep from '../../steps/InviteStep';
 import WhoElseStep from '../../steps/WhoElseStep';
 import { crewText } from '../CrewBar';
-import { forgetPeople, reasonText } from '../people';
+import { findPeople, forgetPeople, reasonText } from '../people';
 
 jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext({}) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
@@ -133,6 +133,17 @@ describe('contacts', () => {
     expect(requestContacts).not.toHaveBeenCalled();
     expect(syncContactsNow).not.toHaveBeenCalled();
     expect(values.contacts).toBe('none');
+  });
+
+  it('a no, then back and yes: looks again, with the contacts this time', async () => {
+    suggest([person('kai', { reason: 'active' })]);
+    await findPeople({ uid: 'me', withContacts: false }); // add friends, after the no
+    suggest([person('ana')]);
+    await show(ContactsStep);
+    await press('primer-loud');
+    await wait(1500);
+    expect(syncContactsNow).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Found 1 person you may know')).toBeTruthy();
   });
 
   it('claims nothing when it couldn’t look', async () => {

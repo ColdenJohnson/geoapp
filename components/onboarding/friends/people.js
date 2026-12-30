@@ -25,19 +25,20 @@ async function fetchPeople(matches = []) {
   return { ok: true, invitedBy, items: [...found, ...items] };
 }
 
-let current = null; // { uid, promise }
+let current = null; // { uid, withContacts, promise }
 export const forgetPeople = () => { current = null; };
 
 // Resolves { ok, invitedBy, items, later }. `later`: a promise of the full list, if syncing contacts took too long to wait for.
 export function findPeople({ uid, withContacts }) {
-  if (current?.uid === uid) return current.promise;
+  // After a no, back and then yes to contacts, the search without them won't do.
+  if (current?.uid === uid && (current.withContacts || !withContacts)) return current.promise;
   const promise = (async () => {
     const sync = withContacts ? syncContactsNow() : Promise.resolve(null);
     const synced = await Promise.race([sync, wait(SYNC_WAIT_MS, SLOW)]);
     const people = await fetchPeople(synced?.matches);
     return { ...people, later: synced === SLOW ? sync.then((result) => fetchPeople(result.matches)) : null };
   })();
-  current = { uid, promise };
+  current = { uid, withContacts, promise };
   promise.then((people) => { if (!people.ok && current?.promise === promise) forgetPeople(); });
   return promise;
 }
