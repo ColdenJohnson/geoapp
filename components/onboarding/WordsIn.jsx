@@ -12,6 +12,7 @@ import { motion, outExpo, soft, tick } from '@/lib/onboarding/feel';
 
 const bare = (word) => word.toLowerCase().replace(/[^\p{L}\p{N}’']/gu, '');
 const LONG = 6; // words
+const MAX_SCALE = 1.3; // headings are large already: with larger text they'd push the rest off the screen
 
 export const staggerFor = (text, stagger = motion.wordStagger) => (
   text.trim().split(/\s+/).length > LONG ? Math.min(stagger, motion.wordStaggerLong) : stagger
@@ -59,7 +60,7 @@ function Word({ word, index, count, style, fixedSize, accent, delay, stagger, ex
     transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * motion.wordRise + gone.value * motion.wordOutRise }],
   }));
 
-  return <Animated.Text allowFontScaling={!fixedSize} style={[style, styles.word, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
+  return <Animated.Text allowFontScaling={!fixedSize} maxFontSizeMultiplier={MAX_SCALE} style={[style, styles.word, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
 }
 
 function Words({
