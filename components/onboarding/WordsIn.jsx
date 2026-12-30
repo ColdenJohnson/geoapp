@@ -20,7 +20,7 @@ export const staggerFor = (text, stagger = motion.wordStagger) => (
 // When the last word has landed.
 export const wordsDuration = (text, stagger) => (text.trim().split(/\s+/).length - 1) * staggerFor(text, stagger) + motion.wordIn;
 
-function Word({ word, index, count, style, fixedSize, accent, delay, stagger, exiting, reduceMotion }) {
+function Word({ word, index, count, style, accent, delay, stagger, exiting, reduceMotion }) {
   const colors = usePalette();
   const shown = useSharedValue(0); // 0 -> 1 in
   const gone = useSharedValue(0); // 0 -> 1 out
@@ -60,12 +60,11 @@ function Word({ word, index, count, style, fixedSize, accent, delay, stagger, ex
     transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * motion.wordRise + gone.value * motion.wordOutRise }],
   }));
 
-  return <Animated.Text allowFontScaling={!fixedSize} maxFontSizeMultiplier={MAX_SCALE} style={[style, styles.word, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
+  return <Animated.Text maxFontSizeMultiplier={MAX_SCALE} style={[style, styles.word, animated]}>{index < count - 1 ? `${word} ` : word}</Animated.Text>;
 }
 
 function Words({
-  text, style, accentWord, delay = 0, stagger = motion.wordStagger, exiting = false, haptic = 'ends', onDone, containerStyle,
-  fixedSize = false, // for text already sized to the screen
+  text, style, accentWord, delay = 0, stagger = motion.wordStagger, exiting = false, haptic = 'ends', onDone,
   accessibilityRole = 'header',
 }) {
   const { active, leaving, reduceMotion } = useContext(StepContext);
@@ -98,7 +97,7 @@ function Words({
       accessible
       accessibilityRole={accessibilityRole}
       accessibilityLabel={text}
-      style={[styles.row, centered && styles.centered, containerStyle]}
+      style={[styles.row, centered && styles.centered]}
     >
       {words.map((word, index) => (
         <Word
@@ -108,7 +107,6 @@ function Words({
           index={index}
           count={words.length}
           style={style}
-          fixedSize={fixedSize}
           accent={index === accentIndex}
           delay={delay}
           stagger={step}

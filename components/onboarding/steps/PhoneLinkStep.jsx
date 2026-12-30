@@ -48,7 +48,7 @@ export default function PhoneLinkStep({ active, onNext, onSkip, reduceMotion }) 
       heading="Help friends find you"
       accentWord="find"
       sub="Add your number so friends who have it can find you."
-      buttonLabel="Text me a code"
+      buttonLabel="Get me in"
       onSent={() => setCodeSent(true)}
       onSkip={() => onSkip()}
     />

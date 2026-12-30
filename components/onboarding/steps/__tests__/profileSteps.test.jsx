@@ -272,6 +272,15 @@ describe('PhotoStep', () => {
     fireEvent(screen.getByTestId('photo-stage'), 'layout', { nativeEvent: { layout: { width: 390, height: 420 } } });
     expect(screen.getByText('@juno_v')).toBeTruthy();
   });
+
+  it('can still change that photo, also after coming back from a later step', async () => {
+    pickPhoto.mockResolvedValue(picked);
+    const { flow } = setup(PhotoStep, { values: { photoUri: 'file:///old.jpg', name: 'Juno', handle: 'juno_v' } });
+    fireEvent(screen.getByTestId('photo-stage'), 'layout', { nativeEvent: { layout: { width: 390, height: 420 } } });
+    await press('photo-another');
+    await press('photo-confirm');
+    expect(flow.get('photoUri')).toBe('file:///small.jpg');
+  });
 });
 
 describe('HowStep', () => {

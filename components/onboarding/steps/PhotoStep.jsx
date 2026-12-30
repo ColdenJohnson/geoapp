@@ -81,7 +81,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
   // From the examples, and from a photo chosen before a restart, back goes to the step before.
   const goBack = {
     fit: () => { setPhoto(null); setMode('examples'); },
-    done: photo ? () => setMode('fit') : undefined,
+    done: photo ? async () => { if (await saving.current) setMode('fit'); } : undefined, // one save at a time
   };
 
   const size = stage ? Math.round(Math.min(stage.width * 0.68, Math.max(160, stage.height - EFFECTS_ROOM * 2))) : 0;
@@ -111,7 +111,7 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
           {mode === 'done' ? (
             <>
               <RingButton label="Continue" onPress={goOn} testID="photo-next" />
-              <View style={styles.noButton} />
+              {photo ? <View style={styles.noButton} /> : <QuietButton label="Pick another" onPress={() => pick(source.current)} testID="photo-another" />}
             </>
           ) : null}
         </View>

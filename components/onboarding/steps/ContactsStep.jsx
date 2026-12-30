@@ -19,7 +19,6 @@ import { type } from '@/theme/typography';
 
 const CARD = {
   title: 'Find your friends',
-  accentWord: 'Find',
   body: 'See who from your contacts is already out there.',
   footnote: 'Numbers are stored encrypted. SideQuest will never share this information.',
   quietLabel: 'Don’t allow',
@@ -29,7 +28,6 @@ const DECLINES = [
   {
     icon: 'person.2.slash.fill',
     title: 'Side quests are better with friends',
-    accentWord: 'better',
     body: 'Without contacts, you’ll have to look people up one handle at a time.',
     quietLabel: 'Go without',
     loudLabel: 'Find friends',
@@ -37,7 +35,6 @@ const DECLINES = [
   {
     icon: 'exclamationmark.triangle.fill',
     title: 'Go in alone?',
-    accentWord: 'alone',
     body: 'What we do with your contacts:',
     points: ['Numbers are stored encrypted', 'We tell you when someone you know joins', 'SideQuest will never share this information'],
     quietLabel: 'I’m sure',
