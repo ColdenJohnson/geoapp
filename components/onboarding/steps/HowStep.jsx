@@ -20,7 +20,7 @@ const CARDS = [
   { heading: 'Join a quest', accentWord: 'Join', prompt: 'Swipe right', done: 'You’re on it.' },
   { heading: 'Challenge your friends', accentWord: 'Challenge', prompt: 'Tap to send', done: 'Now it’s their problem.' },
   // In the real vote the photo you make bigger wins, so swiping "toward" a photo would pick the other one.
-  { heading: 'Pick your favorite', accentWord: 'favorite', prompt: 'Swipe to make the best one bigger', done: 'Every photo has a score. Win votes to climb!' },
+  { heading: 'Pick your favorite', accentWord: 'favorite', prompt: 'Swipe to make the best one bigger', done: 'Every photo has a score.\nWin votes to climb!' },
 ];
 const NEXT_AFTER_MS = 2500;
 const SKIP_AFTER_MS = 2000;
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   dot: { height: 6, borderRadius: 3 },
   title: { marginTop: space.s4, justifyContent: 'center' }, // always two lines tall, so the stage keeps its size
   stage: { flex: 1, minHeight: 260, marginTop: space.s5 },
-  line: { minHeight: 28, marginTop: space.s5, alignItems: 'center', justifyContent: 'center' },
+  line: { minHeight: 48, marginTop: space.s5, alignItems: 'center', justifyContent: 'center' },
   lineText: { textAlign: 'center' },
   footer: { gap: space.s1 },
   next: { minHeight: 60, justifyContent: 'flex-end' },
