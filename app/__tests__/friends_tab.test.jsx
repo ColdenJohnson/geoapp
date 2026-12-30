@@ -46,6 +46,7 @@ jest.mock('@/hooks/usePushNotifications', () => ({
 }));
 
 jest.mock('@/lib/api', () => ({
+  fetchReactionUnlocks: jest.fn(async () => null),
   fetchFeed: jest.fn(),
   reportFeedViews: jest.fn(async () => {}),
   declineQuestChallenge: jest.fn(async () => ({ success: true })),
@@ -366,6 +367,12 @@ describe('FriendsTabScreen (feed)', () => {
     scroll(0);
     await refocus();
     expect(fetchFeed).toHaveBeenCalledTimes(1);
+
+    // After a long break it starts over, wherever you were.
+    clock.mockReturnValue(now + 60 * 60 * 1000);
+    scroll(2000);
+    await refocus();
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
     clock.mockRestore();
   });
 });

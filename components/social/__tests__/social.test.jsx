@@ -4,6 +4,15 @@ import { fireEvent, render } from '@testing-library/react-native';
 
 import { CommentInput, InlineComments, ReactionPicker, ReactionPills, REACTION_EMOJIS } from '@/components/social';
 
+jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext({ achievementCatalog: [{ id: 'elo_1500', description: 'Reach 1500 global ELO' }] }) }));
+jest.mock('@/lib/reactionUnlocks', () => ({
+  ...jest.requireActual('@/lib/reactionUnlocks'),
+  refreshReactionUnlocks: jest.fn(),
+  useReactionUnlocks: jest.fn(() => null),
+}));
+const { useReactionUnlocks } = require('@/lib/reactionUnlocks');
+const { router } = require('expo-router');
+
 jest.mock('@/lib/api', () => ({ addPhotoReaction: jest.fn(), deletePhotoReaction: jest.fn(), createPhotoComment: jest.fn() }));
 
 describe('ReactionPills', () => {
@@ -33,6 +42,46 @@ describe('ReactionPicker', () => {
     fireEvent.press(getByTestId('reaction-option-🦆'));
     expect(onSelect).toHaveBeenLastCalledWith(null);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  describe('with emojis to unlock', () => {
+    const items = [
+      { emoji: '🤝', kind: 'invite', id: 'invites_1', label: '1 friend', threshold: 1, progress: 1, unlocked: true },
+      { emoji: '🎉', kind: 'invite', id: 'invites_3', label: '3 friends', threshold: 3, progress: 1, unlocked: false },
+      { emoji: '👑', kind: 'achievement', id: 'elo_1500', label: 'Epic Quest', threshold: 1500, progress: 1040, unlocked: false },
+    ];
+    beforeEach(() => useReactionUnlocks.mockReturnValue({ items, invitesJoined: 1 }));
+    afterEach(() => useReactionUnlocks.mockReturnValue(null));
+
+    it('lets you pick what you unlocked; a locked one only says how to get it', () => {
+      const onSelect = jest.fn();
+      const onClose = jest.fn();
+      const { getByTestId, queryByTestId, getByText } = render(<ReactionPicker visible onSelect={onSelect} onClose={onClose} />);
+      expect(queryByTestId('reaction-option-🎉')).toBeNull();
+
+      fireEvent.press(getByTestId('reaction-locked-👑'));
+      expect(getByText('Earn Epic Quest')).toBeTruthy();
+      expect(getByText('Reach 1500 global ELO · 1040/1500')).toBeTruthy();
+      expect(queryByTestId('reaction-invite')).toBeNull();
+      fireEvent.press(getByTestId('reaction-locked-🎉'));
+      expect(getByText('Invite 3 friends')).toBeTruthy();
+      expect(getByText('1 of 3 joined')).toBeTruthy();
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.press(getByTestId('reaction-invite'));
+      expect(onClose).toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith('/friends');
+
+      fireEvent.press(getByTestId('reaction-option-🤝'));
+      expect(onSelect).toHaveBeenCalledWith('🤝');
+    });
+
+    it('your current reaction can always be removed', () => {
+      const onSelect = jest.fn();
+      const { getByTestId } = render(<ReactionPicker visible selected="👑" onSelect={onSelect} onClose={jest.fn()} />);
+      fireEvent.press(getByTestId('reaction-option-👑'));
+      expect(onSelect).toHaveBeenCalledWith(null);
+    });
   });
 });
 

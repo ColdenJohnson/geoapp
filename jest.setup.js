@@ -39,6 +39,13 @@ jest.mock('expo-router', () => {
   };
 });
 
+// Empty storage; tests that care about it mock their own.
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => {}),
+  removeItem: jest.fn(async () => {}),
+}));
+
 // Lightweight image mock to avoid native module errors
 jest.mock('expo-image', () => {
   const { Image } = require('react-native');

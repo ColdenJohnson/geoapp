@@ -54,7 +54,7 @@ To go back to the normal app, delete this one and install SideQuest from the App
 ## The DEV panel
 
 - **Start over as a new user** empties the account you're logged in with, on the test database only: handle, photos, friends. The app then forgets everything and restarts at the first screen. The Firebase user stays, because dev and production share one Firebase project, so the uid stays the same.
-- Jump to any step, or turn on Reduce Motion. The app has one film, `wall-5` "Same Sky", in `assets/onboarding/videos/`. Put another in with `scripts/install-onboarding-video.sh`. Edit profile shows its music credit at the bottom, which the licence asks for.
+- Jump to any step, or turn on Reduce Motion. The app has one film, `wall-5` "Same Sky", in `assets/onboarding/videos/`. Put another in with `scripts/install-onboarding-video.sh`. Its music needs a visible credit (CC BY 4.0, text in `VIDEO.credit`); nothing shows it now.
 - **Simulated system prompts** show a copy marked "SIMULATED". Contacts then come from a made-up list that matches the pretend friends of step 4.
 
 The same actions work as links, for Maestro and `xcrun simctl openurl`:

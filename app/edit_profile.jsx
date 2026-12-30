@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { VIDEO } from '@/assets/onboarding/videos';
 import { AuthContext } from '../hooks/AuthContext';
 import { updateUserProfile, setUserHandle, deleteMyAccount } from '@/lib/api';
 import { usePalette } from '@/hooks/usePalette';
@@ -381,9 +380,6 @@ export default function EditProfileScreen() {
             onPress={deleting || signingOut ? () => {} : confirmDeleteAccount}
           />
         </GroupedList>
-        <Text selectable testID="music-credit" style={[type.meta, { color: colors.textMuted, marginTop: space.s4, paddingHorizontal: space.s5 }]}>
-          {`Music in the intro film: ${VIDEO.credit}. The track was edited for the film.`}
-        </Text>
       </ScrollView>
 
       <CropModal

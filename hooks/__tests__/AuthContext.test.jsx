@@ -58,7 +58,7 @@ describe('AuthProvider', () => {
       },
     ];
     AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key === 'achievement_catalog_cache_v3'
+      key === 'achievement_catalog_cache_v4'
         ? JSON.stringify({ catalog: cachedCatalog, fetchedAt: Date.now() })
         : null
     ));
@@ -278,7 +278,7 @@ describe('AuthProvider', () => {
       { id: 'quest_friend_10', label: 'Quest Champion', icon: 'flag', metric: 'quest_challenge_count', threshold: 10 },
     ];
     AsyncStorage.getItem.mockImplementation((key) => Promise.resolve(
-      key === 'achievement_catalog_cache_v3' ? JSON.stringify({ catalog, fetchedAt: Date.now() }) : null
+      key === 'achievement_catalog_cache_v4' ? JSON.stringify({ catalog, fetchedAt: Date.now() }) : null
     ));
     fetchUsersByUID.mockResolvedValue({ uid: 'abc', handle: 'jane' });
     const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;

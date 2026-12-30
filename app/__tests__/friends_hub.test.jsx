@@ -1,5 +1,7 @@
 /* eslint-env jest */
 import React from 'react';
+import { View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,6 +9,7 @@ import {
   acceptFriendRequest,
   cancelFriendRequest,
   fetchContactMatches,
+  fetchReactionUnlocks,
   rejectFriendRequest,
   requestFriend,
   searchUserByHandle,
@@ -17,6 +20,7 @@ import { claimInvite } from '@/lib/onboarding/api';
 import { getContacts } from '@/lib/onboarding/permissions';
 import FriendsHubScreen from '@/app/friends';
 import { AuthContext } from '@/hooks/AuthContext';
+import { hydrateReactionUnlocks, refreshReactionUnlocks, useHasUnlockNews } from '@/lib/reactionUnlocks';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map();
@@ -36,6 +40,7 @@ jest.mock('@/lib/apiClient', () => ({ PUBLIC_WEB_URL: 'https://example.com' }));
 
 jest.mock('@/lib/api', () => ({
   fetchFeed: jest.fn(),
+  fetchReactionUnlocks: jest.fn(),
   acceptFriendRequest: jest.fn(async () => ({ success: true })),
   cancelFriendRequest: jest.fn(async () => ({ success: true })),
   rejectFriendRequest: jest.fn(async () => ({ success: true })),
@@ -55,7 +60,8 @@ jest.mock('@/lib/onboarding/permissions', () => ({
   getContacts: jest.fn(async () => ({ status: 'granted' })),
   requestContacts: jest.fn(async () => ({ status: 'granted' })),
 }));
-jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getSuggestions: jest.fn(), getMyInvite: jest.fn(async () => ({ ok: true, data: { url: 'https://x.test/i/abc' } })) }));
+jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getSuggestions: jest.fn(), getMyInvite: jest.fn(async () => ({ ok: true, data: { code: 'fsm2345', url: 'https://x.test/i/abc' } })) }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('@/lib/invites', () => ({ sendInvite: jest.fn(async () => 'opened') }));
 
 const friend = (uid, handle, display_name) => ({ uid, handle, display_name });
@@ -83,6 +89,8 @@ describe('Friends hub', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     AsyncStorage.__store.clear();
+    fetchReactionUnlocks.mockResolvedValue(null);
+    hydrateReactionUnlocks(null);
   });
 
   it('lists friends alphabetically and filters them by search', async () => {
@@ -210,5 +218,36 @@ describe('Friends hub', () => {
     expect(claimInvite).toHaveBeenLastCalledWith('k7m2p9x', 'code');
     expect(queryByTestId('invite-code-input')).toBeNull();
     expect(value.refreshFriends).toHaveBeenCalled();
+  });
+
+  it('shows your invite code, copies and shares it, also when the server has no unlocks', async () => {
+    const { getByText, getByTestId, queryByText } = await renderHub();
+    expect(getByText('fsm2345')).toBeTruthy();
+    expect(queryByText('Invite friends, unlock emojis')).toBeNull();
+    await act(async () => { fireEvent.press(getByTestId('invite-code-copy')); });
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith('fsm2345');
+    await act(async () => { fireEvent.press(getByTestId('invite-share')); });
+    expect(sendInvite).toHaveBeenCalledWith('share', { url: 'https://x.test/i/abc' });
+  });
+
+  it('shows the emojis to unlock and what is new; opening the hub clears the dot for good', async () => {
+    const tier = (emoji, threshold, joined) => ({ emoji, kind: 'invite', id: `invites_${threshold}`, label: '', threshold, progress: joined, unlocked: joined >= threshold });
+    const answer = (joined) => ({ invites_joined: joined, items: [tier('🤝', 1, joined), tier('🎉', 3, joined), tier('🐐', 5, joined), tier('🦄', 10, joined)] });
+    const Dot = () => (useHasUnlockNews() ? <View testID="dot" /> : null);
+    hydrateReactionUnlocks('me');
+    fetchReactionUnlocks.mockResolvedValue(answer(0));
+    const dot = render(<Dot />);
+    await act(async () => { await refreshReactionUnlocks({ force: true }); });
+    expect(dot.queryByTestId('dot')).toBeNull();
+    fetchReactionUnlocks.mockResolvedValue(answer(1));
+    await act(async () => { await refreshReactionUnlocks({ force: true }); });
+    expect(dot.getByTestId('dot')).toBeTruthy();
+
+    const { getByText, getByTestId } = await renderHub();
+    expect(getByText('New reaction unlocked: 🤝')).toBeTruthy();
+    expect(getByTestId('invite-progress')).toHaveTextContent('1 joined · 2 more for 🎉');
+    expect(dot.queryByTestId('dot')).toBeNull();
+    await act(async () => { await refreshReactionUnlocks({ force: true }); });
+    expect(dot.queryByTestId('dot')).toBeNull();
   });
 });

@@ -28,9 +28,11 @@ import {
   prefetchFeedImages,
   refreshFeed,
   removeFeedSuggestion,
+  setFeedOnScreen,
   switchFeedPath,
   useFeed,
 } from '@/lib/feedStore';
+import { useHasUnlockNews } from '@/lib/reactionUnlocks';
 import { buildViewPhotoChallengeRoute, claimNavigation, openDailyTab, openPhotoInstant } from '@/lib/navigation';
 import FeedCard, { CARD_FRAME, CARD_MARGIN, photoHeight as feedPhotoHeight } from '@/components/feed/FeedCard';
 import FeedLine, { FeedPathButton } from '@/components/feed/FeedLine';
@@ -99,6 +101,7 @@ export default function FriendsTabScreen() {
   const listRef = useRef(null);
   const scrollYRef = useRef(0);
   const incomingCount = friendRequests?.incoming?.length || 0;
+  const hasUnlockNews = useHasUnlockNews();
 
   // Old share links land on /friends_tab?handle=x; handle search lives in the hub now.
   useEffect(() => {
@@ -106,15 +109,18 @@ export default function FriendsTabScreen() {
     if (handle) router.push({ pathname: '/friends', params: { handle } });
   }, [router, sharedHandleParam]);
 
-  // Coming back to the feed. A refresh reorders it (what was just seen moves down), so don't do that to
-  // someone halfway down who only looked at a photo; after a longer break start over at the top.
+  // Coming back to the feed. A refresh starts it over with the first page, so don't do that to someone halfway down
+  // who only looked at a photo; after a longer break start over at the top. Near the top it refreshes in place:
+  // friends' last 3 days stay put, and the store keeps whatever else is on screen (see refreshFeed).
   const revisit = useCallback(() => {
-    if (scrollYRef.current > SCROLLED_Y) {
-      if (Date.now() - (getFeedState().fetchedAt || 0) < KEEP_PLACE_MS) return;
+    const { fetchedAt } = getFeedState(); // null: still the saved page (starting up, or offline)
+    if (fetchedAt && Date.now() - fetchedAt >= KEEP_PLACE_MS) {
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       scrollYRef.current = 0;
+      refreshFeed({ replace: true });
+    } else if (!fetchedAt || scrollYRef.current <= SCROLLED_Y) {
+      refreshFeed();
     }
-    refreshFeed();
   }, []);
 
   useFocusEffect(
@@ -133,7 +139,7 @@ export default function FriendsTabScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     hasScrolledRef.current = false;
-    await Promise.all([refreshFeed({ force: true }), refreshFriendRequests({ force: true })]);
+    await Promise.all([refreshFeed({ replace: true }), refreshFriendRequests({ force: true })]);
     setPendingAdds({});
     setRefreshing(false);
   }, [refreshFriendRequests]);
@@ -320,6 +326,7 @@ export default function FriendsTabScreen() {
   const onSeenItemsChanged = useRef(({ viewableItems }) => {
     visibleIdsRef.current = viewableItems.map((v) => v.item?.item?.id).filter(Boolean);
     setVisibleItems(visibleIdsRef.current);
+    setFeedOnScreen(visibleIdsRef.current);
   }).current;
   const viewabilityPairs = useRef([
     { viewabilityConfig: PREFETCH_VIEWABILITY, onViewableItemsChanged },
@@ -342,7 +349,7 @@ export default function FriendsTabScreen() {
         <IconButton
           name="person.badge.plus"
           onPress={() => router.push('/friends')}
-          unread={incomingCount > 0}
+          unread={incomingCount > 0 || hasUnlockNews}
           accessibilityLabel="Friends and requests"
           testID="open-friends-hub"
         />

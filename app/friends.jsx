@@ -25,9 +25,11 @@ import { refreshFeed, removeFeedSuggestion, useFeed } from '@/lib/feedStore';
 import { showGlobalToast } from '@/lib/globalToast';
 import { sendInvite } from '@/lib/invites';
 import { getMyInvite } from '@/lib/onboarding/api';
+import { markUnlocksSeen, refreshReactionUnlocks, useUnlockNews } from '@/lib/reactionUnlocks';
 import { success } from '@/lib/haptics';
 import { useContactsFlow } from '@/components/friends/useContactsFlow';
 import ContactsSheet from '@/components/friends/ContactsSheet';
+import InviteCard from '@/components/friends/InviteCard';
 import UserRow from '@/components/friends/UserRow';
 import InviteCodeSheet from '@/components/onboarding/friends/InviteCodeSheet';
 import { firstName } from '@/components/onboarding/friends/people';
@@ -76,7 +78,7 @@ function EmptyState({ icon, title, hint, action, colors }) {
   );
 }
 
-// Friends hub, in discovery order: add by handle, incoming requests, the contacts CTA, suggestions, sent requests, friends.
+// Friends hub, in discovery order: add by handle, incoming requests, your invite code and emoji unlocks, the contacts CTA, suggestions, sent requests, friends.
 // Route /friends is also a push-notification target. Params: `handle` prefills the search, `section=requests`
 // scrolls to the incoming requests (suggestions still follow them).
 export default function FriendsHubScreen() {
@@ -103,6 +105,8 @@ export default function FriendsHubScreen() {
   const [sentUids, setSentUids] = useState({});
   const [refreshing, setRefreshing] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
+  const news = useUnlockNews();
+  const [shownNews, setShownNews] = useState(null); // stays on screen for this visit
 
   const refreshAll = useCallback(
     () => Promise.all([refreshFriends({ force: true }), refreshFriendRequests({ force: true })]),
@@ -113,7 +117,16 @@ export default function FriendsHubScreen() {
   useEffect(() => {
     refreshFriendRequests({ force: true });
     refreshFeed(); // suggestions come with the feed; no-op when it is fresh
+    refreshReactionUnlocks({ force: true });
   }, [refreshFriendRequests]);
+
+  // Showing it is what "seen" means, so the dot goes.
+  const hasNews = news.emojis.length > 0 || news.joined > 0;
+  useEffect(() => {
+    if (!hasNews) return;
+    setShownNews(news);
+    markUnlocksSeen();
+  }, [hasNews, news]);
 
   useEffect(() => {
     const handle = normalizeHandleQuery(Array.isArray(handleParam) ? handleParam[0] : handleParam);
@@ -342,6 +355,10 @@ export default function FriendsHubScreen() {
         </View>
       ) : null}
 
+      {!hasQuery ? (
+        <InviteCard uid={user?.uid} news={shownNews} onShare={shareInvite} onEnterCode={() => setCodeOpen(true)} style={styles.invite} />
+      ) : null}
+
       {!hasQuery && !contacts.connected ? (
         <Card radius="card" padded style={styles.contactsCard} testID="hub-contacts-card">
           <View style={styles.contactsText}>
@@ -367,10 +384,6 @@ export default function FriendsHubScreen() {
           onOpenProfile={openProfile}
           style={styles.suggestions}
         />
-      ) : null}
-
-      {!hasQuery ? (
-        <PillButton label="Have an invite code?" size="sm" variant="ghost" onPress={() => setCodeOpen(true)} style={styles.code} testID="hub-invite-code" />
       ) : null}
 
       {outgoing.length ? (
@@ -451,6 +464,6 @@ const styles = {
   group: { marginHorizontal: space.s4 },
   suggestions: { marginBottom: space.s5 },
   contactsCard: { marginHorizontal: space.s4, marginBottom: space.s5, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  code: { alignSelf: 'center', marginBottom: space.s5 },
+  invite: { marginHorizontal: space.s4, marginBottom: space.s5 },
   contactsText: { flex: 1, gap: space.s1 },
 };

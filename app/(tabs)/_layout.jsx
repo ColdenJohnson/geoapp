@@ -5,6 +5,7 @@ import FloatingTabBar from '@/components/ui/FloatingTabBar';
 import { AuthContext } from '@/hooks/AuthContext';
 import { useActivityUnreadSync } from '@/lib/activity';
 import { useDailyPromptSync, useQuestsTabDot } from '@/lib/dailyPrompt';
+import { useHasUnlockNews, useReactionUnlocksSync } from '@/lib/reactionUnlocks';
 import { useProfileUnread } from '@/lib/tabBadges';
 import { hasNewDailyVotes, subscribeVoteWallet } from '@/lib/voteWallet';
 
@@ -19,14 +20,16 @@ function ShellTabBar(props) {
   const profileUnread = useProfileUnread();
   const newDailyVotes = useSyncExternalStore(subscribeVoteWallet, hasNewDailyVotes);
   const newDaily = useQuestsTabDot();
+  const hasUnlockNews = useHasUnlockNews();
   useActivityUnreadSync();
+  useReactionUnlocksSync(user?.uid);
   useDailyPromptSync(user?.uid);
   return (
     <FloatingTabBar
       {...props}
       badges={{
         active_challenges: newDaily && 'sticky',
-        friends_tab: Boolean(hasUnseenFriendActivity),
+        friends_tab: Boolean(hasUnseenFriendActivity) || hasUnlockNews,
         profile: profileUnread,
         vote: newDailyVotes,
       }}

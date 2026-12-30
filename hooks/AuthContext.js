@@ -36,7 +36,7 @@ const ACHIEVEMENT_CATALOG_REFRESH_DELAY_MS = 2500;
 export const AuthContext = createContext();
 const TOP_PHOTOS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const PROFILE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v3';
+const ACHIEVEMENT_CATALOG_CACHE_KEY = 'achievement_catalog_cache_v4';
 const ACHIEVEMENT_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 const NEW_ACCOUNT_WINDOW_MS = 60 * 1000;
 // Firebase errors meaning the signed-in account was deleted or disabled server-side
@@ -57,7 +57,7 @@ function isNewAccountSession(metadata) {
 }
 
 function getNewestFriendFeedCreatedAt(items) {
-  // Not simply the first one: unseen posts come before newer ones that were already seen.
+  // Not simply the first one: suggestions and daily results sit between friends' posts, and older servers put unseen posts first.
   const times = (Array.isArray(items) ? items : [])
     .filter((item) => !item?.source || item.source === 'friend')
     .map((item) => item?.created_at || '');
@@ -771,7 +771,7 @@ export function AuthProvider({ children }) {
     if (!user?.uid) return;
     const watermark = getNewestFriendFeedCreatedAt(getFeedState().items) ?? new Date().toISOString();
     const key = getFriendActivityWatermarkKey(user.uid);
-    // Only ever moves forward: page 1 can hold older posts than last time (unseen ones come first).
+    // Only ever moves forward: page 1 can hold older posts than last time (one was deleted, or an older server put unseen ones first).
     AsyncStorage.getItem(key)
       .then((saved) => (!saved || watermark > saved ? AsyncStorage.setItem(key, watermark) : null))
       .catch((e) => {

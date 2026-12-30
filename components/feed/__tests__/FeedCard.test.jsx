@@ -6,6 +6,7 @@ import FeedCard from '@/components/feed/FeedCard';
 import { DOUBLE_TAP_MS } from '@/components/feed/FeedPhoto';
 import { commentOnFeedItem, reactToFeedItem } from '@/lib/feedStore';
 
+jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext({}) }));
 jest.mock('@/lib/api', () => ({ addPhotoReaction: jest.fn(), deletePhotoReaction: jest.fn(), createPhotoComment: jest.fn() }));
 jest.mock('@/lib/social', () => ({
   ...jest.requireActual('@/lib/social'),
@@ -116,6 +117,11 @@ describe('FeedCard layout', () => {
     rerender(<FeedCard item={item} width={393} me={{ uid: 'me' }} />);
     expect(queryByText('Same quest')).toBeNull();
     expect(queryByText('Trending')).toBeNull();
+  });
+
+  it('so does the top photo of a day', () => {
+    const { getByText } = setup({ item: { ...item, source: 'trending', highlight: 'top_photo' } });
+    expect(getByText('Top photo')).toBeTruthy();
   });
 });
 
@@ -234,5 +240,10 @@ describe('FeedCard daily quest', () => {
     const { getByText, queryByText } = setup({ item: { ...item, source: 'trending', label: 'friend_of_friend' } });
     expect(getByText('Friend of a friend')).toBeTruthy();
     expect(queryByText('Trending')).toBeNull();
+  });
+
+  it('so does the top photo of a day', () => {
+    const { getByText } = setup({ item: { ...item, source: 'trending', highlight: 'top_photo' } });
+    expect(getByText('Top photo')).toBeTruthy();
   });
 });

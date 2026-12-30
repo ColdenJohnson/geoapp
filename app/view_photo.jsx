@@ -214,7 +214,7 @@ export default function ViewPhotoScreen() {
     }
     if (!ok && isMountedRef.current) {
       if (reactionRef.current.my_reaction === target) applyReaction(prev);
-      showToast('Failed to update reaction.', 2500);
+      if (ok === false) showToast('Failed to update reaction.', 2500);
     }
   }, [applyReaction, selectedPhotoId, showToast]);
 

@@ -6,8 +6,11 @@ import AchievementsRow from '@/components/profile/AchievementsRow';
 import ProfileHeader, { buildProfileStats } from '@/components/profile/ProfileHeader';
 import PhotoGrid from '@/components/profile/PhotoGrid';
 import ProfilePhotos from '@/components/profile/ProfilePhotos';
+import { AchievementCelebrationModal } from '@/components/ui/AchievementCelebrationModal';
 import { AchievementsCatalogModal } from '@/components/ui/AchievementsCatalogModal';
 import { achievementSymbol } from '@/components/profile/achievementSymbols';
+
+jest.mock('@/lib/api', () => ({}));
 
 const catalog = [
   { id: 'photos_1', label: 'First Photo', description: 'Upload your first photo', icon: 'camera-alt', metric: 'photo_count', threshold: 1 },
@@ -98,5 +101,27 @@ describe('ProfilePhotos', () => {
     const { getByTestId, queryByTestId } = render(<ProfilePhotos topPhotos={[]} hidden />);
     expect(getByTestId('gallery-hidden')).toBeTruthy();
     expect(queryByTestId('profile-top-photos')).toBeNull();
+  });
+});
+
+describe('achievements that come with an emoji', () => {
+  const [first, ...rest] = catalog;
+  const withEmoji = [{ ...first, unlocks_emoji: '📸' }, ...rest];
+
+  it('the catalog says which', () => {
+    const { getByText, rerender, queryByTestId } = render(<AchievementsCatalogModal achievementCatalog={withEmoji} earnedBadgeIds={[]} visible onClose={() => {}} />);
+    expect(getByText('Unlocks 📸')).toBeTruthy();
+    expect(queryByTestId('achievement-emoji-popular')).toBeNull();
+    rerender(<AchievementsCatalogModal achievementCatalog={withEmoji} earnedBadgeIds={['photos_1']} visible onClose={() => {}} />);
+    expect(getByText('📸 unlocked')).toBeTruthy();
+  });
+
+  it('the celebration says so too, also when only the server’s reply names it', () => {
+    const { getByText, rerender, queryByTestId } = render(<AchievementCelebrationModal achievement={{ id: 'photos_1' }} achievementCatalog={withEmoji} visible onClose={() => {}} />);
+    expect(getByText('New emoji unlocked')).toBeTruthy();
+    rerender(<AchievementCelebrationModal achievement={{ id: 'popular' }} achievementCatalog={catalog} visible onClose={() => {}} />);
+    expect(queryByTestId('achievement-emoji')).toBeNull();
+    rerender(<AchievementCelebrationModal achievement={{ id: 'popular', unlocks_emoji: '🚀' }} achievementCatalog={catalog} visible onClose={() => {}} />);
+    expect(getByText('🚀')).toBeTruthy();
   });
 });

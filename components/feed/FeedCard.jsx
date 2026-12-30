@@ -34,7 +34,7 @@ export function formatShortTime(value, now = Date.now()) {
 // Global items carry a small quiet badge on the right of the header.
 const SOURCE_LABELS = { trending: 'Trending', same_quest: 'Same quest' };
 const PLACE_LABELS = { 1: 'won the daily quest', 2: 'placed 2nd in the daily quest', 3: 'placed 3rd in the daily quest' };
-const EXTRA_LABELS = { friend_of_friend: 'Friend of a friend' }; // item.label, more specific than the source
+const EXTRA_LABELS = { friend_of_friend: 'Friend of a friend', top_photo: 'Top photo' }; // item.label or item.highlight, more specific than the source
 
 export const CARD_MARGIN = space.s2; // between the card and the screen edge
 export const CARD_FRAME = space.s2; // frame around the photo
@@ -54,7 +54,7 @@ function FeedCard({ item, width, me, friends, commentCallbacks, onOpen, onOpenQu
   // "Daily Quest" label and, once there are results, the place.
   const isDaily = ['daily', 'daily_winner', 'daily_place'].includes(item?.type);
   const placeLabel = isDaily ? PLACE_LABELS[item.daily?.place] : null;
-  const sourceLabel = isDaily ? null : EXTRA_LABELS[item?.label] || SOURCE_LABELS[item?.source];
+  const sourceLabel = isDaily ? null : EXTRA_LABELS[item?.highlight || item?.label] || SOURCE_LABELS[item?.source];
   const time = formatShortTime(item?.created_at);
   const w = photoWidth(width);
   const h = photoHeight(width);
