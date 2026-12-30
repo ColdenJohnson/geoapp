@@ -49,7 +49,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 // Lightweight image mock to avoid native module errors
 jest.mock('expo-image', () => {
   const { Image } = require('react-native');
-  return { Image };
+  return { Image, useImage: () => null };
 });
 
 // No native web view in Jest

@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 
 import Arrive from '@/components/onboarding/Arrive';
 import JoinDeck from '@/components/onboarding/how/JoinDeck';
-import SendAndVote from '@/components/onboarding/how/SendAndVote';
+import SendAndVote, { useVotePhotos } from '@/components/onboarding/how/SendAndVote';
 import QuietButton from '@/components/onboarding/profile/QuietButton';
 import StepTitle from '@/components/onboarding/profile/StepTitle';
 import StepScreen from '@/components/onboarding/StepScreen';
@@ -45,6 +45,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const [stage, setStage] = useState(null);
   const [round, setRound] = useState(0); // going back starts the card over
   const moving = useRef(false);
+  const photos = useVotePhotos();
   const card = CARDS[index];
   const isLast = index === CARDS.length - 1;
 
@@ -139,7 +140,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
           </Animated.View>
         ) : null}
         {stage && index > 0 ? (
-          <SendAndVote key={round} {...stage} isVote={index === 2} active={active} onDone={finish} reduceMotion={reduceMotion} />
+          <SendAndVote key={round} {...stage} photos={photos} isVote={index === 2} active={active} onDone={finish} reduceMotion={reduceMotion} />
         ) : null}
       </View>
       <View style={styles.line}>

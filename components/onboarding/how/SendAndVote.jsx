@@ -2,7 +2,7 @@
 // their card turns over to show their photo. Then the same two photos slide together into the vote.
 import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
+import { Image, useImage } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
@@ -20,6 +20,10 @@ import { type } from '@/theme/typography';
 const MINE = require('@/assets/onboarding/how/summit-mine.jpg');
 const FRIENDS = require('@/assets/onboarding/how/summit-friend.jpg');
 const FRIEND = require('@/assets/onboarding/how/friend.jpg');
+
+// Both photos, decoded before the cards that show them. A decoded image is drawn at once and never loaded again, so there is no moment
+// without it. Until then (null) the file itself does.
+export const useVotePhotos = () => [useImage(MINE), useImage(FRIENDS)];
 
 const FLIGHT_MS = 420;
 const FLIP_MS = 380;
@@ -49,7 +53,7 @@ function corners(isLeft, split, rest) {
 }
 
 // side 0 = your photo, on the left. The card moves from its place in the challenge to its half of the split as `split` goes 0 -> 1.
-function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }) {
+function Side({ side, image, isVote, box, split, divider, enter, flip, bump, winner, whoStyle }) {
   const colors = usePalette();
   const { width, height, cardWidth, cardHeight, centers } = box;
   const isLeft = side === 0;
@@ -74,8 +78,8 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
       ],
     };
   });
-  // As in the real vote (components/vote/DuelDeck.jsx) the photo itself never changes size, only the window onto it does: an image
-  // that is resized is drawn again, and shows grey until then. The scale fits it to the small card.
+  // As in the real vote (components/vote/DuelDeck.jsx) the photo itself never changes size, only the window onto it does: expo-image
+  // loads again on every resize, and drops the picture if that ends while it has no width. The scale fits it to the small card.
   const photo = useAnimatedStyle(() => {
     const s = split.value;
     const paneWidth = width / 2 + (isLeft ? divider.value : -divider.value);
@@ -96,10 +100,11 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
   return (
     <Animated.View style={[styles.side, { backgroundColor: colors.surface }, place]}>
       <Animated.View style={[styles.photo, { width, height }, photo]}>
-        <Image source={isLeft ? MINE : FRIENDS} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <Image source={image || (isLeft ? MINE : FRIENDS)} style={StyleSheet.absoluteFill} contentFit="cover" />
       </Animated.View>
       <WhoPill label={isLeft ? 'You' : 'Your friend'} style={whoStyle} />
-      {isLeft ? null : (
+      {/* Gone in the vote: nothing plain may lie over a photo there. */}
+      {isLeft || isVote ? null : (
         <Animated.View style={[StyleSheet.absoluteFill, styles.back, { backgroundColor: colors.surfaceRaised }, back]}>
           <Image source={FRIEND} style={styles.friend} contentFit="cover" />
           <Text maxFontSizeMultiplier={1.2} style={[type.label, { color: colors.text }]}>Your friend</Text>
@@ -113,7 +118,8 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
   );
 }
 
-export default function SendAndVote({ width, height, isVote, active, onDone, reduceMotion }) {
+// photos: what useVotePhotos() gave.
+export default function SendAndVote({ photos, width, height, isVote, active, onDone, reduceMotion }) {
   const colors = usePalette();
   const cardWidth = Math.min(width * 0.49, (height - 72) * 0.68);
   const cardHeight = cardWidth * 1.4;
@@ -255,6 +261,8 @@ export default function SendAndVote({ width, height, isVote, active, onDone, red
           <Side
             key={side}
             side={side}
+            image={photos[side]}
+            isVote={isVote}
             box={box}
             split={split}
             divider={divider}

@@ -324,6 +324,17 @@ describe('HowStep', () => {
     expect(onNext.mock.calls).toEqual([['finished']]);
   });
 
+  it('keeps nothing plain over the friend’s photo in the vote', async () => {
+    setup(HowStep);
+    await layOut();
+    await wait(2600);
+    await press('how-next');
+    expect(screen.getAllByText('Your friend')).toHaveLength(2); // on the back of the card, and on the photo
+    await wait(2600);
+    await press('how-next');
+    expect(screen.getAllByText('Your friend')).toHaveLength(1);
+  });
+
   it('goes back one card at a time, and starts that card over', async () => {
     setup(HowStep);
     await layOut();
