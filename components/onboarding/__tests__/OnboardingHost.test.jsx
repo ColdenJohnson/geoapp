@@ -93,6 +93,15 @@ it('cuts from the video to the login page, and slides the number over it', async
   expect(mockControls.advance).toHaveBeenCalledTimes(2);
 });
 
+it('keeps the film on top for a moment, so the login page never starts on an empty frame', async () => {
+  await view('pre', 'video');
+  await move('pre', 'login', 100);
+  expect(screen.getByText('video false', hidden)).toBeTruthy();
+  expect(screen.getByText('login true')).toBeTruthy();
+  await move('pre', 'login', 100);
+  expect(screen.queryByText(/^video/, hidden)).toBeNull();
+});
+
 it('lets a step finish only once, and tells it when it is leaving', async () => {
   await view('post', 'handle');
   fireEvent.press(screen.getByText('handle true'));

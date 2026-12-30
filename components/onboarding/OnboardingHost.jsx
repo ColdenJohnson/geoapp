@@ -29,6 +29,7 @@ const SHEET_IN_MS = 400;
 const BEHIND_DIM = 0.6; // the login page behind it: 40%
 const CODE_ACCEPTED_MS = 750; // let "You're in" finish: signing in moves the flow on at once
 const FADE_OUT_MS = 320; // the whole overlay, into the app
+const FILM_STAYS_MS = 150; // the film's last picture stays on top while the login page draws its own copy, so there is no black frame
 
 // The step on screen lags behind the current step while the old one leaves.
 function useShownStep(target) {
@@ -42,8 +43,13 @@ function useShownStep(target) {
       || (shown.id === 'video' && target === 'login') // login starts on the video's last color
       || (shown.id === 'login' && SHEETS.includes(target));
     if (isCut) {
-      setShown({ id: target, leaving: false });
-      return undefined;
+      if (shown.id !== 'video') {
+        setShown({ id: target, leaving: false });
+        return undefined;
+      }
+      setShown({ id: target, leaving: false, over: 'video' });
+      const timer = globalThis.setTimeout(() => setShown({ id: target, leaving: false }), FILM_STAYS_MS);
+      return () => globalThis.clearTimeout(timer);
     }
     const start = () => setShown((now) => ({ ...now, leaving: true }));
     const wait = shown.id === 'code' && !shown.leaving && target !== 'number' ? CODE_ACCEPTED_MS : 0;
@@ -138,7 +144,7 @@ function Overlay({ target }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const { id, leaving } = useShownStep(target);
+  const { id, leaving, over } = useShownStep(target);
   const [isForeground, setIsForeground] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
@@ -194,6 +200,14 @@ function Overlay({ target }) {
         pointerEvents={leaving ? 'none' : 'auto'}
       >
         {id === RESOLVING ? <ResolvingGate /> : slot(id, { active: !leaving, leaving })}
+      </Fade>,
+    );
+  }
+  if (over) {
+    // Again the same element, so the film isn't loaded a second time.
+    layers.push(
+      <Fade key={over} duration={0} style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {slot(over, { active: false, leaving: false })}
       </Fade>,
     );
   }

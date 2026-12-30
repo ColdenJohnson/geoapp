@@ -7,7 +7,7 @@ import Animated, {
 
 import { usePalette } from '@/hooks/usePalette';
 
-const HOLD_MS = 60;
+const HOLD_MS = 180; // longer than the film stays on top (FILM_STAYS_MS in OnboardingHost)
 const SHRINK_MS = 520;
 const NEAR_MS = 340;
 
