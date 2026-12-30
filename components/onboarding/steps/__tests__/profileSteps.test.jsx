@@ -10,6 +10,8 @@ import { AuthContext } from '@/hooks/AuthContext';
 
 jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext(null) }));
 jest.mock('@/lib/onboarding/api', () => ({ checkHandle: jest.fn(), claimHandle: jest.fn() }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ setItem: jest.fn(async () => {}), removeItem: jest.fn(async () => {}) }));
+jest.mock('@react-native-firebase/auth', () => () => ({ currentUser: { uid: 'u1' } }));
 jest.mock('@/lib/api', () => ({ updateUserProfile: jest.fn(async () => ({})) }));
 jest.mock('@/lib/profilePhoto', () => ({ pickPhoto: jest.fn(), cropPhoto: jest.fn(async () => 'file:///small.jpg'), sendProfilePhoto: jest.fn(async () => true) }));
 
@@ -129,6 +131,7 @@ describe('NameStep', () => {
     const { flow, onNext } = setup(NameStep, { values: { handle: 'juno_v' } });
     fireEvent.press(screen.getByTestId('name-next'));
     fireEvent.press(screen.getByTestId('name-next'));
+    await wait(0);
     expect(updateUserProfile.mock.calls).toEqual([['u1', { display_name: 'juno_v' }]]);
     expect(flow.set).toHaveBeenCalledWith('name', 'juno_v');
     expect(onNext.mock.calls).toEqual([['saved']]);

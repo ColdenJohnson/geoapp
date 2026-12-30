@@ -26,6 +26,7 @@ import { PUBLIC_BASE_URL } from '@/lib/apiClient';
 import { useSessionTracking, useStepSending } from '@/lib/analytics';
 import { useBanned } from '@/lib/banned';
 import { setGlobalToastListener } from '@/lib/globalToast';
+import { resumeProfileName } from '@/lib/profileName';
 import { resumeProfilePhoto } from '@/lib/profilePhoto';
 import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
 
@@ -95,6 +96,11 @@ function RootLayoutContent() {
   useEffect(() => {
     if (isOnboarded && user?.uid) maybeResyncContacts(user.uid);
   }, [isOnboarded, user?.uid]);
+
+  // A name from the onboarding that hasn't arrived yet. During the onboarding too: the app may have been closed right after it.
+  useEffect(() => {
+    if (user?.uid) resumeProfileName(user.uid, patchProfile);
+  }, [user?.uid, patchProfile]);
 
   // A profile photo from the onboarding that hasn't arrived yet.
   useEffect(() => {

@@ -1,5 +1,5 @@
 // Claims the handle. It is checked while typing, but the server has the last word: the button never waits for the check.
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
@@ -9,7 +9,6 @@ import StepScreen from '@/components/onboarding/StepScreen';
 import Chip from '@/components/ui/Chip';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
-import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import {
   getHandleValidationMessage, handleFromName, isHandleUnfinished, normalizeHandleInput, suggestHandles,
@@ -38,7 +37,6 @@ async function findFree(base) {
 
 export default function HandleStep({ onNext, onBack, flow, reduceMotion }) {
   const colors = usePalette();
-  const { user } = useContext(AuthContext);
   const [text, setText] = useState('');
   const [check, setCheck] = useState({ handle: '', status: 'idle' }); // 'free' | 'taken' | 'failed', and the handle it is about
   const [again, setAgain] = useState(0); // asks the server once more
@@ -52,7 +50,7 @@ export default function HandleStep({ onNext, onBack, flow, reduceMotion }) {
   const handle = normalizeHandleInput(text);
   const isValid = Boolean(handle) && !getHandleValidationMessage(text);
   const status = check.handle === handle ? check.status : 'idle';
-  const knownName = flow.get('appleName') || user?.displayName;
+  const knownName = flow.get('appleName');
 
   const report = (about, next) => {
     const line = next === 'failed' ? CANT_CHECK : { free: FREE, taken: TAKEN }[next][counts.current[next]++ % 3];

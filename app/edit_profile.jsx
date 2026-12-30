@@ -22,6 +22,7 @@ import { type } from '@/theme/typography';
 import auth from '@react-native-firebase/auth';
 import { goBackOrHome } from '@/lib/navigation';
 import { getNotifications, requestNotifications } from '@/lib/onboarding/permissions';
+import { forgetPendingName } from '@/lib/profileName';
 import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
 import { normalizeThemePreference } from '@/theme/themePreference';
 import { getHandleValidationMessage, normalizeHandleInput } from '@/lib/handleValidation';
@@ -199,6 +200,7 @@ export default function EditProfileScreen() {
       const updated = await updateUserProfile(user.uid, updates);
       if (!updated) return 'Could not save.';
       setProfile(updated);
+      if (field === 'name') forgetPendingName(user.uid); // an older one must not come back
       return undefined;
     } catch (error) {
       console.error('Edit profile save failed:', error);

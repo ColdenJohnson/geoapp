@@ -7,31 +7,20 @@ import RingButton from '@/components/onboarding/RingButton';
 import StepScreen from '@/components/onboarding/StepScreen';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { updateUserProfile } from '@/lib/api';
 import { medium } from '@/lib/onboarding/feel';
+import { saveProfileName } from '@/lib/profileName';
 import { radii, space } from '@/theme/tokens';
 import { displayFonts, type } from '@/theme/typography';
 
 const LETTER_MS = 25;
 const TYPING_MS = 400; // at most
 const TYPE_AFTER_MS = 520; // once the field is there
-const RETRY_AFTER_MS = [0, 2000, 8000];
-
-// In the background: the next screen doesn't wait for it.
-async function saveName(uid, name) {
-  for (const delay of RETRY_AFTER_MS) {
-    /* eslint-disable no-await-in-loop */
-    if (delay) await new Promise((resolve) => { globalThis.setTimeout(resolve, delay); });
-    if (await updateUserProfile(uid, { display_name: name })) return;
-    /* eslint-enable no-await-in-loop */
-  }
-}
 
 export default function NameStep({ onNext, flow, reduceMotion }) {
   const colors = usePalette();
   const { user } = useContext(AuthContext);
   const handle = flow.get('handle');
-  const [prefill] = useState(() => (flow.get('name') || flow.get('appleName') || user?.displayName || handle || '').slice(0, 40));
+  const [prefill] = useState(() => (flow.get('name') || flow.get('appleName') || handle || '').slice(0, 40));
   const [name, setName] = useState(reduceMotion ? prefill : '');
   const [isTyping, setIsTyping] = useState(!reduceMotion && Boolean(prefill));
   const timers = useRef([]);
@@ -62,7 +51,7 @@ export default function NameStep({ onNext, flow, reduceMotion }) {
     setName(final);
     medium();
     flow.set('name', final);
-    saveName(user.uid, final);
+    saveProfileName(user.uid, final); // in the background: the next screen doesn't wait for it
     onNext('saved');
   };
 
