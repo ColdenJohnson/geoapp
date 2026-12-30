@@ -17,7 +17,7 @@ import FilmToButton from '@/components/onboarding/auth/FilmToButton';
 import FormStatus from '@/components/onboarding/auth/FormStatus';
 import Legal from '@/components/onboarding/auth/Legal';
 import { callingCode, deviceCountry, flag } from '@/components/onboarding/auth/phoneNumber';
-import RingButton from '@/components/onboarding/RingButton';
+import RingButton, { RING_EDGE } from '@/components/onboarding/RingButton';
 import Slogans, { LINE_COUNT } from '@/components/onboarding/Slogans';
 import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -111,14 +111,15 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
         contentContainerStyle={[styles.page, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, space.s4) }]}
       >
         <Animated.View style={[styles.bar, form]}>
-          <IconButton name="arrow.counterclockwise" accessibilityLabel="Replay the video" onPress={replay} disabled={appleBusy} testID="login-replay" />
+          {/* Not under the number sheet, whose back button would sit right below it. */}
+          {active ? <IconButton name="arrow.counterclockwise" accessibilityLabel="Replay the video" onPress={replay} disabled={appleBusy} testID="login-replay" /> : null}
         </Animated.View>
         <View style={styles.slogans} onLayout={(event) => setRoom(event.nativeEvent.layout.height)}>
           {room ? <Slogans times={lineTimes} width={width - space.s5 * 2} height={room - space.s5 * 2} /> : null}
         </View>
         <Animated.View style={form}>
           <Animated.View ref={phoneButton} collapsable={false} onLayout={measureButton} style={landing}>
-            <RingButton label="Your phone number" ring onPress={choosePhone} testID="login-phone">
+            <RingButton label="Your phone number" ring onPress={choosePhone} style={styles.ring} testID="login-phone">
               <View style={styles.phone}>
                 <View style={[styles.country, { backgroundColor: colors.accentPressed }]}>
                   <Text maxFontSizeMultiplier={1.3} style={styles.flag}>{flag(country)}</Text>
@@ -168,6 +169,7 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, paddingHorizontal: space.s5 },
   bar: { height: BAR, justifyContent: 'center', alignItems: 'flex-start' },
   slogans: { flex: 1, minHeight: MIN_SLOGANS, justifyContent: 'center' },
+  ring: { marginHorizontal: -RING_EDGE }, // so the red is as wide as Apple's button
   phone: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 48 },
   country: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 20, paddingHorizontal: space.s3, marginLeft: -space.s3 },
   flag: { fontSize: 18 },

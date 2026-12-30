@@ -274,7 +274,8 @@ describe('the sound', () => {
     tail().currentTime = (HANDOVER - startMs - 120) / 1000; // 120 ms behind
     await at(HANDOVER);
     const [first] = momentsAfter(VIDEO.cues, 6);
-    expect(first - Date.now()).toBeCloseTo(VIDEO.cues.tail.accentsMs[0] - HANDOVER + 120, -1);
+    const off = first - Date.now() - (VIDEO.cues.tail.accentsMs[0] - HANDOVER + 120);
+    expect(Math.abs(off)).toBeLessThanOrEqual(20); // read on a frame, up to 20 ms ago
   });
 
   it('never releases the film while its picture shows', async () => {

@@ -17,6 +17,7 @@ import { type } from '@/theme/typography';
 
 const LINE = 2;
 const GAP = 2.5;
+export const RING_EDGE = LINE + GAP; // how far a red button with `ring` sits inside its box
 const SWEEP_MS = 1300;
 const DARK_MS = 700;
 const BAND = 0.7; // width of the light, as a share of the button
@@ -72,12 +73,12 @@ export default function RingButton({
       disabled={disabled || loading}
       onPress={onPress}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={[styles.outer, { backgroundColor: lit && reduceMotion ? colors.accent : edge, opacity: disabled ? 0.45 : 1 }, style]}
+      style={[styles.outer, !ring && styles.noGap, { backgroundColor: lit && reduceMotion ? colors.accent : edge, opacity: disabled ? 0.45 : 1 }, style]}
     >
       {moves && grey ? HALO.map(([out, opacity]) => lightAt(out, opacity)) : null}
       {moves ? lightAt(0, 1) : null}
-      <View style={[styles.gap, grey ? styles.noGap : { backgroundColor: colors[on] }]}>
-        <View style={[styles.fill, grey && styles.greyFill, { backgroundColor: grey ? colors.chip : colors.accent }]}>
+      <View style={[styles.gap, grey || !ring ? styles.noGap : { backgroundColor: colors[on] }]}>
+        <View style={[styles.fill, !ring && styles.plainFill, grey && styles.greyFill, { backgroundColor: grey ? colors.chip : colors.accent }]}>
           {loading ? <ActivityIndicator size="small" color={textColor} /> : null}
           {children || <Text style={[type.label, styles.label, grey && styles.greyLabel, { color: textColor }]}>{label}</Text>}
         </View>
@@ -96,6 +97,7 @@ const styles = StyleSheet.create({
     minHeight: 52, borderRadius: radii.full, paddingHorizontal: space.s5, paddingVertical: space.s2,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2,
   },
+  plainFill: { minHeight: 56 },
   greyFill: { minHeight: 46, paddingHorizontal: space.s2 }, // with the line: as tall as the quiet pill
   label: { fontSize: 16, textAlign: 'center', flexShrink: 1 },
   greyLabel: { fontSize: type.label.fontSize },

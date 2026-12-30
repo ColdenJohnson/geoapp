@@ -1,7 +1,7 @@
 // Draws the onboarding on top of the app and owns the transitions between steps (SPEC 1.6 and 5.1). The state machine is in
 // hooks/useOnboarding.js. Steps get props only: they never route, store progress or send their own viewed/done events.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -28,6 +28,8 @@ const BRIGHT = ['video', 'login'];
 const MUSIC = ['notif', 'video', 'login', 'number', 'code']; // the film's music may go on here; it is loaded behind the first card
 const SHEETS = ['number', 'code']; // slide over the login page, which stays as a strip on top
 const STRIP = 64;
+const SHORT = 700; // iPhone SE: with the keyboard up the heading needs the room, so just the edge of the login page shows
+const SHORT_STRIP = 12;
 const SHEET_IN_MS = 400;
 const BEHIND_DIM = 0.6; // the login page behind it: 40%
 const CODE_ACCEPTED_MS = 750; // let "You're in" finish: signing in moves the flow on at once
@@ -147,6 +149,7 @@ function StepSlot({ id, active, leaving, topOffset = 0, reduceMotion }) {
 function Overlay({ target }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const { id, leaving, over } = useShownStep(target);
   const [isForeground, setIsForeground] = useState(AppState.currentState !== 'background');
@@ -168,7 +171,7 @@ function Overlay({ target }) {
   const mayPlayMusic = MUSIC.includes(target);
   useEffect(() => { if (!mayPlayMusic) closeFilm(); }, [mayPlayMusic]);
 
-  const sheetTop = insets.top + STRIP;
+  const sheetTop = insets.top + (height < SHORT ? SHORT_STRIP : STRIP);
   const sheetInsets = useMemo(() => ({ ...insets, top: space.s2 }), [insets]);
   if (!id) return null;
 
