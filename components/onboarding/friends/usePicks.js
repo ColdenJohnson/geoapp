@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { medium, success, tick } from '@/lib/onboarding/feel';
 
-const CREW = 6; // "Good crew"
+const CREW = 5; // "Good crew"
 
 export function usePicks(initial = () => []) {
   const [picks, setPicks] = useState(() => new Set(initial()));

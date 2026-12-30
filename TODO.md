@@ -28,7 +28,7 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
   - **Check on a phone** (the simulator can't): haptics, brightness going up and back down, video sound with the silent switch on, the camera, sending invites by SMS, Apple sign-in, the film's music going on over the login page, and the user's own music resuming after that.
   - **Film statistics:** production drops the film id `wall-5`, because `VIDEOS` in `geoapp_backend/utils/tracking.js` doesn't list it (the film events themselves are counted). Add it there, and allow digits in the `variant` filter in `utils/adminApi.js`.
   - **When 1.4.0 is live in the App Store** and most people have it, add `/invite/*` to the association files so invite links open the app. Steps: `sidequest-website/README.md`, "Later: let invite links open the app". Not earlier: older builds open those links on a missing screen.
-  - **Privacy (owner's decision):** update the privacy policy and the App Store privacy answers for contact hashes before submitting 1.4.0. The app sends contacts' phone numbers and the backend stores them hashed.
+  - **Privacy (owner's decision):** update the privacy policy and the App Store privacy answers for contacts before submitting 1.4.0. The app sends contacts' names and phone numbers, and the backend stores them encrypted.
   - **VoiceOver** reads the contacts sheet in the friends hub as one item, so its rows and buttons can't be reached one by one.
 
 ## Remove legacy compat: **2027-01-06**

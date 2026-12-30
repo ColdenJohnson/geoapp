@@ -21,7 +21,7 @@ const CARD = {
   title: 'Find your friends',
   accentWord: 'Find',
   body: 'See who from your contacts is already out there.',
-  footnote: 'Phone numbers are sent to SideQuest and stored hashed. Names stay on your phone.',
+  footnote: 'Numbers are stored encrypted. SideQuest will never share this information.',
   quietLabel: 'Don’t allow',
   loudLabel: 'Find friends',
 };
@@ -39,7 +39,7 @@ const DECLINES = [
     title: 'Go in alone?',
     accentWord: 'alone',
     body: 'What we do with your contacts:',
-    points: ['Names stay on your phone', 'Numbers are stored hashed, to match you with friends', 'We tell you when someone you know joins'],
+    points: ['Numbers are stored encrypted', 'We tell you when someone you know joins', 'SideQuest will never share this information'],
     quietLabel: 'I’m sure',
     loudLabel: 'OK, find friends',
   },

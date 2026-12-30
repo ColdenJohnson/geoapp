@@ -3,6 +3,7 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import HandleStep from '../HandleStep';
+import RingButton from '../../RingButton';
 import HowStep from '../HowStep';
 import NameStep from '../NameStep';
 import PhotoStep from '../PhotoStep';
@@ -288,6 +289,50 @@ describe('HowStep', () => {
     await press('how-next');
     expect(onNext.mock.calls).toEqual([['finished']]);
     expect(onSkip).not.toHaveBeenCalled();
+  });
+
+  const layOut = () => act(async () => {
+    fireEvent(screen.getByTestId('how-stage'), 'layout', { nativeEvent: { layout: { width: 340, height: 400 } } });
+  });
+
+  it('joins the mountain, sends it to a friend and votes, with the owner’s words and no glow', async () => {
+    const { onNext } = setup(HowStep);
+    await layOut();
+    expect(screen.getByLabelText('Quest: Walk to the top of a mountain. Join')).toBeTruthy();
+    ['Land a bottle flip', 'Touch grass'].forEach((quest) => expect(screen.getByText(quest)).toBeTruthy());
+    await act(async () => { fireEvent(screen.getByTestId('how-join'), 'accessibilityTap'); });
+    expect(screen.getByText('You’re on it.')).toBeTruthy();
+    await press('how-next');
+    await press('how-send');
+    await wait(1500);
+    expect(screen.getByText('Now it’s their problem.')).toBeTruthy();
+    await press('how-next');
+    expect(screen.getByText('Swipe to make the best one bigger')).toBeTruthy();
+    await press('how-vote-0');
+    expect(screen.getByText('Every photo has a score. Win votes to climb!')).toBeTruthy();
+    expect(screen.UNSAFE_queryAllByType(RingButton)).toHaveLength(0);
+    await press('how-next');
+    expect(onNext.mock.calls).toEqual([['finished']]);
+  });
+
+  it('goes back one card at a time, and starts that card over', async () => {
+    setup(HowStep);
+    await layOut();
+    await wait(2600);
+    expect(screen.queryByTestId('onb-back')).toBeNull(); // the step before is the flow's business
+    await press('how-next');
+    await wait(2600);
+    await press('how-next');
+    await wait(300);
+    expect(screen.getByText('Swipe to make the best one bigger')).toBeTruthy();
+    await press('onb-back');
+    expect(screen.getByText('Tap to send')).toBeTruthy();
+    expect(screen.getByTestId('how-send')).toBeTruthy();
+    expect(screen.queryByTestId('how-next')).toBeNull();
+    await press('onb-back');
+    await wait(300);
+    expect(screen.getByText('Swipe right')).toBeTruthy();
+    expect(screen.queryByTestId('onb-back')).toBeNull();
   });
 
   it('can be skipped after two seconds', async () => {

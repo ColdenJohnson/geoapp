@@ -17,9 +17,10 @@ export const ROW_HEIGHT = 64;
 
 // Contact photos load one by one as rows come to rest: loading them with the list would write every one of them to disk.
 const photos = new Map();
-function useContactPhoto(id) {
+export function useContactPhoto(id) {
   const [photo, setPhoto] = useState(() => photos.get(id));
   useEffect(() => {
+    if (!id) return undefined;
     if (photos.has(id)) { setPhoto(photos.get(id)); return undefined; }
     let cancelled = false;
     const timer = globalThis.setTimeout(async () => {

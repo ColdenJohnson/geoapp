@@ -9,7 +9,6 @@ import JoinDeck from '@/components/onboarding/how/JoinDeck';
 import SendAndVote from '@/components/onboarding/how/SendAndVote';
 import QuietButton from '@/components/onboarding/profile/QuietButton';
 import StepTitle from '@/components/onboarding/profile/StepTitle';
-import RingButton from '@/components/onboarding/RingButton';
 import StepScreen from '@/components/onboarding/StepScreen';
 import PillButton from '@/components/ui/PillButton';
 import { usePalette } from '@/hooks/usePalette';
@@ -21,7 +20,7 @@ const CARDS = [
   { heading: 'Join a quest', accentWord: 'Join', prompt: 'Swipe right', done: 'You’re on it.' },
   { heading: 'Challenge your friends', accentWord: 'Challenge', prompt: 'Tap to send', done: 'Now it’s their problem.' },
   // In the real vote the photo you make bigger wins, so swiping "toward" a photo would pick the other one.
-  { heading: 'Pick your favorite', accentWord: 'favorite', prompt: 'Swipe to make the best one bigger', done: 'Votes decide who’s on top.' },
+  { heading: 'Pick your favorite', accentWord: 'favorite', prompt: 'Swipe to make the best one bigger', done: 'Every photo has a score. Win votes to climb!' },
 ];
 const NEXT_AFTER_MS = 2500;
 const SKIP_AFTER_MS = 2000;
@@ -44,6 +43,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const [canSkip, setCanSkip] = useState(false);
   const [hasDeck, setHasDeck] = useState(true); // stays for a moment under the next card, on its way out
   const [stage, setStage] = useState(null);
+  const [round, setRound] = useState(0); // going back starts the card over
   const moving = useRef(false);
   const card = CARDS[index];
   const isLast = index === CARDS.length - 1;
@@ -63,6 +63,11 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
     setCanPass(false);
     moving.current = false;
   };
+  const back = () => {
+    setRound(round + 1);
+    if (index === 1) setHasDeck(true);
+    show(index - 1);
+  };
   const finish = () => {
     setIsDone(true);
     AccessibilityInfo.announceForAccessibility?.(card.done);
@@ -80,7 +85,10 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   const deck = useSharedValue(1);
   const isDeckLeaving = index > 0;
   useEffect(() => {
-    if (!isDeckLeaving) return undefined;
+    if (!isDeckLeaving) {
+      deck.value = 1;
+      return undefined;
+    }
     deck.value = withTiming(0, { duration: DECK_OUT_MS });
     const timer = globalThis.setTimeout(() => setHasDeck(false), DECK_OUT_MS + 50);
     return () => globalThis.clearTimeout(timer);
@@ -94,14 +102,13 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
   return (
     <StepScreen
       testID="step-how"
+      onBack={index > 0 ? back : undefined}
       footer={(
         <View style={styles.footer}>
           <View style={styles.next}>
             {isNextUp ? (
               <Arrive key={`${index}-${isDone}`} rise={10} duration={220}>
-                {isDone
-                  ? <RingButton label={nextLabel} onPress={next} haptic="tap" testID="how-next" />
-                  : <PillButton label={nextLabel} variant="secondary" onPress={next} testID="how-next" />}
+                <PillButton label={nextLabel} variant={isDone ? 'primary' : 'secondary'} haptic="tap" onPress={next} testID="how-next" />
               </Arrive>
             ) : null}
           </View>
@@ -120,6 +127,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
       <StepTitle heading={card.heading} accentWord={card.accentWord} align="center" style={[styles.title, { minHeight: 88 * fontScale }]} />
       <View
         style={styles.stage}
+        testID="how-stage"
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
           setStage((now) => now ?? { width, height });
@@ -127,11 +135,11 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
       >
         {stage && hasDeck ? (
           <Animated.View pointerEvents={isDeckLeaving ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, deckStyle]}>
-            <JoinDeck {...stage} active={active && !isDeckLeaving} onDone={finish} reduceMotion={reduceMotion} />
+            <JoinDeck key={round} {...stage} active={active && !isDeckLeaving} onDone={finish} reduceMotion={reduceMotion} />
           </Animated.View>
         ) : null}
         {stage && index > 0 ? (
-          <SendAndVote {...stage} isVote={index === 2} active={active} onDone={finish} reduceMotion={reduceMotion} />
+          <SendAndVote key={round} {...stage} isVote={index === 2} active={active} onDone={finish} reduceMotion={reduceMotion} />
         ) : null}
       </View>
       <View style={styles.line}>

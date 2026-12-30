@@ -1,14 +1,15 @@
 /* eslint-env jest */
 import React from 'react';
 import { ScrollView } from 'react-native';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Image } from 'expo-image';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AuthContext } from '@/hooks/AuthContext';
 import AddFriendsStep from '../../steps/AddFriendsStep';
 import ContactsStep from '../../steps/ContactsStep';
 import InviteStep from '../../steps/InviteStep';
 import WhoElseStep from '../../steps/WhoElseStep';
 import { crewText } from '../CrewBar';
-import { forgetPeople } from '../people';
+import { forgetPeople, reasonText } from '../people';
 
 jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext({}) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
@@ -16,7 +17,7 @@ jest.mock('expo-contacts', () => ({ Fields: {}, getContactByIdAsync: jest.fn(asy
 jest.mock('@/lib/api', () => ({ removeFriend: jest.fn(async () => ({ success: true })), searchUserByHandle: jest.fn(async () => []) }));
 jest.mock('@/lib/contactsSync', () => ({ syncContactsNow: jest.fn(async () => ({ ok: true, count: 3 })), hasSyncedContacts: jest.fn(async () => true) }));
 jest.mock('@/lib/contactDiscovery', () => ({ ...jest.requireActual('@/lib/contactDiscovery'), loadContacts: jest.fn(async () => []) }));
-jest.mock('@/lib/invites', () => ({ inviteText: (url) => `down for a side quest? ${url}`, canText: jest.fn(async () => true), sendInvite: jest.fn() }));
+jest.mock('@/lib/invites', () => ({ canText: jest.fn(async () => true), sendInvite: jest.fn() }));
 jest.mock('@/lib/onboarding/api', () => ({ claimInvite: jest.fn(), getMyInvite: jest.fn(), getSuggestions: jest.fn(), requestFriends: jest.fn() }));
 jest.mock('@/lib/onboarding/permissions', () => ({
   getContacts: jest.fn(async () => ({ status: 'granted' })),
@@ -25,6 +26,7 @@ jest.mock('@/lib/onboarding/permissions', () => ({
   getFixtureContacts: jest.fn(async () => null),
 }));
 
+const { getContactByIdAsync } = require('expo-contacts');
 const { removeFriend, searchUserByHandle } = require('@/lib/api');
 const { loadContacts } = require('@/lib/contactDiscovery');
 const { syncContactsNow } = require('@/lib/contactsSync');
@@ -110,6 +112,17 @@ describe('contacts', () => {
     await wait(5000);
     expect(values.contacts).toBe('limited');
     expect(onNext.mock.calls).toEqual([['limited', { declines: 0 }]]);
+  });
+
+  it('says what happens with contacts, in the owner’s words', async () => {
+    await show(ContactsStep);
+    expect(screen.getByText('Numbers are stored encrypted. SideQuest will never share this information.')).toBeTruthy();
+    fireEvent.press(screen.getAllByTestId('primer-quiet', { includeHiddenElements: true })[0]);
+    fireEvent.press(screen.getAllByTestId('primer-quiet', { includeHiddenElements: true })[1]);
+    await wait(0);
+    ['Numbers are stored encrypted', 'We tell you when someone you know joins', 'SideQuest will never share this information']
+      .forEach((line) => expect(screen.getByText(line)).toBeTruthy());
+    expect(screen.queryByText(/hashed|on your phone|sent to/, { includeHiddenElements: true })).toBeNull();
   });
 
   it('declined twice: nothing is asked, read or sent', async () => {
@@ -262,9 +275,23 @@ describe('add friends', () => {
     expect(onNext).toHaveBeenCalledWith('failed', { added: 0 });
   });
 
-  it('the bar', () => expect([0, 1, 2, 3, 5, 6, 40].map(crewText)).toEqual([
+  it('the bar', () => expect([0, 1, 2, 3, 4, 5, 40].map(crewText)).toEqual([
     'Pick at least one', 'That’s a start', 'That’s a start', 'Now it’s a party', 'Now it’s a party', 'Good crew', 'Good crew',
   ]));
+
+  it('the bar shows who was picked, five at most', async () => {
+    suggest('abcdefg'.split('').map((uid) => person(uid, { preselected: true })));
+    await show(AddFriendsStep);
+    expect(screen.getByLabelText('Good crew. 7 picked')).toBeTruthy();
+    expect(screen.getByText('+2')).toBeTruthy();
+  });
+
+  it.each([
+    [{ reason: 'contact' }, 'In your contacts'], [{ reason: 'contact', display_name: 'Sam', contact_name: 'Sam' }, 'In your contacts'],
+    [{ reason: 'contact', display_name: 'sunny', contact_name: 'Sam' }, 'Sam in your contacts'],
+    [{ reason: 'may_know' }, 'You may know them'], [{ reason: 'mutual', mutual_count: 1 }, '1 mutual friend'],
+    [{ reason: 'mutual', mutual_count: 0 }, '2nd degree'], [{ reason: 'extended' }, '3rd degree'], [{ reason: 'active' }, 'Out questing lately'],
+  ])('why: %j', (person_, text) => expect(reasonText(person_)).toBe(text));
 });
 
 describe('who else', () => {
@@ -295,15 +322,17 @@ describe('invite', () => {
   const bo = { id: '2', name: 'Bo', first: 'Bo', phones: [{ number: '(415) 555-2672', country: null }], key: 'bo 4155552672' };
   beforeEach(() => loadContacts.mockResolvedValue([ana, bo]));
 
-  it('texts the tapped contact and fills a ticket', async () => {
+  it('texts the tapped contact and fills a place', async () => {
     await show(InviteStep);
-    expect(screen.getByText('down for a side quest? https://newside.quest/invite/k7m2p9x')).toBeTruthy();
-    expect(screen.getByText('0 of 3 invited')).toBeTruthy();
+    expect(screen.queryByText(/Invite three|Your code|They’ll get|down for a side quest/)).toBeNull();
+    expect(screen.getByText('0 of 5 invited')).toBeTruthy();
     await press('contact-1');
     expect(sendInvite).toHaveBeenCalledWith('sms', expect.objectContaining({ phone: ana.phones[0] }));
-    expect(screen.getByText('1 of 3 invited')).toBeTruthy();
+    expect(screen.getByText('1 of 5 invited')).toBeTruthy();
     expect(screen.getByLabelText('Ana Lima, invited')).toBeTruthy();
-    await press('channel-copy');
+    await press('invite-send');
+    expect(sendInvite).toHaveBeenLastCalledWith('share', expect.objectContaining({ url: 'https://newside.quest/invite/k7m2p9x', phone: undefined }));
+    expect(screen.getByText('2 of 5 invited')).toBeTruthy();
     await press('invite-next');
     expect(onNext.mock.calls).toEqual([['invited', { opened: 2, channel: 'sms' }]]);
   });
@@ -312,34 +341,30 @@ describe('invite', () => {
     sendInvite.mockResolvedValue('cancelled');
     await show(InviteStep);
     await press('contact-1');
-    expect(screen.getByText('0 of 3 invited')).toBeTruthy();
+    expect(screen.getByText('0 of 5 invited')).toBeTruthy();
     expect(screen.getByTestId('invite-skip')).toBeTruthy();
   });
 
   it('copying doesn’t claim someone was invited', async () => {
     sendInvite.mockResolvedValue('opened');
     await show(InviteStep);
-    await press('channel-copy');
+    await press('invite-send');
     expect(screen.getByText('Link ready to send')).toBeTruthy();
-    expect(screen.getByText('Copied')).toBeTruthy();
-    await wait(1800);
-    expect(screen.getByText('Copy link')).toBeTruthy();
+    expect(screen.getByTestId('invite-next')).toBeTruthy();
   });
 
-  it('WhatsApp goes to the contact who was tapped last, if they weren’t texted', async () => {
-    sendInvite.mockResolvedValueOnce('cancelled').mockResolvedValue('opened');
+  it('shows the photo the contact has on the phone', async () => {
+    getContactByIdAsync.mockResolvedValue({ image: { uri: 'file:///ana.jpg' } });
     await show(InviteStep);
-    await press('channel-whatsapp');
-    expect(sendInvite.mock.calls[0][1].phone).toBeUndefined();
-    await press('contact-2');
-    await press('channel-whatsapp');
-    expect(sendInvite).toHaveBeenLastCalledWith('whatsapp', expect.objectContaining({ phone: bo.phones[0] }));
+    await press('contact-1');
+    await wait(300);
+    const inProgress = within(screen.getByTestId('invite-progress')).UNSAFE_getAllByType(Image);
+    expect(inProgress.map((image) => image.props.source.uri)).toEqual(['file:///ana.jpg']);
   });
 
-  it('without Messages, a contact gets the share sheet and the Messages button is gone', async () => {
+  it('without Messages, a contact gets the share sheet', async () => {
     canText.mockResolvedValueOnce(false);
     await show(InviteStep);
-    expect(screen.queryByTestId('channel-sms')).toBeNull();
     await press('contact-1');
     expect(sendInvite).toHaveBeenCalledWith('share', expect.objectContaining({ phone: ana.phones[0] }));
   });
@@ -360,6 +385,8 @@ describe('invite', () => {
     getContacts.mockResolvedValue({ status: 'undetermined' });
     await show(InviteStep);
     expect(screen.queryByTestId('contact-1')).toBeNull();
+    expect(screen.getByText('Allow contacts to pick from your list and find friends')).toBeTruthy();
+    expect(screen.queryByText(/stored|encrypted/)).toBeNull();
     requestContacts.mockResolvedValueOnce({ status: 'denied' });
     await press('invite-allow');
     expect(syncContactsNow).not.toHaveBeenCalled();
@@ -391,9 +418,10 @@ describe('invite', () => {
     expect(screen.getByText('No connection. Try again when you’re back online.')).toBeTruthy();
   });
 
-  it('keeps the tickets of texts sent before the app was closed', async () => {
-    getMyInvite.mockResolvedValue({ ok: true, data: { code: 'k7m2p9x', url: 'https://newside.quest/invite/k7m2p9x', sent: 2, joined: [] } });
+  it('shows friends who joined, and keeps the places of invites sent before the app was closed', async () => {
+    getMyInvite.mockResolvedValue({ ok: true, data: { code: 'k7m2p9x', url: 'https://newside.quest/invite/k7m2p9x', sent: 3, joined: [{ uid: 'sam', display_name: 'Sam Lee', photo_url: 'https://x.test/sam.jpg' }] } });
     await show(InviteStep);
-    expect(screen.getByText('2 of 3 invited')).toBeTruthy();
+    expect(screen.getByText('3 of 5 invited')).toBeTruthy();
+    expect(screen.UNSAFE_getAllByType(Image).map((image) => image.props.source?.uri)).toContain('https://x.test/sam.jpg');
   });
 });

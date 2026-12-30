@@ -197,7 +197,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
   const footer = isTyping ? null : (
     <>
       <FooterFade />
-      {status !== 'loading' && shown.length ? <CrewBar count={picked.length + invitedBy.length} /> : null}
+      {status !== 'loading' && shown.length ? <CrewBar people={[...invitedBy, ...picked]} /> : null}
       <RingButton
         label={label}
         haptic="primary"

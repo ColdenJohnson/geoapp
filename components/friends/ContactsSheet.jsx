@@ -98,7 +98,7 @@ export default function ContactsSheet({ flow, onInvite }) {
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.s5, backgroundColor: colors.scrim }} testID="contacts-consent-overlay">
           <PrimerCard
             title="Find friends from contacts"
-            body="We’ll match your contacts and tell you when someone joins. Phone numbers are stored hashed; names stay on your phone."
+            body="We tell you when someone you know joins. Numbers are stored encrypted. SideQuest will never share this information."
             quietLabel="Not now"
             loudLabel="Continue"
             onQuiet={dismiss}

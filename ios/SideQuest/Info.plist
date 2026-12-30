@@ -64,7 +64,7 @@
     <key>NSCameraUsageDescription</key>
     <string>SideQuest uses your camera to take photos for quests and your profile picture. For example, you can snap a photo of your breakfast to complete a quest and share it with friends.</string>
     <key>NSContactsUsageDescription</key>
-    <string>SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Phone numbers are sent to our server and stored hashed; names stay on your phone.</string>
+    <string>SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Names and numbers are stored encrypted, and SideQuest will never share them.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>SideQuest keeps your sign-in in secure storage on this device. It does not currently use Face ID or see your face data.</string>
     <key>NSHumanReadableCopyright</key>

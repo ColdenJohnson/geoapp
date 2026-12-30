@@ -17,9 +17,9 @@ import { heavy, light, medium, outExpo, pop, soft, tick } from '@/lib/onboarding
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const MINE = require('@/assets/onboarding/how/bottle-mine.jpg');
-const FRIENDS = require('@/assets/onboarding/how/bottle-friend.jpg');
-const FRIEND = require('@/assets/onboarding/profile/garden.jpg');
+const MINE = require('@/assets/onboarding/how/summit-mine.jpg');
+const FRIENDS = require('@/assets/onboarding/how/summit-friend.jpg');
+const FRIEND = require('@/assets/onboarding/how/friend.jpg');
 
 const FLIGHT_MS = 420;
 const FLIP_MS = 380;
@@ -74,6 +74,15 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
       ],
     };
   });
+  // As in the real vote (components/vote/DuelDeck.jsx) the photo itself never changes size, only the window onto it does: an image
+  // that is resized is drawn again, and shows grey until then. The scale fits it to the small card.
+  const photo = useAnimatedStyle(() => {
+    const s = split.value;
+    const paneWidth = width / 2 + (isLeft ? divider.value : -divider.value);
+    const w = interpolate(s, [0, 1], [cardWidth, paneWidth]);
+    const h = interpolate(s, [0, 1], [cardHeight, height]);
+    return { transform: [{ translateX: (w - width) / 2 }, { translateY: (h - height) / 2 }, { scale: Math.max(w / width, h / height) }] };
+  });
   const back = useAnimatedStyle(() => ({ opacity: isLeft || flip.value >= 0.5 ? 0 : 1 }));
   const edge = useAnimatedStyle(() => {
     const grow = Math.max(0, isLeft ? divider.value : -divider.value);
@@ -86,7 +95,9 @@ function Side({ side, box, split, divider, enter, flip, bump, winner, whoStyle }
 
   return (
     <Animated.View style={[styles.side, { backgroundColor: colors.surface }, place]}>
-      <Image source={isLeft ? MINE : FRIENDS} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <Animated.View style={[styles.photo, { width, height }, photo]}>
+        <Image source={isLeft ? MINE : FRIENDS} style={StyleSheet.absoluteFill} contentFit="cover" />
+      </Animated.View>
       <WhoPill label={isLeft ? 'You' : 'Your friend'} style={whoStyle} />
       {isLeft ? null : (
         <Animated.View style={[StyleSheet.absoluteFill, styles.back, { backgroundColor: colors.surfaceRaised }, back]}>
@@ -295,6 +306,7 @@ export default function SendAndVote({ width, height, isVote, active, onDone, red
 
 const styles = StyleSheet.create({
   side: { position: 'absolute', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  photo: { position: 'absolute', top: 0, left: 0 },
   back: { alignItems: 'center', justifyContent: 'center', gap: space.s3 },
   friend: { width: 72, height: 72, borderRadius: 36 },
   who: { position: 'absolute', top: space.s3, left: space.s3, right: space.s3, alignItems: 'flex-start' },

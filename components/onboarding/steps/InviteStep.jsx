@@ -1,15 +1,14 @@
-// Invite three friends: tap a contact to text them, or send the link some other way. Nobody is ever preselected, and nothing is
+// Invite friends: tap a contact to text them, or send the link with the iOS share sheet. Nobody is ever preselected, and nothing is
 // sent without the user doing it. Skipping takes two taps.
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as Contacts from 'expo-contacts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import Channels from '@/components/onboarding/friends/Channels';
 import ContactRow from '@/components/onboarding/friends/ContactRow';
 import FooterFade from '@/components/onboarding/friends/FooterFade';
+import InviteProgress, { PLACES } from '@/components/onboarding/friends/InviteProgress';
 import SearchField from '@/components/onboarding/friends/SearchField';
-import Tickets, { TICKETS } from '@/components/onboarding/friends/Tickets';
 import { useMe } from '@/components/onboarding/friends/useMe';
 import RingButton from '@/components/onboarding/RingButton';
 import StepScreen from '@/components/onboarding/StepScreen';
@@ -17,16 +16,14 @@ import PillButton from '@/components/ui/PillButton';
 import { usePalette } from '@/hooks/usePalette';
 import { loadContacts, searchContacts } from '@/lib/contactDiscovery';
 import { syncContactsNow } from '@/lib/contactsSync';
-import { canText, inviteText, sendInvite } from '@/lib/invites';
+import { canText, sendInvite } from '@/lib/invites';
 import { getMyInvite } from '@/lib/onboarding/api';
 import { light, soft } from '@/lib/onboarding/feel';
 import { getContacts, requestContacts } from '@/lib/onboarding/permissions';
 import { radii, sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const SMALL_PHONE = 860;
 const READ_MS = 500;
-const COPIED_MS = 1800;
 const OFFLINE = 'No connection. Try again when you’re back online.';
 const HAS_ACCESS = ['granted', 'limited'];
 const BAR = sizes.iconButton + space.s2; // the bar at the top of StepScreen
@@ -94,11 +91,9 @@ export default function InviteStep({ onNext, onSkip, flow }) {
   const [withMessages, setWithMessages] = useState(true);
   const [query, setQuery] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [names, setNames] = useState([]); // of invites that were surely sent
+  const [invited, setInvited] = useState([]); // who was surely sent one: { contactId, display_name }, or {} when we don't know who
   const [states, setStates] = useState({}); // contact id -> 'sent' | 'opened'
   const [composers, setComposers] = useState([]); // channels used, in order
-  const [picked, setPicked] = useState(null); // the last contact tapped: WhatsApp goes to them
-  const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState(null);
   const [isSure, setIsSure] = useState(false);
   const askedAt = useRef(0); // when Skip asked “Going solo?”
@@ -111,19 +106,15 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     const result = await getMyInvite();
     if (!result.ok) return null;
     setLink(result.data);
-    // Sent before the app was closed: those tickets stay filled.
-    setNames((now) => (now.length ? now : Array(Math.min(result.data.sent || 0, TICKETS)).fill('')));
+    // Friends who joined already, and invites sent before the app was closed: those places stay filled.
+    const { joined = [], sent = 0 } = result.data;
+    setInvited((now) => (now.length ? now : [...joined, ...Array(Math.max(0, Math.min(sent, PLACES) - joined.length)).fill({})]));
     return result.data;
   }, []);
   useEffect(() => {
     loadLink();
     canText().then(setWithMessages);
   }, [loadLink]);
-  useEffect(() => {
-    if (!copied) return undefined;
-    const timer = globalThis.setTimeout(() => setCopied(false), COPIED_MS);
-    return () => globalThis.clearTimeout(timer);
-  }, [copied]);
 
   const send = useCallback(async (channel, contact) => {
     if (busy.current) return;
@@ -139,9 +130,8 @@ export default function InviteStep({ onNext, onSkip, flow }) {
       if (result === 'cancelled') return;
       setComposers((now) => [...now, channel]);
       if (contact) setStates((now) => ({ ...now, [contact.id]: result }));
-      if (result === 'sent') setNames((now) => [...now, contact?.first || '']);
+      if (result === 'sent') setInvited((now) => [...now, contact ? { contactId: contact.id, display_name: contact.name } : {}]);
       else light();
-      if (channel === 'copy') setCopied(true);
     } catch (error) {
       console.warn('Invite failed', error?.message);
     } finally {
@@ -150,14 +140,9 @@ export default function InviteStep({ onNext, onSkip, flow }) {
   }, [link, loadLink, phoneNumber]);
 
   const handleContact = useCallback((contact) => {
-    setPicked(contact);
     // No Messages on this device: the share sheet can still reach them.
     send(withMessages ? 'sms' : 'share', contact);
   }, [send, withMessages]);
-  const handleChannel = (channel) => {
-    const isForPicked = channel === 'whatsapp' && picked && states[picked.id] !== 'sent';
-    send(channel, isForPicked ? picked : null);
-  };
 
   const search = useDeferredValue(query);
   const found = useMemo(() => searchContacts(contacts || NOBODY, search), [contacts, search]);
@@ -171,7 +156,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     }), 60);
   };
 
-  const hasInvited = names.length > 0 || composers.length > 0;
+  const hasInvited = invited.length > 0 || composers.length > 0;
   const handleContinue = () => onNext('invited', { opened: Math.min(composers.length, 99), ...(composers.length ? { channel: composers[0] } : null) });
   const handleSkip = () => {
     if (Date.now() - askedAt.current < READ_MS) return; // a double tap must not answer the question
@@ -188,28 +173,31 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     <>
       <FooterFade />
       {problem ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.centered, { color: colors.danger }]}>{problem}</Text> : null}
-      <Channels onPress={handleChannel} withMessages={withMessages} copied={copied} />
-      {hasInvited ? <RingButton label="Continue" onPress={handleContinue} testID="invite-next" /> : (
+      <PillButton
+        label="Send invite"
+        icon="paperplane.fill"
+        variant={hasInvited ? 'secondary' : 'primary'}
+        onPress={() => send('share')}
+        testID="invite-send"
+      />
+      {hasInvited ? <PillButton label="Continue" onPress={handleContinue} testID="invite-next" /> : (
         <>
           {isSure ? <Text accessibilityLiveRegion="polite" style={[type.meta, styles.centered, { color: colors.textMuted }]}>Going solo? You can invite people later.</Text> : null}
-          <PillButton label={isSure ? 'Skip anyway' : 'Skip'} variant="ghost" haptic={null} onPress={handleSkip} style={styles.skip} testID="invite-skip" />
+          <PillButton label={isSure ? 'Skip anyway' : 'Skip'} variant="ghost" haptic={null} onPress={handleSkip} testID="invite-skip" />
         </>
       )}
     </>
   );
 
-  let counter = `${Math.min(names.length, TICKETS)} of ${TICKETS} invited`;
-  if (!names.length && composers.length) counter = 'Link ready to send';
+  let counter = `${Math.min(invited.length, PLACES)} of ${PLACES} invited`;
+  if (!invited.length && composers.length) counter = 'Link ready to send';
   const canSee = HAS_ACCESS.includes(status);
-  // On small phones the contacts matter more, and Messages shows the text anyway.
-  const showsPreview = height >= SMALL_PHONE || !canSee;
 
   return (
     <StepScreen
       testID="step-invite"
       heading="Side questing is more fun with friends"
       accentWord="friends"
-      sub="Invite three and get going."
       keyboard
       footer={footer}
       list={{
@@ -231,23 +219,11 @@ export default function InviteStep({ onNext, onSkip, flow }) {
       }}
     >
       <View style={styles.header}>
-        <Tickets names={names} />
-        <View>
-          <Text accessibilityLiveRegion="polite" style={[type.label, styles.centered, { color: colors.textMuted }]}>{counter}</Text>
-          {link ? <Text style={[type.meta, styles.centered, { color: colors.textMuted }]}>{`Your code: ${link.code}`}</Text> : null}
-        </View>
-        {showsPreview ? (
-          <View style={[styles.preview, { backgroundColor: colors.surface }]}>
-            <Text style={[type.meta, { color: colors.textMuted }]}>They’ll get</Text>
-            <Text style={[type.body, { color: colors.text }]}>{inviteText(link?.url || '').trim()}</Text>
-          </View>
-        ) : null}
+        <InviteProgress friends={invited} />
+        <Text accessibilityLiveRegion="polite" style={[type.label, styles.centered, { color: colors.textMuted }]}>{counter}</Text>
         {status && !canSee ? (
           <View style={[styles.access, { backgroundColor: colors.surface }]}>
-            <View style={styles.fill}>
-              <Text style={[type.bodyStrong, { color: colors.text }]}>Allow contacts to pick from your list and find friends</Text>
-              <Text style={[type.meta, { color: colors.textMuted }]}>Phone numbers are sent to SideQuest and stored hashed. Names stay on your phone.</Text>
-            </View>
+            <Text style={[type.bodyStrong, styles.fill, { color: colors.text }]}>Allow contacts to pick from your list and find friends</Text>
             <RingButton label={status === 'denied' ? 'Open Settings' : 'Allow'} ring={!hasInvited} on="surface" onPress={allow} testID="invite-allow" />
           </View>
         ) : null}
@@ -274,10 +250,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: { gap: space.s3, marginBottom: space.s2 },
   centered: { textAlign: 'center' },
-  preview: { padding: space.s4, gap: space.s1, borderRadius: radii.media, borderBottomLeftRadius: space.s1 },
   access: { flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s4, borderRadius: radii.group },
   search: { gap: space.s2, paddingTop: space.s1 },
-  skip: { marginVertical: 4 }, // as tall as Continue, so nothing moves when they swap
   more: { alignSelf: 'center' },
   empty: { textAlign: 'center', paddingVertical: space.s6 },
 });

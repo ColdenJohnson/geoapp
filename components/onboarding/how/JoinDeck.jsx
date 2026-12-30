@@ -16,9 +16,9 @@ import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const QUESTS = [
-  { prompt: 'Land a bottle flip', photo: require('@/assets/onboarding/how/bottle-mine.jpg') },
+  { prompt: 'Walk to the top of a mountain', photo: require('@/assets/onboarding/how/summit-mine.jpg') },
+  { prompt: 'Land a bottle flip', photo: require('@/assets/onboarding/how/bottle.jpg') },
   { prompt: 'Touch grass', photo: require('@/assets/onboarding/how/grass.jpg') },
-  { prompt: 'Make friends with a dog', photo: require('@/assets/onboarding/how/dog.jpg') },
 ];
 const COMMIT_PX = 80;
 const FLICK = 450; // px/s

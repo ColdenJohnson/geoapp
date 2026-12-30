@@ -9,7 +9,7 @@ import { getContacts, requestContacts } from '@/lib/onboarding/permissions';
 const hasAccess = async (check) => ['granted', 'limited'].includes((await check()).status);
 
 // "Add from contacts": consent explainer -> system permission -> matches sheet (all preselected)
-// -> send requests. The numbers are synced (lib/contactsSync.js), so nothing is read before the user agrees to the explainer,
+// -> send requests. Names and numbers are synced (lib/contactsSync.js), so nothing is read before the user agrees to the explainer,
 // also when an older version, which only looked contacts up once, was already allowed to.
 export function useContactsFlow({ user, onRequestsSent }) {
   const [consentVisible, setConsentVisible] = useState(false);

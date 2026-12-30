@@ -45,12 +45,15 @@ export function findPeople({ uid, withContacts }) {
 // People with some connection to the user, not the active strangers.
 export const countKnown = ({ invitedBy, items }) => invitedBy.length + items.filter((item) => item.reason !== 'active').length;
 
-export function reasonText({ reason, mutual_count: mutual, handle }) {
+// contact_name: what the user calls them in their contacts. Worth showing when their name here is another one.
+export function reasonText({ reason, mutual_count: mutual, handle, contact_name: contactName, display_name: displayName }) {
   switch (reason) {
-    case 'contact': return 'In your contacts';
+    case 'contact': return contactName && contactName !== displayName ? `${contactName} in your contacts` : 'In your contacts';
     case 'may_know': return 'You may know them';
-    case 'mutual': return mutual > 1 ? `${mutual} mutual friends` : '1 mutual friend';
-    case 'extended': return 'Friend of a friend’s friend';
+    case 'mutual':
+      if (!mutual) return '2nd degree';
+      return mutual > 1 ? `${mutual} mutual friends` : '1 mutual friend';
+    case 'extended': return '3rd degree';
     case 'active': return 'Out questing lately';
     default: return handle ? `@${handle}` : ''; // found by searching
   }
