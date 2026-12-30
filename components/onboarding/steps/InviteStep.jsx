@@ -25,6 +25,7 @@ import { radii, sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const SMALL_PHONE = 860;
+const READ_MS = 500;
 const COPIED_MS = 1800;
 const OFFLINE = 'No connection. Try again when you’re back online.';
 const HAS_ACCESS = ['granted', 'limited'];
@@ -100,6 +101,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState(null);
   const [isSure, setIsSure] = useState(false);
+  const askedAt = useRef(0); // when Skip asked “Going solo?”
   const busy = useRef(false);
   const list = useRef(null);
   const searchBox = useRef(null);
@@ -172,11 +174,13 @@ export default function InviteStep({ onNext, onSkip, flow }) {
   const hasInvited = names.length > 0 || composers.length > 0;
   const handleContinue = () => onNext('invited', { opened: Math.min(composers.length, 99), ...(composers.length ? { channel: composers[0] } : null) });
   const handleSkip = () => {
+    if (Date.now() - askedAt.current < READ_MS) return; // a double tap must not answer the question
     if (isSure) {
       onSkip({ opened: 0 });
       return;
     }
     soft();
+    askedAt.current = Date.now();
     setIsSure(true);
   };
 

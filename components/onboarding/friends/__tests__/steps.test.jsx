@@ -335,6 +335,9 @@ describe('invite', () => {
     await press('invite-skip');
     expect(onNext).not.toHaveBeenCalled();
     expect(screen.getByText('Going solo? You can invite people later.')).toBeTruthy();
+    await press('invite-skip'); // a double tap doesn't count as the answer
+    expect(onNext).not.toHaveBeenCalled();
+    await wait(500);
     await press('invite-skip');
     expect(onNext.mock.calls).toEqual([['skipped', { opened: 0 }]]);
   });
