@@ -153,7 +153,8 @@ function Film({ video, variant, active, onNext }) {
   const canSkip = showSkip || screenReader;
   return (
     <View style={styles.fill}>
-      <VideoView player={player} nativeControls={false} contentFit="cover" style={StyleSheet.absoluteFill} />
+      {/* Without frame analysis: iOS puts its Live Text button on a paused film, so on the first picture. */}
+      <VideoView player={player} nativeControls={false} allowsVideoFrameAnalysis={false} contentFit="cover" style={StyleSheet.absoluteFill} />
       {/* Decoded here, so the login page can start from it without a gap. */}
       <Image source={video.end} fadeDuration={0} resizeMode="cover" style={[styles.poster, { opacity: atEnd ? 1 : 0 }]} testID="video-end" />
       <Pressable
