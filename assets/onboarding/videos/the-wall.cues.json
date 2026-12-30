@@ -1,10 +1,171 @@
 {
   "version": 1,
   "id": "the-wall",
-  "fps": 30,
-  "durationMs": 6000,
-  "haptics": [{ "t": 0, "k": "light" }, { "t": 1000, "k": "heavy" }, { "t": 2000, "k": "tick" }, { "t": 3000, "k": "heavy" }, { "t": 4000, "k": "medium" }, { "t": 5500, "k": "success" }],
-  "captions": [{ "from": 0, "to": 3000, "text": "Forget the scroll." }, { "from": 3000, "to": 6000, "text": "Remember the feeling." }],
+  "fps": 60,
+  "durationMs": 10400,
+  "haptics": [
+    {
+      "t": 0,
+      "k": "light"
+    },
+    {
+      "t": 533,
+      "k": "medium"
+    },
+    {
+      "t": 1200,
+      "k": "soft"
+    },
+    {
+      "t": 1600,
+      "k": "medium"
+    },
+    {
+      "t": 2267,
+      "k": "soft"
+    },
+    {
+      "t": 2667,
+      "k": "medium"
+    },
+    {
+      "t": 3467,
+      "k": "light"
+    },
+    {
+      "t": 3733,
+      "k": "light"
+    },
+    {
+      "t": 4000,
+      "k": "light"
+    },
+    {
+      "t": 4267,
+      "k": "medium"
+    },
+    {
+      "t": 4533,
+      "k": "rigid"
+    },
+    {
+      "t": 4733,
+      "k": "tick"
+    },
+    {
+      "t": 4933,
+      "k": "tick"
+    },
+    {
+      "t": 5067,
+      "k": "soft"
+    },
+    {
+      "t": 5867,
+      "k": "heavy"
+    },
+    {
+      "t": 6000,
+      "k": "light"
+    },
+    {
+      "t": 6133,
+      "k": "light"
+    },
+    {
+      "t": 6267,
+      "k": "light"
+    },
+    {
+      "t": 6400,
+      "k": "light"
+    },
+    {
+      "t": 6667,
+      "k": "light"
+    },
+    {
+      "t": 7200,
+      "k": "light"
+    },
+    {
+      "t": 7467,
+      "k": "light"
+    },
+    {
+      "t": 7733,
+      "k": "light"
+    },
+    {
+      "t": 8000,
+      "k": "medium"
+    },
+    {
+      "t": 8267,
+      "k": "light"
+    },
+    {
+      "t": 8800,
+      "k": "heavy"
+    },
+    {
+      "t": 8933,
+      "k": "tick"
+    },
+    {
+      "t": 9067,
+      "k": "tick"
+    },
+    {
+      "t": 9333,
+      "k": "success"
+    }
+  ],
+  "captions": [
+    {
+      "from": 0,
+      "to": 1200,
+      "text": "Cat"
+    },
+    {
+      "from": 1200,
+      "to": 2267,
+      "text": "Scenic trash"
+    },
+    {
+      "from": 2267,
+      "to": 3067,
+      "text": "Collect loot"
+    },
+    {
+      "from": 3067,
+      "to": 4533,
+      "text": "Jungle gym! endure the rain Eat a snack Play in a band"
+    },
+    {
+      "from": 5067,
+      "to": 5867,
+      "text": "Leave the house"
+    },
+    {
+      "from": 6800,
+      "to": 8000,
+      "text": "Proof you left the house."
+    },
+    {
+      "from": 8000,
+      "to": 8750,
+      "text": "You’ve seen ours."
+    },
+    {
+      "from": 8800,
+      "to": 10400,
+      "text": "Your turn."
+    }
+  ],
   "skipFromMs": 0,
-  "end": { "background": "#B08D57", "text": "light" }
+  "end": {
+    "background": "#0E0E0F",
+    "text": "light"
+  }
 }

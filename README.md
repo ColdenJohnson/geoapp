@@ -51,7 +51,7 @@ SideQuest is a **location-based photo challenge app**. Users create challenges a
 | Path | What’s inside |
 |---|---|
 | `geoapp/app/` | Expo Router routes + layouts (primary navigation) |
-| `geoapp/screens/` | screens (notably `LoginScreen.jsx`) |
+| `geoapp/screens/` | screens outside the router (e.g. `BannedScreen.jsx`) |
 | `geoapp/components/` | shared UI primitives + feature components (e.g., duel deck) |
 | `geoapp/hooks/` | auth, theming, notifications hooks |
 | `geoapp/lib/` | API client, geo utilities, queues, uploads |
@@ -118,8 +118,8 @@ SideQuest is a **location-based photo challenge app**. Users create challenges a
 
 | Feature | Where | Key files |
 |---|---|---|
-| Email/password + phone/SMS auth | Login | `geoapp/screens/LoginScreen.jsx` |
-| Country picker for phone auth | Login | `geoapp/screens/LoginScreen.jsx` |
+| Email/password + phone/SMS auth | Login | `geoapp/components/onboarding/auth/` |
+| Country picker for phone auth | Login | `geoapp/components/onboarding/auth/` |
 | Persisted auth/user bootstrapping | Auth context | `geoapp/hooks/AuthContext.js` |
 | Sign out + account deletion (if enabled) | Profile/Backend | `geoapp/app/(tabs)/profile.jsx`, backend endpoints |
 
@@ -169,7 +169,7 @@ Routes live in `geoapp/app/`.
 Navigation notes:
 - Tabs are defined in `geoapp/app/(tabs)/_layout.jsx`.
 - Stack routes are configured in `geoapp/app/_layout.jsx`.
-- Unauthenticated users see the legacy `geoapp/screens/LoginScreen.jsx`.
+- Unauthenticated users see the onboarding's login steps (`geoapp/components/onboarding/steps/`).
 
 ---
 

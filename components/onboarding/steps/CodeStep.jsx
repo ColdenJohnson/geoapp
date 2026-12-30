@@ -1,17 +1,12 @@
-// STUB: APP-A replaces this.
-import React from 'react';
-import RingButton from '@/components/onboarding/RingButton';
-import StepScreen from '@/components/onboarding/StepScreen';
+import React, { useCallback } from 'react';
+import CodeForm from '@/components/onboarding/auth/CodeForm';
+import { clearDraft } from '@/components/onboarding/auth/NumberForm';
 
-export default function CodeStep({ onNext, onBack }) {
-  return (
-    <StepScreen
-      testID="step-code"
-      heading="Check your texts"
-      accentWord="texts"
-      sub="Sent to your phone"
-      onBack={onBack}
-      footer={<RingButton label="Continue" onPress={() => onNext('verified')} testID="code-next" />}
-    />
-  );
+// Signing in moves the flow on by itself, through the auth listener.
+export default function CodeStep({ active, onNext, onBack, reduceMotion }) {
+  const handleVerified = useCallback(() => {
+    clearDraft();
+    onNext('verified');
+  }, [onNext]);
+  return <CodeForm testID="step-code" active={active} reduceMotion={reduceMotion} onVerified={handleVerified} onBack={onBack} />;
 }

@@ -85,7 +85,7 @@ The deleted-account handling only reacts to `auth/user-not-found` and `auth/user
 - **`refusing: backend … is not local/LAN`**: `.env.local` is on prod. Switch it to dev (see `../CLAUDE.md`).
 - **`backend … unreachable`**: nodemon isn't running, or the LAN IP in `.env.local` is stale. Check it with `ipconfig getifaddr en0`.
 - **`… unreachable (ECONNRESET)`**: a flaky connection to googleapis (proxy or VPN). The script retries twice. Run it again.
-- **A reCAPTCHA sheet appears at login**: on a fresh simulator, Firebase phone auth falls back to a web reCAPTCHA, and repeated logins make it an image challenge. Dev builds turn off app verification for the test number only (`screens/LoginScreen.jsx`), so this should only happen in a release build or with another number.
+- **A reCAPTCHA sheet appears at login**: on a fresh simulator, Firebase phone auth falls back to a web reCAPTCHA, and repeated logins make it an image challenge. Dev builds turn off app verification for the test number only (`lib/onboarding/phoneAuth.js`), so this should only happen in a release build or with another number.
 - **The dev menu or the "Continue" sheet shows instead of the onboarding**: tap Continue and close the menu. `.maestro/login.yaml` handles both.
 - **Maestro typed only part of the code**: `inputText` sometimes drops characters on the first launch after a reinstall. Type the rest (`inputText: "23456"`) or rerun the flow.
 - **"No booted simulator"**: boot one, or use `--server-only`.

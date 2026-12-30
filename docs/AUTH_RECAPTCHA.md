@@ -4,7 +4,7 @@ Investigated 2026-12-22.
 
 ## How iOS phone auth decides whether to show reCAPTCHA
 
-`screens/LoginScreen.jsx` calls `auth().signInWithPhoneNumber()` from **`@react-native-firebase/auth`**, which runs the **native** FirebaseAuth iOS SDK (11.15). The Firebase JS SDK is not used for phone auth, so a JS reCAPTCHA verifier is not the cause.
+`lib/onboarding/phoneAuth.js` calls `auth().signInWithPhoneNumber()` (and `verifyPhoneNumber()` to add a number to an Apple account) from **`@react-native-firebase/auth`**, which runs the **native** FirebaseAuth iOS SDK (11.15). The Firebase JS SDK is not used for phone auth, so a JS reCAPTCHA verifier is not the cause.
 
 The native SDK's flow (`Pods/FirebaseAuth/.../PhoneAuthProvider.swift`, `verifyClient`) works like this:
 

@@ -1,64 +1,224 @@
-// STUB: APP-A replaces this. Plays the selected video, with a mute button and a skip button that a tap shows.
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+// The hype video: sound also on silent (expo-video plays in the "playback" audio category), haptics from its cue file, mute, and
+// a tap that shows Skip. It is loaded behind the notification card, so it starts at once. If it can't play, the flow moves on.
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, AppState, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getSelectedVideo } from '@/assets/onboarding/videos';
-import IconButton from '@/components/ui/IconButton';
-import PillButton from '@/components/ui/PillButton';
-import { playCue } from '@/lib/onboarding/feel';
+import { getSelectedVideo, getSelectedVideoId } from '@/assets/onboarding/videos';
+import { createCuePlayer } from '@/components/onboarding/auth/cuePlayer';
+import { setFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import RingButton from '@/components/onboarding/RingButton';
+import WordsIn from '@/components/onboarding/WordsIn';
+import BlurPill from '@/components/ui/BlurPill';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import PressableScale from '@/components/ui/PressableScale';
+import { usePalette } from '@/hooks/usePalette';
+import { stopRumble, success } from '@/lib/onboarding/feel';
+import { subscribeDev } from '@/lib/onboarding/dev';
+import { space } from '@/theme/tokens';
+import { type } from '@/theme/typography';
 
-export default function VideoStep({ active, onNext, onSkip }) {
+const FRAME_MS = 16;
+const LAST_MS = 80; // from here the still of the last frame covers the film, because the video view goes blank when it ends
+const STALLED_MS = 4000;
+const SKIP_SHOWN_MS = 3000;
+const FADE_MS = 180; // skipping: the picture fades to the login page's color
+const STILL_MS = 6000; // Reduce Motion: all captions, one after another
+
+function useScreenReader() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isScreenReaderEnabled().then(setOn).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
+    return () => subscription?.remove();
+  }, []);
+  return on;
+}
+
+function useForeground() {
+  const [on, setOn] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setOn(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+  return on;
+}
+
+function Control({ shown = true, children, ...rest }) {
+  const opacity = useSharedValue(shown ? 1 : 0);
+  useEffect(() => { opacity.value = withTiming(shown ? 1 : 0, { duration: 150 }); }, [opacity, shown]);
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View style={animated} pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown}>
+      <PressableScale hitSlop={8} {...rest}>
+        <BlurPill style={styles.control}>{children}</BlurPill>
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+function Film({ video, variant, active, onNext }) {
+  const colors = usePalette();
   const insets = useSafeAreaInsets();
-  const [video] = useState(getSelectedVideo);
+  const screenReader = useScreenReader();
+  const foreground = useForeground();
+  const [started, setStarted] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
-  const player = useVideoPlayer(video.source, (p) => { p.loop = false; p.staysActiveInBackground = false; });
+  const player = useVideoPlayer(video.source, (p) => { p.loop = false; p.audioMixingMode = 'doNotMix'; });
+  const [playCues] = useState(() => createCuePlayer(video.cues.haptics));
+  const mutedRef = useRef(false);
+  const over = useRef(false);
+  const dim = useSharedValue(0);
+  const playing = active && foreground;
 
-  useEffect(() => { player.muted = muted; }, [muted, player]);
-  useEffect(() => {
-    if (!active) {
-      player.pause();
-      return undefined;
+  const leave = useCallback((result) => {
+    if (over.current) return;
+    over.current = true;
+    stopRumble();
+    const props = { variant, muted: mutedRef.current };
+    if (result === 'finished') {
+      setFilmEnd(video);
+      onNext(result, props);
+      return;
     }
-    player.play();
-    let next = 0;
-    const cues = globalThis.setInterval(() => {
-      const now = player.currentTime * 1000;
-      while (video.cues.haptics[next]?.t <= now + 30) {
-        if (now - video.cues.haptics[next].t < 120) playCue(video.cues.haptics[next]);
-        next += 1;
-      }
-    }, 16);
-    const stalled = globalThis.setTimeout(() => { if (player.currentTime === 0) onNext('error', { muted }); }, 4000);
-    const ended = player.addListener('playToEnd', () => onNext('finished', { muted }));
-    const failed = player.addListener('statusChange', ({ status }) => { if (status === 'error') onNext('error', { muted }); });
-    return () => {
-      globalThis.clearInterval(cues);
-      globalThis.clearTimeout(stalled);
-      ended.remove();
-      failed.remove();
-    };
-  }, [active, muted, onNext, player, video]);
+    setFilmEnd(null);
+    player.pause();
+    dim.value = withTiming(1, { duration: FADE_MS });
+    globalThis.setTimeout(() => onNext(result, props), FADE_MS);
+  }, [dim, onNext, player, variant, video]);
 
+  const latest = useRef({});
+  latest.current = { leave }; // so a new function never pauses and restarts the film
+
+  useEffect(() => {
+    const ended = player.addListener('playToEnd', () => latest.current.leave('finished'));
+    return () => ended.remove();
+  }, [player]);
+
+  // It may have failed while still behind the card, so look at the status too.
+  useEffect(() => {
+    if (!active) return undefined;
+    if (player.status === 'error') latest.current.leave('error');
+    const failed = player.addListener('statusChange', ({ status }) => { if (status === 'error') latest.current.leave('error'); });
+    return () => failed.remove();
+  }, [active, player]);
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    player.play();
+    const frames = globalThis.setInterval(() => {
+      const now = player.currentTime * 1000;
+      if (now > 0) {
+        setStarted(true);
+        playCues(now);
+        if (player.duration && now >= player.duration * 1000 - LAST_MS) setAtEnd(true);
+      }
+    }, FRAME_MS);
+    const stalled = globalThis.setTimeout(() => { if (!player.currentTime) latest.current.leave('error'); }, STALLED_MS);
+    return () => {
+      globalThis.clearInterval(frames);
+      globalThis.clearTimeout(stalled);
+      if (!over.current) player.pause();
+      stopRumble();
+    };
+  }, [playCues, player, playing]);
+
+  useEffect(() => {
+    if (!showSkip) return undefined;
+    const timer = globalThis.setTimeout(() => setShowSkip(false), SKIP_SHOWN_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [showSkip]);
+
+  // VoiceOver hears the words on screen.
+  useEffect(() => {
+    if (!screenReader || !started) return undefined;
+    const now = player.currentTime * 1000;
+    const timers = video.cues.captions.filter(({ from }) => from >= now)
+      .map(({ from, text }) => globalThis.setTimeout(() => AccessibilityInfo.announceForAccessibility(text), from - now));
+    return () => timers.forEach((timer) => globalThis.clearTimeout(timer));
+  }, [player, screenReader, started, video]);
+
+  const toggleMute = () => {
+    mutedRef.current = !muted;
+    player.muted = !muted;
+    setMuted(!muted);
+  };
+
+  const curtain = useAnimatedStyle(() => ({ opacity: dim.value }));
+  const canSkip = showSkip || screenReader;
+  return (
+    <View style={styles.fill}>
+      <VideoView player={player} nativeControls={false} contentFit="cover" style={StyleSheet.absoluteFill} />
+      {/* Decoded here, so the login page can start from it without a gap. */}
+      <Image source={video.end} fadeDuration={0} resizeMode="cover" style={[styles.poster, { opacity: atEnd ? 1 : 0 }]} testID="video-end" />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={() => setShowSkip(true)}
+        accessible={false}
+        testID="video-tap"
+      />
+      <View pointerEvents="box-none" style={[styles.controls, { bottom: Math.max(insets.bottom, space.s4) + space.s2 }]}>
+        <Control shown={canSkip && !atEnd} accessibilityLabel="Skip video" onPress={() => leave('skipped')} testID="video-skip">
+          <View style={styles.skip}>
+            <Animated.Text style={[type.label, { color: colors.text }]}>Skip</Animated.Text>
+            <IconSymbol name="chevron.right" size={12} color={colors.text} />
+          </View>
+        </Control>
+        <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
+          <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
+        </Control>
+      </View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }, curtain]} />
+    </View>
+  );
+}
+
+// Reduce Motion: a still, with the film's words fading through.
+function Still({ video, variant, active, onNext }) {
+  const colors = usePalette();
+  const insets = useSafeAreaInsets();
+  const { captions } = video.cues;
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (!active) return undefined;
+    const isLast = index === captions.length - 1;
+    const timer = globalThis.setTimeout(isLast ? success : () => setIndex(index + 1), STILL_MS / captions.length);
+    return () => globalThis.clearTimeout(timer);
+  }, [active, captions, index]);
+  return (
+    <View style={styles.fill}>
+      {/* Blurred: the poster has words of its own. */}
+      <Image source={video.poster} style={styles.poster} resizeMode="cover" blurRadius={28} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
+      <View style={[styles.still, { paddingTop: insets.top + space.s16, paddingBottom: Math.max(insets.bottom, space.s4) }]}>
+        <WordsIn text={captions[index].text} haptic="none" style={[type.displayXL, { color: colors.text }]} />
+        <RingButton label="Continue" onPress={() => { setFilmEnd(null); onNext('finished', { variant, muted: false }); }} testID="video-continue" />
+      </View>
+    </View>
+  );
+}
+
+export default function VideoStep({ active, onNext, reduceMotion }) {
+  // Follows the dev panel, also while it waits behind the notification card.
+  const variant = useSyncExternalStore(subscribeDev, getSelectedVideoId);
+  const video = getSelectedVideo();
+  const Version = reduceMotion ? Still : Film;
   return (
     <View style={[styles.fill, { backgroundColor: video.cues.end.background }]} testID="step-video">
-      <VideoView player={player} nativeControls={false} contentFit="cover" style={StyleSheet.absoluteFill} />
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSkip(true)} accessibilityLabel="Show controls" testID="video-tap" />
-      <View pointerEvents="box-none" style={[styles.controls, { top: insets.top + 8 }]}>
-        <IconButton
-          name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
-          accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-          onPress={() => setMuted(!muted)}
-        />
-        {showSkip ? <PillButton label="Skip" accessibilityLabel="Skip video" variant="secondary" size="sm" onPress={() => onSkip({ muted })} testID="video-skip" /> : null}
-      </View>
+      <Version key={variant} video={video} variant={variant} active={active} onNext={onNext} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  controls: { position: 'absolute', left: 16, right: 80, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  poster: { position: 'absolute', width: '100%', height: '100%' },
+  controls: { position: 'absolute', left: space.s5, right: space.s5, flexDirection: 'row', justifyContent: 'flex-end', gap: space.s2 }, // right: some films have words on the left
+  control: { minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  skip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s5 },
+  still: { flex: 1, justifyContent: 'space-between', paddingHorizontal: space.s6 },
 });

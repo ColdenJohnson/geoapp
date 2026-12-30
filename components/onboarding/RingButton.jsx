@@ -13,14 +13,15 @@ import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-const LINE = 1.5;
+const LINE = 2;
 const GAP = 2.5;
 const SWEEP_MS = 1300;
 const DARK_MS = 700;
 const BAND = 0.7; // width of the light, as a share of the button
 
 export default function RingButton({
-  label, onPress, loading = false, disabled = false, ring = true, testID, on = 'canvas', haptic = 'primary', style,
+  label, onPress, loading = false, disabled = false, ring = true, testID, on = 'canvas', haptic = 'primary', style, accessibilityHint,
+  children, // instead of the label, which VoiceOver still reads
 }) {
   const colors = usePalette();
   const { active, reduceMotion } = useContext(StepContext);
@@ -46,6 +47,7 @@ export default function RingButton({
   return (
     <PressableScale
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       testID={testID}
       haptic={haptic}
       disabled={disabled || loading}
@@ -56,8 +58,8 @@ export default function RingButton({
       {moves ? (
         <Animated.View pointerEvents="none" style={[styles.band, { width: band }, light]}>
           <LinearGradient
-            colors={[glow, colors.accent, '#FFFFFF', colors.accent, glow]}
-            locations={[0, 0.35, 0.5, 0.65, 1]}
+            colors={[glow, colors.accent, '#FFFFFF', '#FFFFFF', colors.accent, glow]}
+            locations={[0, 0.25, 0.42, 0.58, 0.75, 1]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={StyleSheet.absoluteFill}
@@ -67,7 +69,7 @@ export default function RingButton({
       <View style={[styles.gap, { backgroundColor: colors[on] }]}>
         <View style={[styles.fill, { backgroundColor: colors.accent }]}>
           {loading ? <ActivityIndicator size="small" color={colors.accentTextOn} /> : null}
-          <Text style={[type.label, styles.label, { color: colors.accentTextOn }]}>{label}</Text>
+          {children || <Text style={[type.label, styles.label, { color: colors.accentTextOn }]}>{label}</Text>}
         </View>
       </View>
     </PressableScale>
