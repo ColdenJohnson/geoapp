@@ -1,13 +1,41 @@
 # Testing as a brand-new user
 
-There are two ways to see the app as a new user.
+## Quick start: simulator
 
-## Start over inside the app (quickest)
+1. **Start the backend** (test database). In `geoapp_backend/`:
+   ```sh
+   ENABLE_DEV_ROUTES=1 CONTACT_HASH_SECRET=local-dev-only-secret-0123456789abcdef npm run dev
+   ```
+   Without the first setting, "Start over" doesn't work. Without the second, nobody is found through contacts.
+2. **Point the app at it.** In `geoapp/.env.local`, use the local `EXPO_PUBLIC_BASE_URL` line (see "Switching dev ↔ prod backend" in `../CLAUDE.md`).
+3. **Build once.** In `geoapp/`: `npm install`, then `npx expo run:ios`. Version 1.4.0 has new native parts, so an older build crashes. After that, `npx expo start` is enough.
+4. **Optional: people to find.** In `geoapp_backend/`, with the same secret in front:
+   ```sh
+   CONTACT_HASH_SECRET=local-dev-only-secret-0123456789abcdef node scripts/seed_onboarding_qa.js --phone +16505553434
+   ```
+   It adds pretend friends, one invite, and photos in the first quest. `--clean` instead of `--phone ...` removes them, which is how you see the "nobody to add yet" version.
+5. In the app, tap **DEV** at the top right, then **Start over as a new user**. Go through it. Log in with **650-555-3434**, code **123456** (no SMS is sent).
+6. **Again?** Tap DEV during the onboarding. After it, press Ctrl+Cmd+Z and choose **Onboarding**. Start over as often as you like.
 
-Dev builds have a small **DEV** chip at the top right during the onboarding. It opens a panel. After the onboarding, open the panel from the Expo dev menu (shake, or Ctrl+Cmd+Z in the simulator) under "Onboarding". It can:
-- **Start over as a new user.** The backend must be a dev backend (`ENABLE_DEV_ROUTES=1`): it empties the account you're logged in with, including its handle and friends. The app then forgets everything and restarts at the first screen. The Firebase user stays, because dev and production share one Firebase project, so the uid stays the same.
-- Jump to any step, switch between the five hype videos, and turn on Reduce Motion.
-- **Simulate the system prompts** (on after starting over). iOS shows its notification and contacts prompts only once per install, so the panel shows a copy marked "SIMULATED" instead. Contacts then come from a made-up list. Turn it off to see the real prompts.
+## Quick start: your phone
+
+The simulator can't show haptics, sound with the silent switch on, screen brightness, the camera, or real contacts.
+
+1. Phone and Mac on the same Wi-Fi. Start the backend as above.
+2. In `.env.local`, use the `http://<LAN IP>:3500` line. `ipconfig getifaddr en0` prints the address.
+3. Plug the phone in. In `geoapp/`: `npx expo run:ios --device`. This replaces the App Store app on the phone; your account is not touched, because this build talks to the test database.
+4. Tap **DEV**, then **Start over as a new user**, and log in with the test number above. Afterwards, shake the phone to find **Onboarding** in the menu.
+5. Pretend system prompts are on after starting over. To see the **real** iOS prompts, turn off "Simulated system prompts" in the DEV panel. iOS asks only once per install, so delete the app and install it again to see them another time.
+
+What to check on the phone: the film has sound with the silent switch on; the screen gets bright for the film and goes back afterwards; vibrations follow the film; the first quest's camera; opening Messages and WhatsApp from the invite step.
+
+To go back to the normal app, delete this one and install SideQuest from the App Store.
+
+## The DEV panel
+
+- **Start over as a new user** empties the account you're logged in with, on the test database only: handle, photos, friends. The app then forgets everything and restarts at the first screen. The Firebase user stays, because dev and production share one Firebase project, so the uid stays the same.
+- Jump to any step, switch between the five films, turn on Reduce Motion.
+- **Simulated system prompts** show a copy marked "SIMULATED". Contacts then come from a made-up list that matches the pretend friends of step 4.
 
 The same actions work as links, for Maestro and `xcrun simctl openurl`:
 
@@ -66,7 +94,7 @@ Then log in with the test number. Expect the "Claim your handle" screen. That sc
 - **Photos and other content** the old account uploaded stay in the DB as orphans. Quest challenges it sent stay too. This is harmless in the test DB.
 - **Other accounts' views.** Friends who had the old uid simply lose the edge.
 
-## Physical phone (your own dev build)
+## Resetting the test account while on a phone
 
 1. Run `scripts/reset-new-user.sh --server-only`.
 2. Kill the app and reopen it. `AuthContext` calls `reload()` on the cached Firebase user at launch. Because that user was deleted, the call fails with `auth/user-not-found`. The app then signs out and clears AsyncStorage, and you land on the login screen.
