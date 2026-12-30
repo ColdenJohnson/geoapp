@@ -5,7 +5,7 @@ import auth from '@react-native-firebase/auth';
 import { AuthContext } from '@/hooks/AuthContext';
 import { trackStep } from '@/lib/analytics';
 import { completeOnboarding, getSuggestions } from '@/lib/onboarding/api';
-import { claimPendingInvite, watchInviteLinks } from '@/lib/onboarding/pendingInvite';
+import { claimPendingInvite, forgetPendingInvite, watchInviteLinks } from '@/lib/onboarding/pendingInvite';
 import { getContacts, getNotifications } from '@/lib/onboarding/permissions';
 import { loadDevice, loadProgress, saveDevice, saveProgress, sawOldIntro } from '@/lib/onboarding/progress';
 import {
@@ -20,7 +20,6 @@ export const useOnboarding = () => useContext(OnboardingContext);
 export const useOnboardingControls = () => useContext(ControlsContext);
 
 const WHO_ELSE_WAIT_MS = 4000; // "who else" is a bonus: never hold the flow for it
-const contactsAccess = (status) => ({ granted: 'full', limited: 'limited' }[status] || 'none');
 const LOGIN_RESULTS = { 'apple.com': 'apple', password: 'email' };
 const track = (name, props) => trackStep(name, { flow: FLOW_VERSION, ...props });
 
@@ -74,7 +73,7 @@ export function OnboardingProvider({ children }) {
       if (current === 'contacts') {
         const { status } = await getContacts().catch(() => ({}));
         permissions.contacts = status;
-        if (status !== 'undetermined') flow.set('contacts', contactsAccess(status));
+        if (status === 'denied') flow.set('contacts', 'none');
       }
       if (current === 'who_else') {
         const added = flow.get('addedUids') || [];
@@ -93,7 +92,10 @@ export function OnboardingProvider({ children }) {
     return current;
   }, [flow]);
 
-  useEffect(() => watchInviteLinks(), []);
+  // Only for people who are signing up: others get the friends hub, and must not leave an invite behind for the next account.
+  latest.current.phase = phase;
+  useEffect(() => watchInviteLinks(() => latest.current.phase !== 'off'), []);
+  useEffect(() => { if (phase === 'off') forgetPendingInvite(); }, [phase]);
 
   // Launch: where to start before login.
   useEffect(() => {
@@ -182,7 +184,10 @@ export function OnboardingProvider({ children }) {
     if (getStep(from).phase === 'post' && isBefore('phone_link', from)) claimPendingInvite();
 
     if (from === 'login') {
-      if (result === 'phone') goTo(from, 'number');
+      if (result === 'phone') {
+        preFlowRef.current = {}; // a name from an Apple sign-in that wasn't finished
+        goTo(from, 'number');
+      }
       else if (latest.current.replay) setReplay(null);
       return; // Apple and email: the auth listener takes over
     }

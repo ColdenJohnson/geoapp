@@ -15,11 +15,14 @@ export default function ResolvingGate() {
   const colors = usePalette();
   const { profileError, retryingProfile, retryProfile } = useContext(AuthContext);
   const [isSlow, setIsSlow] = useState(false);
+  const [tried, setTried] = useState(false); // a load is running: tapping again would only start it over
 
   useEffect(() => {
     const timer = globalThis.setTimeout(() => setIsSlow(true), PATIENCE_MS);
     return () => globalThis.clearTimeout(timer);
   }, []);
+
+  useEffect(() => { if (profileError) setTried(false); }, [profileError]);
 
   if (!profileError && !isSlow) return <View style={[styles.quiet, { backgroundColor: colors.canvas }]} />;
   return (
@@ -29,7 +32,7 @@ export default function ResolvingGate() {
       testID="resolving-failed"
       footer={(
         <>
-          <PillButton label="Try again" loading={retryingProfile} onPress={retryProfile} />
+          <PillButton label="Try again" loading={retryingProfile || (tried && !profileError)} onPress={() => { setTried(true); retryProfile(); }} />
           <PillButton
             label="Log out"
             variant="ghost"

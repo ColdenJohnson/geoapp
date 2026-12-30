@@ -248,6 +248,17 @@ describe('add friends', () => {
     expect(onViewed).toHaveBeenCalledTimes(1);
   });
 
+  it('a connection that never answers: people can continue after 5 s', async () => {
+    getSuggestions.mockReturnValue(new Promise(() => {}));
+    await show(AddFriendsStep);
+    await wait(4000);
+    fireEvent.press(screen.getByTestId('add-friends-next'));
+    expect(onNext).not.toHaveBeenCalled();
+    await wait(1500);
+    await act(async () => { fireEvent.press(screen.getByTestId('add-friends-next')); });
+    expect(onNext).toHaveBeenCalledWith('failed', { added: 0 });
+  });
+
   it('the bar', () => expect([0, 1, 2, 3, 5, 6, 40].map(crewText)).toEqual([
     'Pick at least one', 'That’s a start', 'That’s a start', 'Now it’s a party', 'Now it’s a party', 'Good crew', 'Good crew',
   ]));

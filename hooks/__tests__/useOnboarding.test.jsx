@@ -123,12 +123,13 @@ describe('a new user', () => {
     await app.auth({ user: PHONE_USER, profile: { uid: 'u1', handle: 'j', photo_url: 'x', onboarding: active } });
     expect(app.at).toEqual(['post', 'how']); // reinstall, with a photo
     await app.next('how', 'finished');
+    expect(app.at).toEqual(['post', 'contacts']); // allowed for an older text, so the new card is always shown
+    expect(app.now.flow.get('contacts')).toBeUndefined();
+    await app.next('contacts', 'limited');
     expect(app.at).toEqual(['post', 'add_friends']);
-    expect(app.now.flow.get('contacts')).toBe('limited');
     await app.next('add_friends', 'nobody');
     expect(app.at).toEqual(['post', 'invite']); // nobody added: no "who else"
     expect(events()).toContain('onb_notif_done:already');
-    expect(events()).toContain('onb_contacts_done:already');
     expect(events().join()).not.toMatch(/who_else|photo/);
   });
 

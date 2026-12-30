@@ -25,6 +25,7 @@ import { removeFriend, searchUserByHandle } from '@/lib/api';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
+const PATIENCE_MS = 5000;
 const SEARCH_FROM = 3; // characters, like the friends hub
 const merge = (now, more) => {
   const known = new Set(now.map((person) => person.uid));
@@ -82,6 +83,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
   const colors = usePalette();
   const { me, refreshFriends } = useMe(flow);
   const [status, setStatus] = useState('loading'); // loading | ready | failed
+  const [isSlow, setIsSlow] = useState(false); // still loading, but nobody has to wait for it
   const [items, setItems] = useState([]);
   const [invitedBy, setInvitedBy] = useState([]);
   const [query, setQuery] = useState('');
@@ -123,6 +125,13 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
     load();
     return () => { alive.current = false; };
   }, [load]);
+
+  useEffect(() => {
+    setIsSlow(false);
+    if (status !== 'loading') return undefined;
+    const timer = globalThis.setTimeout(() => setIsSlow(true), PATIENCE_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [status]);
 
   const hiddenUids = useMemo(() => new Set([uid, ...invitedBy.map((person) => person.uid)]), [invitedBy, uid]);
   const { isSearching, results } = useHandleSearch(query, hiddenUids);
@@ -167,7 +176,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
     if (sending) return;
     if (!picked.length) {
       if (hasFriend) leave('added', []);
-      else leave(status === 'failed' ? 'failed' : 'nobody', []);
+      else leave(status === 'ready' ? 'nobody' : 'failed', []);
       return;
     }
     setSending(true);
@@ -191,7 +200,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
         label={label}
         haptic="primary"
         loading={sending}
-        disabled={status === 'loading' || needsOne}
+        disabled={(status === 'loading' && !isSlow) || needsOne}
         onPress={handleContinue}
         testID="add-friends-next"
       />

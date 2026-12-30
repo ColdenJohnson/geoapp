@@ -45,6 +45,7 @@ const DECLINES = [
   },
 ];
 const ACCESS = { granted: 'full', limited: 'limited' };
+const PATIENCE_MS = 8000; // then add friends goes on looking, where people can also continue without
 const LOOK_MS = 1500; // at least one full ring, also when the answer is instant
 const PHOTOS_MS = 1200;
 const FOUND_MS = 1900;
@@ -87,7 +88,7 @@ export default function ContactsStep({ onNext, flow }) {
     later(() => setAsking(false), motion.sheetOut);
 
     const [people] = await Promise.all([
-      findPeople({ uid: me.uid, withContacts: true }),
+      Promise.race([findPeople({ uid: me.uid, withContacts: true }), new Promise((resolve) => { later(() => resolve({ ok: false }), PATIENCE_MS); })]),
       new Promise((resolve) => { later(resolve, LOOK_MS); }),
     ]);
     if (gone.current) return;

@@ -24,7 +24,6 @@
         "NSPhotoLibraryAddUsageDescription": "SideQuest saves photos to your library when you ask it to. For example, you can save a photo you took for a quest to your camera roll.",
         "NSLocationWhenInUseUsageDescription": "SideQuest saves where your photos were taken, for a future map of your quests.",
         "NSContactsUsageDescription": "SideQuest uses your contacts to find friends on the app, to tell you when someone you know joins, and to let you pick who to invite. For example, if a contact signs up, we suggest them as a friend. Phone numbers are sent to our server and stored hashed; names stay on your phone.",
-        "LSApplicationQueriesSchemes": ["whatsapp"],
         "UIBackgroundModes": ["remote-notification"],
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,

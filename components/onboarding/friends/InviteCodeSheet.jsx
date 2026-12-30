@@ -17,6 +17,7 @@ const clean = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, CO
 export function claimError({ status, error }) {
   if (error === 'own_invite') return 'That’s your own code.';
   if (status === 429) return 'Too many tries. Try again tomorrow.';
+  if (status >= 500) return 'Something went wrong. Try again.';
   return status === 404 ? 'No invite with that code.' : OFFLINE;
 }
 

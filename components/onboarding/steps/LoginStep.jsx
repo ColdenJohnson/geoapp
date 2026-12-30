@@ -30,6 +30,7 @@ const SLOGANS = [
   'FORGET THE SCROLL.', 'REMEMBER THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.', 'LESS FEED. MORE FIELD.', 'YOUR FRIENDS ARE OUT THERE.',
 ];
 const FORM_DELAY_MS = 80;
+const NO_BUTTON_MS = 1000; // the film's last picture must not stay if the button is never measured
 const FORM_AT_THE_LATEST_MS = 1800; // whatever happens to the slogans
 const FORM_IN_MS = 420;
 const MIN_SLOGANS = 180;
@@ -80,6 +81,13 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
     if (!film || target) return;
     phoneButton.current?.measureInWindow((x, y, w, h) => { if (w) setTarget({ x, y, width: w, height: h }); });
   };
+
+  const isStuck = Boolean(film) && !target;
+  useEffect(() => {
+    if (!isStuck) return undefined;
+    const timer = globalThis.setTimeout(() => { setFilm(null); showForm(); }, NO_BUTTON_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [isStuck, showForm]);
 
   const choosePhone = () => onNext('phone');
   const chooseApple = async () => {

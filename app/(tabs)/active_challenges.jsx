@@ -492,7 +492,13 @@ export default function ActiveChallengesScreen() {
       finishGuide('finished');
       return undefined;
     }
-    const reload = () => loadChallenges({ showSpinner: false, force: true });
+    let isLoading = false; // one at a time, also on a slow connection
+    const reload = async () => {
+      if (isLoading) return;
+      isLoading = true;
+      await loadChallenges({ showSpinner: false, force: true });
+      isLoading = false;
+    };
     void reload();
     const retry = globalThis.setInterval(reload, FIRST_QUEST_RETRY_MS);
     const giveUp = globalThis.setTimeout(() => finishGuide('unavailable'), FIRST_QUEST_WAIT_MS);
