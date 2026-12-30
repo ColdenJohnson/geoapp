@@ -1,7 +1,7 @@
 // A question with a quiet answer and a loud one, before a system permission prompt. In our own style, so nobody takes it for
 // a system alert.
 import React, { useContext, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import PillButton from '@/components/ui/PillButton';
@@ -38,7 +38,8 @@ export default function PrimerCard({
   const colors = usePalette();
   const { reduceMotion } = useContext(StepContext);
   const after = reduceMotion ? 0 : Math.min(wordsDuration(title), 500);
-  const isLong = Math.max(quietLabel.length, loudLabel.length) > 13; // side by side only while both labels fit on one line
+  const { fontScale } = useWindowDimensions();
+  const isLong = Math.max(quietLabel.length, loudLabel.length) * Math.max(fontScale, 1) > 16; // side by side only while both labels fit on one line
 
   return (
     <View testID={testID} style={[styles.card, { backgroundColor: colors.surface }]}>

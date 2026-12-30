@@ -8,7 +8,7 @@ export default function Legal({ style }) {
   const colors = usePalette();
   const link = [styles.link, { color: colors.text }];
   return (
-    <Text style={[type.meta, styles.text, { color: colors.textMuted }, style]}>
+    <Text maxFontSizeMultiplier={1.5} style={[type.meta, styles.text, { color: colors.textMuted }, style]}>
       By signing up, you agree to our{' '}
       <Text accessibilityRole="link" style={link} onPress={showTerms} testID="legal-terms">Terms</Text>
       {' '}and{' '}

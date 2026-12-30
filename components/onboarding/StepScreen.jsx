@@ -40,7 +40,8 @@ export default function StepScreen({
       ) : null}
       {sub ? (
         <Arrive delay={after(0)}>
-          <Text style={[type.body, styles.sub, { color: colors.textMuted, textAlign }]}>{sub}</Text>
+          {/* With the keyboard up there is little room: larger text would push the heading off the screen. */}
+          <Text maxFontSizeMultiplier={keyboard ? 1.3 : undefined} style={[type.body, styles.sub, { color: colors.textMuted, textAlign }]}>{sub}</Text>
         </Arrive>
       ) : null}
       <Arrive delay={after(1)} rise={12} duration={260} style={styles.children}>{children}</Arrive>
