@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   Text,
@@ -32,7 +31,6 @@ import ContactsSheet from '@/components/friends/ContactsSheet';
 import UserRow from '@/components/friends/UserRow';
 import InviteCodeSheet from '@/components/onboarding/friends/InviteCodeSheet';
 import { firstName } from '@/components/onboarding/friends/people';
-import PrimerCard from '@/components/onboarding/PrimerCard';
 import SuggestionsRow from '@/components/feed/SuggestionsRow';
 import Card from '@/components/ui/Card';
 import { GroupedList } from '@/components/ui/GroupedList';
@@ -441,18 +439,6 @@ export default function FriendsHubScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
-      <Modal visible={contacts.consentVisible} transparent animationType="fade" onRequestClose={contacts.dismiss}>
-        <View style={[styles.consent, { backgroundColor: colors.scrim }]} testID="contacts-consent-overlay">
-          <PrimerCard
-            title="Find friends from contacts"
-            body="We’ll match your contacts and tell you when someone joins. Phone numbers are stored hashed; names stay on your phone."
-            quietLabel="Not now"
-            loudLabel="Continue"
-            onQuiet={contacts.dismiss}
-            onLoud={contacts.accept}
-          />
-        </View>
-      </Modal>
       <InviteCodeSheet visible={codeOpen} onClose={() => setCodeOpen(false)} onClaimed={handleClaimed} />
       <ContactsSheet flow={contacts} onInvite={shareInvite} />
     </View>
@@ -466,6 +452,5 @@ const styles = {
   suggestions: { marginBottom: space.s5 },
   contactsCard: { marginHorizontal: space.s4, marginBottom: space.s5, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   code: { alignSelf: 'center', marginBottom: space.s5 },
-  consent: { flex: 1, justifyContent: 'center', paddingHorizontal: space.s5 },
   contactsText: { flex: 1, gap: space.s1 },
 };

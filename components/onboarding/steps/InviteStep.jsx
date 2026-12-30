@@ -244,7 +244,10 @@ export default function InviteStep({ onNext, onSkip, flow }) {
         ) : null}
         {status && !canSee ? (
           <View style={[styles.access, { backgroundColor: colors.surface }]}>
-            <Text style={[type.bodyStrong, styles.fill, { color: colors.text }]}>Allow contacts to pick from your list</Text>
+            <View style={styles.fill}>
+              <Text style={[type.bodyStrong, { color: colors.text }]}>Allow contacts to pick from your list and find friends</Text>
+              <Text style={[type.meta, { color: colors.textMuted }]}>Phone numbers are sent to SideQuest and stored hashed. Names stay on your phone.</Text>
+            </View>
             <RingButton label={status === 'denied' ? 'Open Settings' : 'Allow'} ring={!hasInvited} on="surface" onPress={allow} testID="invite-allow" />
           </View>
         ) : null}

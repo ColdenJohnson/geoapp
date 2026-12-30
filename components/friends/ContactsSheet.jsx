@@ -1,6 +1,9 @@
+import { useRef } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from 'react-native';
+import Animated, { SlideInDown } from 'react-native-reanimated';
 
 import Avatar, { userLabel } from '@/components/friends/Avatar';
+import PrimerCard from '@/components/onboarding/PrimerCard';
 import IconButton from '@/components/ui/IconButton';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PillButton from '@/components/ui/PillButton';
@@ -9,14 +12,15 @@ import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-// Contacts already on SideQuest, all preselected; tap to toggle, then add.
+// The explainer, then the contacts already on SideQuest: all preselected, tap to toggle, then add.
+// One modal for both: iOS doesn't open a second one while the first is closing.
 export default function ContactsSheet({ flow, onInvite }) {
   const colors = usePalette();
-  const { sheetVisible, matches, selection, selectedCount, loading, toggle, sendSelected, dismiss } = flow;
+  const { consentVisible, sheetVisible, accept, matches, selection, selectedCount, loading, toggle, sendSelected, dismiss } = flow;
 
-  return (
-    <Modal visible={sheetVisible} animationType="slide" transparent onRequestClose={dismiss}>
-      <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={dismiss}>
+  const sheet = (
+    <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={dismiss}>
+      <Animated.View entering={SlideInDown.duration(280)} style={{ maxHeight: '80%' }}>
         <Pressable
           onPress={() => {}}
           testID="contacts-overlay"
@@ -27,7 +31,7 @@ export default function ContactsSheet({ flow, onInvite }) {
             paddingHorizontal: space.s4,
             paddingTop: space.s2,
             paddingBottom: space.s8,
-            maxHeight: '80%',
+            flexShrink: 1,
           }}
         >
           <View
@@ -81,7 +85,27 @@ export default function ContactsSheet({ flow, onInvite }) {
             />
           </View>
         </Pressable>
-      </Pressable>
+      </Animated.View>
+    </Pressable>
+  );
+  const showsSheet = useRef(false); // stays the same while the modal fades out
+  if (sheetVisible) showsSheet.current = true;
+  else if (consentVisible) showsSheet.current = false;
+
+  return (
+    <Modal visible={consentVisible || sheetVisible} animationType="fade" transparent onRequestClose={dismiss}>
+      {showsSheet.current ? sheet : (
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.s5, backgroundColor: colors.scrim }} testID="contacts-consent-overlay">
+          <PrimerCard
+            title="Find friends from contacts"
+            body="We’ll match your contacts and tell you when someone joins. Phone numbers are stored hashed; names stay on your phone."
+            quietLabel="Not now"
+            loudLabel="Continue"
+            onQuiet={dismiss}
+            onLoud={accept}
+          />
+        </View>
+      )}
     </Modal>
   );
 }

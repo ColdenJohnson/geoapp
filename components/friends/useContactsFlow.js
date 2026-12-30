@@ -57,8 +57,9 @@ export function useContactsFlow({ user, onRequestsSent }) {
   }, [isConnected, showMatches]);
 
   const accept = useCallback(async () => {
+    const allowed = await hasAccess(requestContacts);
     setConsentVisible(false);
-    if (await hasAccess(requestContacts)) await showMatches();
+    if (allowed) await showMatches();
   }, [showMatches]);
 
   const dismiss = useCallback(() => {
