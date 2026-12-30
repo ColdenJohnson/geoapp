@@ -5,8 +5,9 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { getSelectedVideoId } from '@/assets/onboarding/videos';
+import { VIDEO } from '@/assets/onboarding/videos';
 import FirstQuestGuide from '@/components/firstQuest/FirstQuestGuide';
+import { closeFilm } from '@/components/onboarding/auth/filmSound';
 import ResolvingGate from '@/components/onboarding/ResolvingGate';
 import { StepContext } from '@/components/onboarding/stepContext';
 import STEP_COMPONENTS from '@/components/onboarding/steps';
@@ -23,6 +24,7 @@ const SimSystemPrompt = __DEV__ ? require('@/components/onboarding/SimSystemProm
 
 const RESOLVING = 'resolving';
 const BRIGHT = ['video', 'login'];
+const MUSIC = ['notif', 'video', 'login', 'number', 'code']; // the film's music may go on here; it is loaded behind the first card
 const SHEETS = ['number', 'code']; // slide over the login page, which stays as a strip on top
 const STRIP = 64;
 const SHEET_IN_MS = 400;
@@ -111,7 +113,7 @@ function StepSlot({ id, active, leaving, topOffset = 0, reduceMotion }) {
   useEffect(() => {
     if (!active) return;
     called.current = false; // back on this step, e.g. login under the number sheet
-    if (!reportsOwnView(id)) onViewed(id === 'video' ? { variant: getSelectedVideoId() } : undefined);
+    if (!reportsOwnView(id)) onViewed(id === 'video' ? { variant: VIDEO.id } : undefined);
   }, [active, id, onViewed, reportsOwnView]);
 
   const onNext = useCallback((result, props) => {
@@ -159,6 +161,10 @@ function Overlay({ target }) {
     else restoreBrightness(); // also after a launch that follows a kill
   }, [isBright]);
   useEffect(() => () => { restoreBrightness(); }, []);
+
+  // Signed in, or gone some other way.
+  const mayPlayMusic = MUSIC.includes(target);
+  useEffect(() => { if (!mayPlayMusic) closeFilm(); }, [mayPlayMusic]);
 
   const sheetTop = insets.top + STRIP;
   const sheetInsets = useMemo(() => ({ ...insets, top: space.s2 }), [insets]);

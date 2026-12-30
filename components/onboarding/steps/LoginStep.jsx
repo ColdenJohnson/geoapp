@@ -1,4 +1,4 @@
-// The sign-up page. The film's last frame turns into the phone button, then slogans move above it. Phone first, Apple second,
+// The sign-up page. The film's last picture turns into the phone button, then slogans move above it. Phone first, Apple second,
 // a small email login. Signing in moves the flow on through the auth listener.
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -6,10 +6,11 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import Afterglow from '@/components/onboarding/auth/Afterglow';
 import { signInWithApple } from '@/components/onboarding/auth/appleSignIn';
 import EmailSheet from '@/components/onboarding/auth/EmailSheet';
 import { errorText, isOffline, OFFLINE } from '@/components/onboarding/auth/errors';
-import { takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { musicAfter, takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
 import FilmToButton from '@/components/onboarding/auth/FilmToButton';
 import FormStatus from '@/components/onboarding/auth/FormStatus';
 import Legal from '@/components/onboarding/auth/Legal';
@@ -43,6 +44,7 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
   const { width } = useWindowDimensions();
   const context = useContext(StepContext);
   const [film, setFilm] = useState(() => (reduceMotion ? null : takeFilmEnd()));
+  const [musicMs] = useState(film ? musicAfter(film.cues) : 0);
   const [target, setTarget] = useState(null);
   const [room, setRoom] = useState(0); // height for the slogans
   const [formShown, setFormShown] = useState(false);
@@ -118,6 +120,7 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]} testID="step-login">
+      <Afterglow musicMs={musicMs} reduceMotion={reduceMotion} />
       <ScrollView
         alwaysBounceVertical={false}
         contentContainerStyle={[styles.page, { paddingTop: insets.top + space.s4, paddingBottom: Math.max(insets.bottom, space.s4) }]}
@@ -126,7 +129,7 @@ export default function LoginStep({ active, onNext, flow, reduceMotion }) {
           {room && !film ? (
             <StepContext.Provider value={sloganContext}>
               <Slogans lines={SLOGANS} width={width - space.s5 * 2} height={sloganHeight} onWord={handleWord} />
-              {hasStrip ? <View style={styles.strip}><PhotoStrip height={STRIP} /></View> : null}
+              {hasStrip ? <View style={styles.strip}><PhotoStrip height={STRIP} glideMs={musicMs} /></View> : null}
             </StepContext.Provider>
           ) : null}
         </View>

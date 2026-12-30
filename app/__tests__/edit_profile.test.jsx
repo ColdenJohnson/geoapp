@@ -180,4 +180,9 @@ describe('EditProfileScreen', () => {
     expect(cropPhoto).toHaveBeenCalledWith('user-1', photo, { originX: 0, originY: 500, width: 3000, height: 3000 });
     expect(sendProfilePhoto).toHaveBeenCalledWith('user-1', 'file:///small.jpg', expect.any(Function));
   });
+
+  it('credits the music of the intro film, as its licence asks', () => {
+    const { getByText } = renderScreen();
+    expect(getByText(/Ethereal Pulse by Surf House Productions .*CC BY 4\.0 .*creativecommons\.org.*The track was edited/)).toBeTruthy();
+  });
 });

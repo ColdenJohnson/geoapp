@@ -1,5 +1,25 @@
 # Testing as a brand-new user
 
+## The easy way
+
+One command, from `geoapp/`:
+
+```sh
+scripts/test-as-new-user.sh phone   # on your iPhone. Best: real sound, vibrations and camera
+scripts/test-as-new-user.sh sim     # on the simulator. An open Simulator makes all sound on this Mac crackle
+scripts/test-as-new-user.sh restart # start over from the Mac, like the DEV button. The app must be open
+scripts/test-as-new-user.sh stop    # when you're done
+```
+
+- Log in with **650-555-3434**, code **123456**. No text message is sent, and only the test database is used.
+- **Again from the very first screen (the notifications card, then the film):** tap **DEV** at the top right, then **Start over as a new user**. After the onboarding, shake the phone (simulator: Ctrl+Cmd+Z) and choose **Onboarding**.
+- **On the phone** it replaces the TestFlight app, and asks first. Log out in SideQuest before you continue; otherwise the test version opens with your own login, and "Start over" empties your account's copy in the test database (never the real one).
+- **Back to the normal app:** Start over once more, which logs the test user out. Then TestFlight > Install, and log in as yourself.
+
+It starts its own server and Metro, adds pretend friends, and keeps its files in `Geo/.worktrees/test-user/`. `.env.local` points at that server until you run `stop`. The server's code is a copy of `geoapp_backend` `origin/main` from the first run; to update it, run `git -C <Geo>/.worktrees/test-user/geoapp_backend checkout --detach origin/main`.
+
+The rest of this page is the same thing by hand, and details.
+
 ## Quick start: simulator
 
 1. **Start the backend** (test database). In `geoapp_backend/`:
@@ -27,14 +47,14 @@ The simulator can't show haptics, sound with the silent switch on, screen bright
 4. Tap **DEV**, then **Start over as a new user**, and log in with the test number above. Afterwards, shake the phone to find **Onboarding** in the menu.
 5. Pretend system prompts are on after starting over. To see the **real** iOS prompts, turn off "Simulated system prompts" in the DEV panel. iOS asks only once per install, so delete the app and install it again to see them another time.
 
-What to check on the phone: the film has sound with the silent switch on; the screen gets bright for the film and goes back afterwards; vibrations follow the film; the first quest's camera; opening Messages and WhatsApp from the invite step. Also start some music before opening the app: it should stop for the film and continue afterwards.
+What to check on the phone: the film has sound with the silent switch on; the screen gets bright for the film and goes back afterwards; vibrations follow the film; the first quest's camera; opening Messages and WhatsApp from the invite step. Also start some music before opening the app: it should stop for the film and continue once the film's music has faded out on the login page.
 
 To go back to the normal app, delete this one and install SideQuest from the App Store.
 
 ## The DEV panel
 
 - **Start over as a new user** empties the account you're logged in with, on the test database only: handle, photos, friends. The app then forgets everything and restarts at the first screen. The Firebase user stays, because dev and production share one Firebase project, so the uid stays the same.
-- Jump to any step, switch between the five films, turn on Reduce Motion. `the-wall` is the default, and the only film in a release build.
+- Jump to any step, or turn on Reduce Motion. The app has one film, `wall-5` "Same Sky", in `assets/onboarding/videos/`. Put another in with `scripts/install-onboarding-video.sh`. Edit profile shows its music credit at the bottom, which the licence asks for.
 - **Simulated system prompts** show a copy marked "SIMULATED". Contacts then come from a made-up list that matches the pretend friends of step 4.
 
 The same actions work as links, for Maestro and `xcrun simctl openurl`:
@@ -42,7 +62,6 @@ The same actions work as links, for Maestro and `xcrun simctl openurl`:
 ```
 sidequest://dev/onboarding?action=start-over
 sidequest://dev/onboarding?action=replay&step=contacts     # step ids: lib/onboarding/steps.js
-sidequest://dev/onboarding?action=video&id=the-wall
 sidequest://dev/onboarding?action=simulate&on=0
 sidequest://dev/onboarding?action=reduce-motion&on=1
 sidequest://dev/onboarding?action=chip&on=0                # hide the DEV chip, for screenshots

@@ -1,14 +1,15 @@
 // The hype video: sound also on silent (expo-video plays in the "playback" audio category), haptics from its cue file, mute, and
 // a tap that shows Skip. It is loaded behind the notification card, so it starts at once. If it can't play, the flow moves on.
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, Pressable, StyleSheet, View } from 'react-native';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { VideoView } from 'expo-video';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getSelectedVideo, getSelectedVideoId } from '@/assets/onboarding/videos';
+import { VIDEO } from '@/assets/onboarding/videos';
 import { createCuePlayer } from '@/components/onboarding/auth/cuePlayer';
-import { setFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { handoverOf, setFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { closeFilm, detachFilm, handOver, muteFilm, openFilm, pauseFilm, playFilm } from '@/components/onboarding/auth/filmSound';
 import RingButton from '@/components/onboarding/RingButton';
 import WordsIn from '@/components/onboarding/WordsIn';
 import BlurPill from '@/components/ui/BlurPill';
@@ -16,12 +17,11 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { stopRumble, success } from '@/lib/onboarding/feel';
-import { subscribeDev } from '@/lib/onboarding/dev';
 import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const FRAME_MS = 16;
-const LAST_MS = 80; // from here the still of the last frame covers the film, because the video view goes blank when it ends
+const LAST_MS = 80; // this long before the login page takes over, the still it starts from covers the film
 const STALLED_MS = 4000;
 const SKIP_SHOWN_MS = 3000;
 const FADE_MS = 180; // skipping: the picture fades to the login page's color
@@ -59,7 +59,7 @@ function Control({ shown = true, children, ...rest }) {
   );
 }
 
-function Film({ video, variant, active, onNext }) {
+function Film({ video, active, onNext }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const screenReader = useScreenReader();
@@ -68,7 +68,8 @@ function Film({ video, variant, active, onNext }) {
   const [atEnd, setAtEnd] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
-  const player = useVideoPlayer(video.source, (p) => { p.loop = false; p.audioMixingMode = 'doNotMix'; });
+  const [sound] = useState(() => openFilm(video));
+  const [player] = useState(sound.film);
   const [playCues] = useState(() => createCuePlayer(video.cues.haptics));
   const mutedRef = useRef(false);
   const over = useRef(false);
@@ -79,20 +80,23 @@ function Film({ video, variant, active, onNext }) {
     if (over.current) return;
     over.current = true;
     stopRumble();
-    const props = { variant, muted: mutedRef.current };
+    const props = { variant: video.id, muted: mutedRef.current };
     if (result === 'finished') {
+      handOver();
       setFilmEnd(video);
       onNext(result, props);
       return;
     }
     setFilmEnd(null);
-    player.pause();
+    closeFilm();
     dim.value = withTiming(1, { duration: FADE_MS });
     globalThis.setTimeout(() => onNext(result, props), FADE_MS);
-  }, [dim, onNext, player, variant, video]);
+  }, [dim, onNext, video]);
 
   const latest = useRef({});
   latest.current = { leave }; // so a new function never pauses and restarts the film
+
+  useEffect(() => () => detachFilm(sound), [sound]);
 
   useEffect(() => {
     const ended = player.addListener('playToEnd', () => latest.current.leave('finished'));
@@ -109,13 +113,16 @@ function Film({ video, variant, active, onNext }) {
 
   useEffect(() => {
     if (!playing) return undefined;
-    player.play();
+    playFilm();
+    const endMs = handoverOf(video.cues);
     const frames = globalThis.setInterval(() => {
+      if (over.current) return; // the rest of the haptics belong to a picture nobody sees
       const now = player.currentTime * 1000;
       if (now > 0) {
         setStarted(true);
         playCues(now);
-        if (player.duration && now >= player.duration * 1000 - LAST_MS) setAtEnd(true);
+        if (now >= endMs - LAST_MS) setAtEnd(true);
+        if (video.cues.handoverMs && now >= endMs) latest.current.leave('finished');
       }
     }, FRAME_MS);
     const stalled = globalThis.setTimeout(() => { if (!player.currentTime) latest.current.leave('error'); }, STALLED_MS);
@@ -123,10 +130,9 @@ function Film({ video, variant, active, onNext }) {
       globalThis.clearInterval(frames);
       globalThis.clearTimeout(stalled);
       stopRumble();
-      if (over.current) return;
-      try { player.pause(); } catch { /* unmounting: the player is already released, and calling it throws */ }
+      if (!over.current) pauseFilm();
     };
-  }, [playCues, player, playing]);
+  }, [playCues, player, playing, video]);
 
   useEffect(() => {
     if (!showSkip) return undefined;
@@ -145,7 +151,7 @@ function Film({ video, variant, active, onNext }) {
 
   const toggleMute = () => {
     mutedRef.current = !muted;
-    player.muted = !muted;
+    muteFilm(!muted);
     setMuted(!muted);
   };
 
@@ -180,7 +186,7 @@ function Film({ video, variant, active, onNext }) {
 }
 
 // Reduce Motion: a still, with the film's words fading through.
-function Still({ video, variant, active, onNext }) {
+function Still({ video, active, onNext }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const { captions } = video.cues;
@@ -198,21 +204,18 @@ function Still({ video, variant, active, onNext }) {
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
       <View style={[styles.still, { paddingTop: insets.top + space.s16, paddingBottom: Math.max(insets.bottom, space.s4) }]}>
         <WordsIn text={captions[index].text} haptic="none" style={[type.displayXL, { color: colors.text }]} />
-        <RingButton label="Continue" onPress={() => { setFilmEnd(null); onNext('finished', { variant, muted: false }); }} testID="video-continue" />
+        <RingButton label="Continue" onPress={() => { setFilmEnd(null); onNext('finished', { variant: video.id, muted: false }); }} testID="video-continue" />
       </View>
     </View>
   );
 }
 
 export default function VideoStep({ active, onNext, reduceMotion }) {
-  // Follows the dev panel, also while it waits behind the notification card.
-  const variant = useSyncExternalStore(subscribeDev, getSelectedVideoId);
-  const video = getSelectedVideo();
   const Version = reduceMotion ? Still : Film;
   const isKnown = reduceMotion !== null; // a launch starts here if the app was closed during the film
   return (
-    <View style={[styles.fill, { backgroundColor: video.cues.end.background }]} testID="step-video">
-      {isKnown ? <Version key={variant} video={video} variant={variant} active={active} onNext={onNext} /> : null}
+    <View style={[styles.fill, { backgroundColor: VIDEO.cues.end.background }]} testID="step-video">
+      {isKnown ? <Version video={VIDEO} active={active} onNext={onNext} /> : null}
     </View>
   );
 }

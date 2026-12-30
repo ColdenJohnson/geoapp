@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "id": "wall-5",
+  "fps": 60,
+  "durationMs": 17817,
+  "haptics": [
+    {
+      "t": 0,
+      "k": "light"
+    },
+    {
+      "t": 467,
+      "k": "medium"
+    },
+    {
+      "t": 933,
+      "k": "medium"
+    },
+    {
+      "t": 1400,
+      "k": "medium"
+    },
+    {
+      "t": 1883,
+      "k": "light"
+    },
+    {
+      "t": 2350,
+      "k": "medium"
+    },
+    {
+      "t": 2817,
+      "k": "medium"
+    },
+    {
+      "t": 3283,
+      "k": "medium"
+    },
+    {
+      "t": 3750,
+      "k": "light"
+    },
+    {
+      "t": 4217,
+      "k": "medium"
+    },
+    {
+      "t": 4683,
+      "k": "medium"
+    },
+    {
+      "t": 5150,
+      "k": "medium"
+    },
+    {
+      "t": 5633,
+      "k": "soft"
+    },
+    {
+      "t": 6567,
+      "k": "soft"
+    },
+    {
+      "t": 7500,
+      "k": "heavy"
+    },
+    {
+      "t": 7967,
+      "k": "medium"
+    },
+    {
+      "t": 8433,
+      "k": "medium"
+    },
+    {
+      "t": 8900,
+      "k": "medium"
+    },
+    {
+      "t": 9383,
+      "k": "heavy"
+    },
+    {
+      "t": 9850,
+      "k": "medium"
+    },
+    {
+      "t": 10317,
+      "k": "medium"
+    },
+    {
+      "t": 10783,
+      "k": "medium"
+    },
+    {
+      "t": 11250,
+      "k": "heavy"
+    },
+    {
+      "t": 11717,
+      "k": "medium"
+    },
+    {
+      "t": 12183,
+      "k": "medium"
+    },
+    {
+      "t": 12650,
+      "k": "medium"
+    },
+    {
+      "t": 13133,
+      "k": "heavy"
+    },
+    {
+      "t": 13600,
+      "k": "light"
+    },
+    {
+      "t": 14067,
+      "k": "light"
+    },
+    {
+      "t": 14533,
+      "k": "light"
+    },
+    {
+      "t": 15000,
+      "k": "heavy"
+    },
+    {
+      "t": 15933,
+      "k": "success"
+    }
+  ],
+  "captions": [
+    {
+      "from": 0,
+      "to": 1883,
+      "text": "Cafe spot"
+    },
+    {
+      "from": 1883,
+      "to": 3750,
+      "text": "Sunset photo!!"
+    },
+    {
+      "from": 3750,
+      "to": 5633,
+      "text": "Go for a hike"
+    },
+    {
+      "from": 5633,
+      "to": 6567,
+      "text": "Just you?"
+    },
+    {
+      "from": 6567,
+      "to": 7967,
+      "text": "Look around."
+    },
+    {
+      "from": 7967,
+      "to": 8200,
+      "text": "You’re not"
+    },
+    {
+      "from": 8200,
+      "to": 9383,
+      "text": "the only one."
+    },
+    {
+      "from": 9383,
+      "to": 11250,
+      "text": "Board game night"
+    },
+    {
+      "from": 11250,
+      "to": 13133,
+      "text": "You and gang"
+    },
+    {
+      "from": 13133,
+      "to": 13600,
+      "text": "Proof you"
+    },
+    {
+      "from": 13600,
+      "to": 14067,
+      "text": "left the"
+    },
+    {
+      "from": 14067,
+      "to": 14533,
+      "text": "house."
+    },
+    {
+      "from": 14533,
+      "to": 15000,
+      "text": "SideQuest"
+    },
+    {
+      "from": 15000,
+      "to": 17817,
+      "text": "Your turn."
+    }
+  ],
+  "skipFromMs": 0,
+  "end": {
+    "background": "#0E0E0F",
+    "text": "light"
+  },
+  "handoverMs": 16172,
+  "tail": {
+    "file": "wall-5.tail.m4a",
+    "startMs": 15468.75,
+    "overlapMs": 2348,
+    "durationMs": 16706,
+    "volume": 1,
+    "toleranceMs": 100
+  }
+}

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..');
-const IDS = ['one-prompt', 'left-the-house', 'shutter', 'same-quest', 'the-wall'];
+const IDS = fs.readdirSync(DIR).filter((name) => name.endsWith('.mp4')).map((name) => name.replace('.mp4', ''));
 const KINDS = ['tick', 'light', 'medium', 'heavy', 'rigid', 'soft', 'success', 'rumble'];
 
 // Length in ms from the mp4's `mvhd` box.
@@ -16,6 +16,8 @@ function readDurationMs(file) {
   return (duration / timescale) * 1000;
 }
 
+it('carries one film', () => expect(IDS).toHaveLength(1));
+
 describe.each(IDS)('%s', (id) => {
   const cues = JSON.parse(fs.readFileSync(path.join(DIR, `${id}.cues.json`), 'utf8'));
   const video = path.join(DIR, `${id}.mp4`);
@@ -25,6 +27,16 @@ describe.each(IDS)('%s', (id) => {
     expect(fs.existsSync(path.join(DIR, `${id}.end.jpg`))).toBe(true);
     expect(fs.statSync(video).size).toBeLessThanOrEqual(6 * 1024 * 1024);
     expect(Math.abs(readDurationMs(video) - cues.durationMs)).toBeLessThanOrEqual(50);
+  });
+
+  it('has a tail that is as long as its cues say, and starts before the film ends', () => {
+    const { startMs, durationMs, volume } = cues.tail;
+    expect(Math.abs(readDurationMs(path.join(DIR, `${id}.tail.m4a`)) - durationMs)).toBeLessThanOrEqual(50);
+    expect(startMs).toBeLessThan(cues.durationMs);
+    expect(cues.handoverMs ?? cues.durationMs).toBeLessThanOrEqual(cues.durationMs);
+    expect(cues.handoverMs ?? cues.durationMs).toBeGreaterThan(0);
+    expect(volume).toBeGreaterThan(0);
+    expect(volume).toBeLessThanOrEqual(1);
   });
 
   it('has valid haptics', () => {

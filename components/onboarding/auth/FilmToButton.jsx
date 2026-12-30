@@ -1,4 +1,4 @@
-// The film's last frame shrinks into the phone button, and turns its color on the way: the video ends in the thing to press.
+// The film's picture shrinks into the phone button, and turns its color on the way: the video ends in the thing to press.
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {

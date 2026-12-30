@@ -46,9 +46,9 @@ describe.each(films.map((film) => [film.id, film]))('%s', (_, film) => {
   });
 });
 
-it('covers films with cues under 120 ms apart, which the throttle for screens would drop', () => {
-  const closest = films.map(({ haptics }) => Math.min(...haptics.slice(1).map((cue, i) => cue.t - haptics[i].t)));
-  expect(Math.min(...closest)).toBeLessThan(120);
+it('plays cues under 120 ms apart, which the throttle for screens would drop', () => {
+  watch({ haptics: [{ t: 0, k: 'light' }, { t: 80, k: 'medium' }, { t: 160, k: 'heavy' }], durationMs: 200 }, 1000 / 60);
+  expect(fired()).toBe(3);
 });
 
 it('still throttles the haptics of screens', () => {

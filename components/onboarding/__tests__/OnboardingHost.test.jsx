@@ -14,7 +14,7 @@ const mockControls = {
 };
 jest.mock('@/hooks/useOnboarding', () => ({ useOnboarding: () => mockState, useOnboardingControls: () => mockControls }));
 jest.mock('@/lib/onboarding/brightness', () => ({ raiseBrightness: jest.fn(), restoreBrightness: jest.fn() }));
-jest.mock('@/assets/onboarding/videos', () => ({ getSelectedVideoId: () => 'shutter' }));
+jest.mock('@/components/onboarding/auth/filmSound', () => ({ closeFilm: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
 jest.mock('../DevPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('../ResolvingGate', () => {
@@ -32,6 +32,7 @@ jest.mock('../steps', () => {
   };
   return Object.fromEntries(['notif', 'video', 'login', 'number', 'code', 'handle', 'name', 'invite', 'add_friends'].map((id) => [id, step(id)]));
 });
+const { closeFilm } = require('@/components/onboarding/auth/filmSound');
 const { raiseBrightness, restoreBrightness } = require('@/lib/onboarding/brightness');
 
 const hidden = { includeHiddenElements: true };
@@ -66,7 +67,7 @@ it('preloads the video under the notification card, then plays it', async () => 
   await move('pre', 'video', 299);
   expect(screen.getByText('video true')).toBeTruthy();
   expect(screen.queryByText(/^notif/, hidden)).toBeNull();
-  expect(mockControls.reportView).toHaveBeenLastCalledWith('video', { variant: 'shutter' });
+  expect(mockControls.reportView).toHaveBeenLastCalledWith('video', { variant: 'wall-5' });
 });
 
 it('keeps full brightness from the video to the login page, and restores it on the number sheet and in the app', async () => {
@@ -100,6 +101,14 @@ it('keeps the film on top for a moment, so the login page never starts on an emp
   expect(screen.getByText('login true')).toBeTruthy();
   await move('pre', 'login', 100);
   expect(screen.queryByText(/^video/, hidden)).toBeNull();
+});
+
+it('lets the film’s music go on until the login is done', async () => {
+  await view('pre', 'notif');
+  for (const step of ['video', 'login', 'number', 'code', 'number', 'login']) await move('pre', step, 400);
+  expect(closeFilm).not.toHaveBeenCalled();
+  await move('resolving', null);
+  expect(closeFilm).toHaveBeenCalledTimes(1);
 });
 
 it('lets a step finish only once, and tells it when it is leaving', async () => {

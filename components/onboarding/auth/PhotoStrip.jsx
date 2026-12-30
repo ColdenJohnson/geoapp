@@ -1,4 +1,5 @@
-// Real quest photos drifting past, between the slogans and the button.
+// Real quest photos drifting past, between the slogans and the button. glideMs: they come out of the film faster and slow down
+// as its music ends.
 import React, { useContext, useEffect } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -18,9 +19,10 @@ const PHOTOS = [
   require('@/assets/onboarding/login/picnic-selfie-on-the-lawn.jpg'),
 ];
 const MS_PER_PHOTO = 4200;
+const GLIDE_PHOTOS = 2.5; // the extra way
 const FIRST_ONES = 4; // on screen at the start: these arrive one by one
 
-export default function PhotoStrip({ height }) {
+export default function PhotoStrip({ height, glideMs = 0 }) {
   const { active, reduceMotion } = useContext(StepContext);
   const photoWidth = height * 0.75;
   const loop = PHOTOS.length * (photoWidth + space.s2);
@@ -35,7 +37,11 @@ export default function PhotoStrip({ height }) {
     });
     return () => cancelAnimation(x);
   }, [active, reduceMotion, x]);
-  const drift = useAnimatedStyle(() => ({ transform: [{ translateX: -x.value * loop }] }), [loop]);
+  const extra = useSharedValue(0); // in rounds, like x
+  useEffect(() => {
+    if (glideMs && !reduceMotion) extra.value = withTiming(GLIDE_PHOTOS / PHOTOS.length, { duration: glideMs, easing: Easing.out(Easing.quad) });
+  }, [extra, glideMs, reduceMotion]);
+  const drift = useAnimatedStyle(() => ({ transform: [{ translateX: -((x.value + extra.value) % 1) * loop }] }), [loop]);
   return (
     <View style={{ height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="photo-strip">
       <Animated.View style={[styles.row, drift]}>

@@ -1,4 +1,4 @@
-// Dev only: start over as a new user, jump to a step, switch the video, simulate system prompts (SPEC 8.1).
+// Dev only: start over as a new user, jump to a step, simulate system prompts (SPEC 8.1).
 // Opens from the DEV chip, the Expo dev menu ("Onboarding") or sidequest://dev/onboarding?action=...
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, DevSettings, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -7,7 +7,7 @@ import auth from '@react-native-firebase/auth';
 import { registerDevMenuItems } from 'expo-dev-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getSelectedVideoId, VIDEO_IDS } from '@/assets/onboarding/videos';
+import { closeFilm } from '@/components/onboarding/auth/filmSound';
 import Chip from '@/components/ui/Chip';
 import PillButton from '@/components/ui/PillButton';
 import { AuthContext } from '@/hooks/AuthContext';
@@ -37,6 +37,7 @@ async function startOver(skipToLogin) {
   // Reloading while a video player exists crashes the dev client (expo-modules-core frees it after its runtime is gone),
   // so go to a step without one and give it a moment.
   skipToLogin();
+  closeFilm();
   await new Promise((resolve) => { globalThis.setTimeout(resolve, 800); });
   // Both of these write a little (e.g. where to start), so clear once more.
   await AsyncStorage.multiRemove((await AsyncStorage.getAllKeys()).filter((key) => key !== DEV_KEY));
@@ -63,10 +64,6 @@ export default function DevPanel() {
       if (!target) say(`No step “${params.step}”`);
       else if (target.phase !== 'pre' && !user) say('Log in first: this step needs an account.');
       else replayStep(params.step);
-    }
-    if (action === 'video') {
-      if (VIDEO_IDS.includes(params.id)) setDev({ videoId: params.id });
-      else say(`No video “${params.id}”`);
     }
     if (action === 'simulate') setDev({ simulate: params.on === '1', answers: {} });
     if (action === 'reduce-motion') setDev({ reduceMotion: params.on === '1' });
@@ -118,12 +115,6 @@ export default function DevPanel() {
           <Text style={[type.meta, { color: colors.textMuted }]}>{`Now: ${phase}${step ? `, ${step}` : ''}`}</Text>
           <PillButton label="Start over as a new user" onPress={() => run('start-over')} testID="dev-start-over" />
           <PillButton label="Finish onboarding" variant="secondary" onPress={() => run('finish')} testID="dev-finish" />
-          {heading('Video')}
-          <View style={styles.wrap}>
-            {VIDEO_IDS.map((id) => (
-              <Chip key={id} label={id} selected={id === getSelectedVideoId()} onPress={() => setDev({ videoId: id })} />
-            ))}
-          </View>
           {heading('Jump to a step')}
           <View style={styles.wrap}>
             {STEPS.map(({ id }) => (
