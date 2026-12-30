@@ -4,16 +4,24 @@ import { Camera, useCameraDevice, useCameraFormat } from 'react-native-vision-ca
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedProps, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import BlurIconButton, { ON_MEDIA_ICON } from '@/components/camera/BlurIconButton';
 import { PHOTO_ASPECT_RATIO } from '@/components/camera/CapturePreview';
 import { useVolumeShutter } from '@/components/camera/useVolumeShutter';
+import { applyPinch, getZoomRange, getZoomSteps } from '@/components/camera/zoom';
+import ZoomSteps from '@/components/camera/ZoomSteps';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { primary as primaryHaptic, tap as tapHaptic } from '@/lib/haptics';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
+
+// Lets the pinch set the camera's zoom straight from the UI thread (vision-camera's zooming guide).
+Animated.addWhitelistedNativeProps({ zoom: true });
+const AnimatedCamera = Animated.createAnimatedComponent(Camera);
 
 // The camera is always dark (like the system camera) so the white shutter ring and on-photo controls
 // read in both modes. Everything after the capture goes back to the themed canvas.
@@ -23,21 +31,12 @@ const CAMERA_PLACEHOLDER = '#1B1B1D';
 const ON_MEDIA_SCRIM = 'rgba(0,0,0,0.45)';
 const NATIVE_PHOTO_ASPECT_RATIO = 1 / PHOTO_ASPECT_RATIO;
 
-const DEFAULT_LENS = '1x';
-const HALF_LENS = '0.5x';
 const TIMER_OPTIONS = [0, 3, 10];
 const PHOTO_FORMAT_FILTERS = [
   { photoAspectRatio: NATIVE_PHOTO_ASPECT_RATIO },
   { photoResolution: 'max' },
   { videoResolution: 'max' },
 ];
-
-function clamp(value, min, max) {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-  return Math.min(max, Math.max(min, value));
-}
 
 function ensureFileUri(path) {
   if (typeof path !== 'string' || !path) {
@@ -67,7 +66,6 @@ export default function ChallengeCameraStage({
   const fallbackBackDevice = useCameraDevice('back');
   const frontDevice = useCameraDevice('front');
   const [cameraPosition, setCameraPosition] = useState('back');
-  const [lensPreset, setLensPreset] = useState(DEFAULT_LENS);
   const [flashEnabled, setFlashEnabled] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [isTimerExpanded, setIsTimerExpanded] = useState(false);
@@ -80,38 +78,11 @@ export default function ChallengeCameraStage({
   const activeDevice = cameraPosition === 'back' ? backDevice : frontDevice;
   const cameraFormat = useCameraFormat(activeDevice, PHOTO_FORMAT_FILTERS);
 
-  const supportsHalfZoom = useMemo(() => (
-    cameraPosition === 'back' &&
-    !!activeDevice &&
-    Array.isArray(activeDevice.physicalDevices) &&
-    activeDevice.physicalDevices.includes('ultra-wide-angle-camera') &&
-    Number(activeDevice.minZoom) < Number(activeDevice.neutralZoom)
-  ), [activeDevice, cameraPosition]);
-
-  const zoomValues = useMemo(() => {
-    if (!activeDevice) {
-      return { half: 1, normal: 1 };
-    }
-
-    const minZoom = Number.isFinite(activeDevice.minZoom) ? activeDevice.minZoom : 1;
-    const maxZoom = Number.isFinite(activeDevice.maxZoom) ? activeDevice.maxZoom : 1;
-    const normalZoom = clamp(
-      Number.isFinite(activeDevice.neutralZoom) ? activeDevice.neutralZoom : 1,
-      minZoom,
-      maxZoom
-    );
-
-    return {
-      half: clamp(minZoom, minZoom, normalZoom),
-      normal: normalZoom,
-    };
-  }, [activeDevice]);
-
-  const selectedZoom = lensPreset === HALF_LENS && supportsHalfZoom
-    ? zoomValues.half
-    : zoomValues.normal;
-  const currentLensLabel = lensPreset === HALF_LENS && supportsHalfZoom ? HALF_LENS : DEFAULT_LENS;
-  
+  // Relative to the normal lens (see zoom.js), so 1 is right for either camera.
+  const zoom = useSharedValue(1);
+  const { neutral, min: minZoom, max: maxZoom } = getZoomRange(activeDevice);
+  const zoomSteps = useMemo(() => getZoomSteps({ min: minZoom, max: maxZoom }), [minZoom, maxZoom]);
+  const zoomProps = useAnimatedProps(() => ({ zoom: zoom.value * neutral }), [neutral]);
 
   // ponytail: dev-only stand-in for the iOS simulator, which has no camera, so E2E flows can capture.
   const useDevPhoto = __DEV__ && !activeDevice;
@@ -123,16 +94,6 @@ export default function ChallengeCameraStage({
     setIsCameraReady(false);
     setCameraError('');
   }, [activeDevice?.id]);
-
-  useEffect(() => {
-    setLensPreset(DEFAULT_LENS);
-  }, [cameraPosition]);
-
-  useEffect(() => {
-    if (!supportsHalfZoom && lensPreset === HALF_LENS) {
-      setLensPreset(DEFAULT_LENS);
-    }
-  }, [lensPreset, supportsHalfZoom]);
 
   useEffect(() => {
     if (!activeDevice?.hasFlash && flashEnabled) {
@@ -217,117 +178,120 @@ export default function ChallengeCameraStage({
     setCameraPosition((current) => (current === 'back' ? 'front' : 'back'));
   }, [secondaryControlsDisabled]);
 
-  const handleLensToggle = useCallback(() => {
-    if (secondaryControlsDisabled || !supportsHalfZoom) {
-      return;
-    }
+  const handleZoomSelect = useCallback((step) => {
+    zoom.value = step;
+  }, [zoom]);
 
-    setLensPreset((current) => (current === HALF_LENS ? DEFAULT_LENS : HALF_LENS));
-  }, [secondaryControlsDisabled, supportsHalfZoom]);
+  // Off during a countdown or capture, like the buttons, so the photo is what was framed.
+  const pinch = useMemo(() => Gesture.Pinch()
+    .withTestId('camera-pinch')
+    .enabled(!secondaryControlsDisabled)
+    .onChange((event) => {
+      zoom.value = applyPinch(zoom.value, event.scaleChange, minZoom, maxZoom);
+    }), [maxZoom, minZoom, secondaryControlsDisabled, zoom]);
 
   const cameraStatusText = cameraError || (!activeDevice ? 'Preparing camera...' : null);
 
   const isFocused = useVolumeShutter(handleShutterPress);
 
+  // Back to the normal lens on a flip, and when the camera is left (the tab stays mounted).
+  useEffect(() => {
+    zoom.value = 1;
+  }, [cameraPosition, isFocused, zoom]);
+
   return (
     <View style={[styles.stage, { paddingTop: insets.top + space.s2, paddingBottom: insets.bottom + space.s3 }]}>
       {isFocused ? <StatusBar style="light" /> : null}
 
-      <View style={styles.cameraContainer}>
-        {activeDevice ? (
-          <Camera
-            ref={cameraRef}
-            style={styles.camera}
-            device={activeDevice}
-            format={cameraFormat}
-            isActive={isFocused}
-            photo
-            // 'preview' ties the photo to the (portrait-locked) preview. The default 'device' follows
-            // how the phone is physically held, so a sideways phone produced a landscape photo.
-            outputOrientation="preview"
-            zoom={selectedZoom}
-            enableZoomGesture={false}
-            onInitialized={() => setIsCameraReady(true)}
-            onError={(error) => {
-              console.error('Camera preview error', error);
-              setCameraError('Camera unavailable right now.');
-            }}
-          />
-        ) : null}
+      <GestureDetector gesture={pinch}>
+        <View style={styles.cameraContainer} collapsable={false}>
+          {activeDevice ? (
+            <AnimatedCamera
+              ref={cameraRef}
+              style={styles.camera}
+              device={activeDevice}
+              format={cameraFormat}
+              isActive={isFocused}
+              photo
+              // 'preview' ties the photo to the (portrait-locked) preview. The default 'device' follows
+              // how the phone is physically held, so a sideways phone produced a landscape photo.
+              outputOrientation="preview"
+              animatedProps={zoomProps}
+              enableZoomGesture={false}
+              onInitialized={() => setIsCameraReady(true)}
+              onError={(error) => {
+                console.error('Camera preview error', error);
+                setCameraError('Camera unavailable right now.');
+              }}
+            />
+          ) : null}
 
-        {cameraStatusText ? (
-          <View style={styles.cameraStatus}>
-            <Text style={styles.cameraStatusText}>{cameraStatusText}</Text>
-          </View>
-        ) : null}
-
-        {countdownValue !== null && countdownValue > 0 ? (
-          <View style={styles.countdownOverlay} pointerEvents="none">
-            <Text style={styles.countdownText}>{countdownValue}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.cameraControlsOverlay} pointerEvents="box-none">
-          <View style={styles.topControls}>
-            {onClose ? (
-              <BlurIconButton name="xmark" onPress={onClose} accessibilityLabel="Close camera" testID="camera-close" />
-            ) : <View />}
-
-            <View style={styles.topRight}>
-              {isTimerExpanded ? (
-                <View style={styles.timerGroup}>
-                  {TIMER_OPTIONS.map((option) => {
-                    const selected = timerSeconds === option;
-                    return (
-                      <PressableScale
-                        key={option}
-                        testID={`camera-timer-${option}`}
-                        accessibilityState={{ selected }}
-                        onPress={() => {
-                          setTimerSeconds(option);
-                          setIsTimerExpanded(false);
-                        }}
-                        disabled={secondaryControlsDisabled}
-                        style={[styles.timerOption, selected && styles.timerOptionActive]}
-                      >
-                        <Text style={[styles.timerOptionText, selected && { color: colors.accent }]}>
-                          {formatTimerLabel(option)}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-              ) : null}
-              <BlurIconButton
-                testID="camera-timer-toggle"
-                name="timer"
-                active={isTimerExpanded || timerSeconds > 0}
-                onPress={() => setIsTimerExpanded((current) => !current)}
-                disabled={secondaryControlsDisabled}
-                accessibilityLabel="Timer"
-              />
-              <BlurIconButton
-                testID="camera-flash-toggle"
-                name={flashEnabled ? 'bolt.fill' : 'bolt.slash.fill'}
-                active={flashEnabled}
-                onPress={() => setFlashEnabled((current) => !current)}
-                disabled={secondaryControlsDisabled || !activeDevice?.hasFlash}
-                accessibilityLabel="Flash"
-              />
+          {cameraStatusText ? (
+            <View style={styles.cameraStatus}>
+              <Text style={styles.cameraStatusText}>{cameraStatusText}</Text>
             </View>
-          </View>
+          ) : null}
 
-          <PressableScale
-            testID="camera-lens-toggle"
-            onPress={handleLensToggle}
-            disabled={secondaryControlsDisabled || !supportsHalfZoom}
-            accessibilityLabel={`Lens ${currentLensLabel}`}
-            style={[styles.lensPill, (secondaryControlsDisabled || !supportsHalfZoom) && { opacity: 0.4 }]}
-          >
-            <Text style={styles.lensText}>{currentLensLabel}</Text>
-          </PressableScale>
+          {countdownValue !== null && countdownValue > 0 ? (
+            <View style={styles.countdownOverlay} pointerEvents="none">
+              <Text style={styles.countdownText}>{countdownValue}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.cameraControlsOverlay} pointerEvents="box-none">
+            <View style={styles.topControls}>
+              {onClose ? (
+                <BlurIconButton name="xmark" onPress={onClose} accessibilityLabel="Close camera" testID="camera-close" />
+              ) : <View />}
+
+              <View style={styles.topRight}>
+                {isTimerExpanded ? (
+                  <View style={styles.timerGroup}>
+                    {TIMER_OPTIONS.map((option) => {
+                      const selected = timerSeconds === option;
+                      return (
+                        <PressableScale
+                          key={option}
+                          testID={`camera-timer-${option}`}
+                          accessibilityState={{ selected }}
+                          onPress={() => {
+                            setTimerSeconds(option);
+                            setIsTimerExpanded(false);
+                          }}
+                          disabled={secondaryControlsDisabled}
+                          style={[styles.timerOption, selected && styles.timerOptionActive]}
+                        >
+                          <Text style={[styles.timerOptionText, selected && { color: colors.accent }]}>
+                            {formatTimerLabel(option)}
+                          </Text>
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                <BlurIconButton
+                  testID="camera-timer-toggle"
+                  name="timer"
+                  active={isTimerExpanded || timerSeconds > 0}
+                  onPress={() => setIsTimerExpanded((current) => !current)}
+                  disabled={secondaryControlsDisabled}
+                  accessibilityLabel="Timer"
+                />
+                <BlurIconButton
+                  testID="camera-flash-toggle"
+                  name={flashEnabled ? 'bolt.fill' : 'bolt.slash.fill'}
+                  active={flashEnabled}
+                  onPress={() => setFlashEnabled((current) => !current)}
+                  disabled={secondaryControlsDisabled || !activeDevice?.hasFlash}
+                  accessibilityLabel="Flash"
+                />
+              </View>
+            </View>
+
+            <ZoomSteps zoom={zoom} steps={zoomSteps} disabled={secondaryControlsDisabled} onSelect={handleZoomSelect} />
+          </View>
         </View>
-      </View>
+      </GestureDetector>
 
       <View style={styles.controls}>
         {hint || (promptText ? (
@@ -409,16 +373,6 @@ const styles = StyleSheet.create({
     timerOption: { minWidth: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2 },
     timerOptionActive: { backgroundColor: 'rgba(255,255,255,0.14)' },
     timerOptionText: { ...type.label, color: ON_MEDIA_ICON },
-    lensPill: {
-      height: 34,
-      minWidth: 52,
-      borderRadius: 17,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: space.s3,
-      backgroundColor: ON_MEDIA_SCRIM,
-    },
-    lensText: { ...type.label, color: ON_MEDIA_ICON },
     controls: { flex: 1, justifyContent: 'center', gap: space.s3, paddingHorizontal: space.s5 },
     promptText: { ...type.title, color: ON_MEDIA_ICON, textAlign: 'center' },
     shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
