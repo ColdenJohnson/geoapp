@@ -39,7 +39,13 @@ env:
     timeout: 10000
 - tapOn:
     id: "phone-number-input"
-- inputText: "6505553434"
+- inputText: "650"
+- inputText: "555"
+- inputText: "3434"
+# Typing this fast sometimes scrambles the digits. Never send a code to another number: it could be someone's.
+- assertVisible:
+    id: "phone-number-input"
+    text: ".*650.*555.*3434"
 - tapOn:
     id: "number-next"
 # The code field is focused by itself and confirms at 6 digits.
