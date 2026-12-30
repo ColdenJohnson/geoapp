@@ -94,6 +94,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
   const { picks, toggle, add, setAll, preselect } = usePicks();
   const touched = useRef(false);
   const alive = useRef(true);
+  const scroll = useRef(null);
   const uid = me.uid;
   const withContacts = ['full', 'limited'].includes(flow.get('contacts'));
 
@@ -150,6 +151,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
     setCodeOpen(false);
     if (became === 'requested') setRequested(inviter);
     else setInvitedBy((now) => merge(now, [{ ...inviter, byCode: true }]));
+    scroll.current?.scrollTo({ y: 0 }); // the code link is below everyone, the new friend above
     refreshFriends({ force: true });
   };
   const handleUndo = async (person) => {
@@ -214,6 +216,7 @@ export default function AddFriendsStep({ onNext, onViewed, flow, active }) {
   return (
     <StepScreen
       testID="step-add_friends"
+      scrollRef={scroll}
       heading={nobody && !invitedBy.length ? 'You’re early' : 'Add your friends'}
       accentWord={nobody && !invitedBy.length ? 'early' : 'friends'}
       sub={sub}

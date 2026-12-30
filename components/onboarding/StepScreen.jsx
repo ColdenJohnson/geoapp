@@ -17,7 +17,7 @@ const LATEST = 560; // everything has landed within 900 ms
 
 // list: FlatList props, for a long list under `children`. The heading scrolls away with it.
 export default function StepScreen({
-  heading, accentWord, sub, onBack, align = 'left', footer, keyboard = false, list, testID, children,
+  heading, accentWord, sub, onBack, align = 'left', footer, keyboard = false, list, scrollRef, testID, children,
 }) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
@@ -59,7 +59,7 @@ export default function StepScreen({
       <View style={styles.bar}>
         {onBack ? <IconButton name="chevron.left" accessibilityLabel="Go back" onPress={onBack} testID="onb-back" /> : null}
       </View>
-      {list ? <FlatList {...scroll} {...list} ListHeaderComponent={<View>{content}</View>} /> : <ScrollView {...scroll}>{content}</ScrollView>}
+      {list ? <FlatList {...scroll} {...list} ListHeaderComponent={<View>{content}</View>} /> : <ScrollView ref={scrollRef} {...scroll}>{content}</ScrollView>}
       {footer ? (
         <Arrive delay={after(2)} rise={12} duration={260} style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.s4) }]}>
           {footer}

@@ -1,5 +1,6 @@
 /* eslint-env jest */
 import React from 'react';
+import { ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AuthContext } from '@/hooks/AuthContext';
 import AddFriendsStep from '../../steps/AddFriendsStep';
@@ -223,11 +224,13 @@ describe('add friends', () => {
     suggest([]);
     claimInvite.mockResolvedValue({ ok: true, data: { status: 'friends', inviter: { uid: 'sam', display_name: 'Sam Lee', handle: 'sam' } } });
     await show(AddFriendsStep);
+    const scrollTo = jest.spyOn(screen.UNSAFE_getByType(ScrollView).instance, 'scrollTo');
     await press('have-code');
     fireEvent.changeText(screen.getByTestId('invite-code-input'), 'K7M 2P9X');
     await wait(0);
     expect(claimInvite).toHaveBeenCalledWith('k7m2p9x', 'code');
     expect(screen.getByText('You and Sam are friends now.')).toBeTruthy();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0 }); // it is above the people, the code link below
     await press('add-friends-next');
     expect(onNext.mock.calls).toEqual([['added', { added: 0 }]]);
   });
