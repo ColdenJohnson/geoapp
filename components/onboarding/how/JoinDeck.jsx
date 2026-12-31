@@ -82,8 +82,8 @@ export default function JoinDeck({ width, height, active, onDone, reduceMotion }
   const gone = useSharedValue(0);
   const enter = useSharedValue(reduceMotion ? 1 : 0);
   const touched = useSharedValue(false);
-  const cardHeight = Math.min(height - 36, width * 0.94);
-  const cardWidth = Math.min(width * 0.74, cardHeight * 0.8);
+  const cardHeight = Math.min(height - 24, width * 1.04);
+  const cardWidth = Math.min(width * 0.82, cardHeight * 0.8);
 
   useEffect(() => {
     enter.value = withSpring(1, { damping: 16, stiffness: 170 });

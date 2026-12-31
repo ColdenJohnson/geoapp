@@ -1,4 +1,4 @@
-// How many friends were invited, up to five: a line with a place for each. The next place breathes; an invited friend's photo pops
+// How many friends were invited, up to three: a line with a place for each. The next place breathes; an invited friend's photo pops
 // into it and the line grows up to there.
 import React, { useContext, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -15,7 +15,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { heavy, outExpo, pop, success } from '@/lib/onboarding/feel';
 import { displayFonts } from '@/theme/typography';
 
-export const PLACES = 5;
+export const PLACES = 3;
 const SIZE = 54;
 
 // The photo of a friend who joined, else the one in the user's contacts. We don't always know who it was.

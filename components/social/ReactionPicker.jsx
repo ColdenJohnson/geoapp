@@ -26,6 +26,8 @@ import { REACTION_EMOJIS } from '@/lib/social';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
+const HINT = 48; // height of the line that says how to get one
+
 export default function ReactionPicker({ visible, selected = null, onSelect, onClose }) {
   const colors = usePalette();
   const router = useRouter();
@@ -51,7 +53,7 @@ export default function ReactionPicker({ visible, selected = null, onSelect, onC
       <View style={[styles.backdrop, { backgroundColor: colors.scrim }]}>
         {/* Next to the card, not around it: VoiceOver would read everything inside as one button. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" testID="reaction-picker" />
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface }, hint && styles.cardWithHint]}>
           <View style={styles.grid}>
             {usable.map((emoji) => {
               const active = emoji === selected;
@@ -97,27 +99,22 @@ export default function ReactionPicker({ visible, selected = null, onSelect, onC
                   );
                 })}
               </View>
-              {/* Always there, so nothing moves under the finger when a hint shows. */}
-              <View style={styles.hint} accessibilityLiveRegion="polite" testID="reaction-hint">
-                {hint ? (
-                  <>
-                    <View style={styles.hintText}>
-                      <Text style={[type.label, { color: colors.text }]} numberOfLines={1}>{hint.title}</Text>
-                      <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{hint.detail}</Text>
-                    </View>
-                    {hintItem.kind === 'invite' ? (
-                      <PillButton
-                        label="Invite"
-                        size="sm"
-                        onPress={() => { onClose?.(); router.push('/friends'); }}
-                        testID="reaction-invite"
-                      />
-                    ) : null}
-                  </>
-                ) : (
-                  <Text style={[type.meta, styles.hintIdle, { color: colors.textMuted }]}>Tap a locked one to see how to get it</Text>
-                )}
-              </View>
+              {hint ? (
+                <View style={styles.hint} accessibilityLiveRegion="polite" testID="reaction-hint">
+                  <View style={styles.hintText}>
+                    <Text style={[type.label, { color: colors.text }]} numberOfLines={1}>{hint.title}</Text>
+                    <Text style={[type.meta, { color: colors.textMuted }]} numberOfLines={1}>{hint.detail}</Text>
+                  </View>
+                  {hintItem.kind === 'invite' ? (
+                    <PillButton
+                      label="Invite"
+                      size="sm"
+                      onPress={() => { onClose?.(); router.push('/friends'); }}
+                      testID="reaction-invite"
+                    />
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -129,6 +126,7 @@ export default function ReactionPicker({ visible, selected = null, onSelect, onC
 const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s4 },
   card: { padding: space.s2, width: '100%', maxWidth: 336, borderRadius: radii.card },
+  cardWithHint: { marginBottom: -(HINT + space.s1) }, // the card grows at the bottom only, so nothing moves under the finger
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s1 },
   // Six in a row, also on the smallest iPhone.
   option: { width: 48, height: 48, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
@@ -137,7 +135,6 @@ const styles = StyleSheet.create({
   lockedOption: { width: 40, height: 40, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
   lockedEmoji: { fontSize: 22, opacity: 0.4 },
   lock: { position: 'absolute', right: 1, bottom: 1, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 48, paddingHorizontal: space.s3, marginTop: space.s1 },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: HINT, paddingHorizontal: space.s3, marginTop: space.s1 },
   hintText: { flex: 1 },
-  hintIdle: { flex: 1, textAlign: 'center' },
 });

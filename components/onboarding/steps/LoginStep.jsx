@@ -1,4 +1,4 @@
-// The sign-up page. The film's last picture turns into the phone button, and above it our words come in with the notes of its music.
+// The sign-up page. The film's last picture turns into the phone button, and above it our slogans loop, in time with its music.
 // Phone first, Apple second, a small email login. Signing in moves the flow on through the auth listener.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -11,15 +11,15 @@ import Afterglow from '@/components/onboarding/auth/Afterglow';
 import { signInWithApple } from '@/components/onboarding/auth/appleSignIn';
 import EmailSheet from '@/components/onboarding/auth/EmailSheet';
 import { errorText, isOffline, OFFLINE } from '@/components/onboarding/auth/errors';
-import { momentsAfter, musicAfter, takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
+import { musicAfter, nextBeat, takeFilmEnd } from '@/components/onboarding/auth/filmEnd';
 import { closeFilm } from '@/components/onboarding/auth/filmSound';
 import FilmToButton from '@/components/onboarding/auth/FilmToButton';
 import FormStatus from '@/components/onboarding/auth/FormStatus';
 import Legal from '@/components/onboarding/auth/Legal';
+import ReplayButton from '@/components/onboarding/auth/ReplayButton';
 import { callingCode, deviceCountry, flag } from '@/components/onboarding/auth/phoneNumber';
 import RingButton, { RING_EDGE } from '@/components/onboarding/RingButton';
-import Slogans, { LINE_COUNT } from '@/components/onboarding/Slogans';
-import IconButton from '@/components/ui/IconButton';
+import Slogans, { BEAT_MS } from '@/components/onboarding/Slogans';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
@@ -28,7 +28,6 @@ import { heavy, motion, outExpo, pop } from '@/lib/onboarding/feel';
 import { radii, space } from '@/theme/tokens';
 import { displayFonts, type } from '@/theme/typography';
 
-const LINE_EVERY_MS = 160; // without the film
 const NO_BUTTON_MS = 1000; // the film's last picture must not stay if the button is never measured
 const FORM_IN_MS = 420;
 const MIN_SLOGANS = 180;
@@ -39,7 +38,7 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
   const { width } = useWindowDimensions();
   const [film, setFilm] = useState(() => (reduceMotion ? null : takeFilmEnd()));
   const [musicMs] = useState(film ? musicAfter(film.cues) : 0);
-  const [lineTimes] = useState(() => (film ? momentsAfter(film.cues, LINE_COUNT) : Array.from({ length: LINE_COUNT }, (_, i) => Date.now() + (i + 1) * LINE_EVERY_MS)));
+  const [slogansAt, setSlogansAt] = useState(film ? null : Date.now); // null until the film has landed
   const [target, setTarget] = useState(null);
   const [room, setRoom] = useState(0); // height for the slogans
   const [formShown, setFormShown] = useState(false);
@@ -61,11 +60,15 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
   }, [formShown, reduceMotion, shown]);
 
   const showForm = useCallback(() => setFormShown(true), []);
+  const endFilm = useCallback(() => {
+    setFilm(null);
+    setSlogansAt(nextBeat(BEAT_MS));
+  }, []);
   const handleLanded = useCallback(() => {
     heavy();
-    setFilm(null);
+    endFilm();
     bump.value = withSequence(withTiming(1.04, { duration: 70 }), withSpring(1, pop));
-  }, [bump]);
+  }, [bump, endFilm]);
   const measureButton = () => {
     if (!film || target) return;
     phoneButton.current?.measureInWindow((x, y, w, h) => { if (w) setTarget({ x, y, width: w, height: h }); });
@@ -74,9 +77,9 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
   const isStuck = Boolean(film) && !target;
   useEffect(() => {
     if (!isStuck) return undefined;
-    const timer = globalThis.setTimeout(() => setFilm(null), NO_BUTTON_MS);
+    const timer = globalThis.setTimeout(endFilm, NO_BUTTON_MS);
     return () => globalThis.clearTimeout(timer);
-  }, [isStuck]);
+  }, [endFilm, isStuck]);
 
   const replay = () => { closeFilm(); onBack(); };
   const choosePhone = () => onNext('phone');
@@ -112,10 +115,10 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
       >
         <Animated.View style={[styles.bar, form]}>
           {/* Not under the number sheet, whose back button would sit right below it. */}
-          {active ? <IconButton name="arrow.counterclockwise" accessibilityLabel="Replay the video" onPress={replay} disabled={appleBusy} testID="login-replay" /> : null}
+          {active ? <ReplayButton onPress={replay} disabled={appleBusy} testID="login-replay" /> : null}
         </Animated.View>
         <View style={styles.slogans} onLayout={(event) => setRoom(event.nativeEvent.layout.height)}>
-          {room ? <Slogans times={lineTimes} width={width - space.s5 * 2} height={room - space.s5 * 2} /> : null}
+          {room ? <Slogans startAt={slogansAt} paused={emailOpen} width={width - space.s5 * 2} height={room - space.s5} /> : null}
         </View>
         <Animated.View style={form}>
           <Animated.View ref={phoneButton} collapsable={false} onLayout={measureButton} style={landing}>

@@ -121,7 +121,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
         </View>
       )}
     >
-      <View style={[styles.top, isShort && styles.topShort]}>
+      <View style={styles.top}>
         <Text style={[type.label, { color: colors.textMuted }]}>How it works</Text>
         <View style={styles.dots} accessibilityElementsHidden>
           {CARDS.map((item, i) => <Dot key={item.heading} isOn={i === index} reduceMotion={reduceMotion} />)}
@@ -155,15 +155,14 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
 }
 
 const styles = StyleSheet.create({
-  top: { alignItems: 'center', gap: space.s2 },
+  top: { alignItems: 'center', gap: space.s2, marginTop: -(space.s6 + space.s4) }, // takes back StepScreen's space, for the cards,
   dots: { flexDirection: 'row', gap: 6 },
   dot: { height: 6, borderRadius: 3 },
   title: { marginTop: space.s4, justifyContent: 'center' }, // always two lines tall, so the stage keeps its size
-  stage: { flex: 1, minHeight: 260, marginTop: space.s5 },
+  stage: { flex: 1, minHeight: 260, marginTop: space.s5, marginHorizontal: -space.s2 },
   line: { minHeight: 48, marginTop: space.s5, alignItems: 'center', justifyContent: 'center' },
   lineText: { textAlign: 'center' },
-  // The first and last also take back StepScreen's space around the content.
-  topShort: { marginTop: -space.s6 },
+  // The last also takes back StepScreen's space around the content.
   closer: { marginTop: space.s1 },
   stageShort: { minHeight: 220, marginTop: space.s2 },
   lineShort: { marginTop: space.s2, marginBottom: -space.s6 },

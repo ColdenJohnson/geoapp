@@ -22,7 +22,7 @@ jest.mock('@/lib/onboarding/feel', () => ({ ...jest.requireActual('@/lib/onboard
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
 
 const { playCue } = require('@/lib/onboarding/feel');
-const { momentsAfter, takeFilmEnd } = require('../filmEnd');
+const { nextBeat, takeFilmEnd } = require('../filmEnd');
 const { closeFilm } = require('../filmSound');
 const VideoStep = require('@/components/onboarding/steps/VideoStep').default;
 
@@ -150,16 +150,16 @@ it('starts over from the replay button: picture, sound and haptics', async () =>
   expect(onNext).toHaveBeenCalledTimes(1);
 });
 
-it('gives the login page the notes of the music, by where the film really was', async () => {
-  const cues = { ...VIDEO.cues, handoverMs: 1000, tail: { startMs: 900, durationMs: 5000, accentsMs: [1200, 2000, 3100] } };
+it('gives the login page the beats of the music, by where the film really was', async () => {
   render(element());
-  film().currentTime = 1.05;
+  film().currentTime = 1.15;
   act(() => { film().emit('playToEnd'); });
   const now = Date.now();
-  expect(momentsAfter(cues, 3).map((time) => time - now)).toEqual([150, 950, 2050]);
-  delete cues.tail.accentsMs; // spread over the first half
-  const even = momentsAfter(cues, 2).map((time) => time - now + 1050);
-  expect(even).toEqual([2225, 3450]);
+  expect(nextBeat(500) - now).toBeCloseTo(350); // 1500 in the film
+  await pass(400);
+  expect(nextBeat(500) - now).toBeCloseTo(350); // 50 ms late still counts
+  await pass(100);
+  expect(nextBeat(500) - now).toBeCloseTo(850);
 });
 
 it('waits for the Reduce Motion setting', async () => {
@@ -273,9 +273,8 @@ describe('the sound', () => {
     await at(startMs + 5);
     tail().currentTime = (HANDOVER - startMs - 120) / 1000; // 120 ms behind
     await at(HANDOVER);
-    const [first] = momentsAfter(VIDEO.cues, 6);
-    const off = first - Date.now() - (VIDEO.cues.tail.accentsMs[0] - HANDOVER + 120);
-    expect(Math.abs(off)).toBeLessThanOrEqual(20); // read on a frame, up to 20 ms ago
+    const off = (nextBeat(1000) - Date.now() + HANDOVER - 120) % 1000; // of the music's own time
+    expect(Math.min(Math.abs(off), 1000 - Math.abs(off))).toBeLessThanOrEqual(20); // read on a frame, up to 20 ms ago
   });
 
   it('never releases the film while its picture shows', async () => {

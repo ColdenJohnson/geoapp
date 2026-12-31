@@ -336,14 +336,14 @@ describe('invite', () => {
   it('texts the tapped contact and fills a place', async () => {
     await show(InviteStep);
     expect(screen.queryByText(/Invite three|Your code|They’ll get|down for a side quest/)).toBeNull();
-    expect(screen.getByText('0 of 5 invited')).toBeTruthy();
+    expect(screen.getByText('0 of 3 invited')).toBeTruthy();
     await press('contact-1');
     expect(sendInvite).toHaveBeenCalledWith('sms', expect.objectContaining({ phone: ana.phones[0] }));
-    expect(screen.getByText('1 of 5 invited')).toBeTruthy();
+    expect(screen.getByText('1 of 3 invited')).toBeTruthy();
     expect(screen.getByLabelText('Ana Lima, invited')).toBeTruthy();
     await press('invite-send');
     expect(sendInvite).toHaveBeenLastCalledWith('share', expect.objectContaining({ url: 'https://newside.quest/invite/k7m2p9x', phone: undefined }));
-    expect(screen.getByText('2 of 5 invited')).toBeTruthy();
+    expect(screen.getByText('2 of 3 invited')).toBeTruthy();
     await press('invite-next');
     expect(onNext.mock.calls).toEqual([['invited', { opened: 2, channel: 'sms' }]]);
   });
@@ -352,7 +352,7 @@ describe('invite', () => {
     sendInvite.mockResolvedValue('cancelled');
     await show(InviteStep);
     await press('contact-1');
-    expect(screen.getByText('0 of 5 invited')).toBeTruthy();
+    expect(screen.getByText('0 of 3 invited')).toBeTruthy();
     expect(screen.getByTestId('invite-skip')).toBeTruthy();
   });
 
@@ -432,7 +432,11 @@ describe('invite', () => {
   it('shows friends who joined, and keeps the places of invites sent before the app was closed', async () => {
     getMyInvite.mockResolvedValue({ ok: true, data: { code: 'k7m2p9x', url: 'https://newside.quest/invite/k7m2p9x', sent: 3, joined: [{ uid: 'sam', display_name: 'Sam Lee', photo_url: 'https://x.test/sam.jpg' }] } });
     await show(InviteStep);
-    expect(screen.getByText('3 of 5 invited')).toBeTruthy();
+    expect(screen.getByText('3 of 3 invited')).toBeTruthy();
+    expect(within(screen.getByTestId('invite-progress')).queryByText('3')).toBeNull();
+    await press('invite-send');
+    expect(screen.getByText('4 invited')).toBeTruthy();
+    expect(screen.getByLabelText('3 of 3 invited')).toBeTruthy(); // the line is full
     expect(screen.UNSAFE_getAllByType(Image).map((image) => image.props.source?.uri)).toContain('https://x.test/sam.jpg');
   });
 });

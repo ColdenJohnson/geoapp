@@ -59,6 +59,7 @@ describe('ReactionPicker', () => {
       const { getByTestId, queryByTestId, getByText } = render(<ReactionPicker visible onSelect={onSelect} onClose={onClose} />);
       expect(queryByTestId('reaction-option-🎉')).toBeNull();
 
+      expect(queryByTestId('reaction-hint')).toBeNull();
       fireEvent.press(getByTestId('reaction-locked-👑'));
       expect(getByText('Earn Epic Quest')).toBeTruthy();
       expect(getByText('Reach 1500 global ELO · 1040/1500')).toBeTruthy();

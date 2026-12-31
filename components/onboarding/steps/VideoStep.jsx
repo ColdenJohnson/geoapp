@@ -7,9 +7,11 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { VIDEO } from '@/assets/onboarding/videos';
+import { BAR } from '@/components/onboarding/BackButton';
 import { createCuePlayer } from '@/components/onboarding/auth/cuePlayer';
 import { handoverOf, setFilmEnd } from '@/components/onboarding/auth/filmEnd';
 import { closeFilm, detachFilm, handOver, muteFilm, openFilm, pauseFilm, playFilm, tailLateMs } from '@/components/onboarding/auth/filmSound';
+import ReplayButton from '@/components/onboarding/auth/ReplayButton';
 import RingButton from '@/components/onboarding/RingButton';
 import WordsIn from '@/components/onboarding/WordsIn';
 import BlurPill from '@/components/ui/BlurPill';
@@ -47,16 +49,23 @@ function useForeground() {
   return on;
 }
 
-function Control({ shown = true, children, ...rest }) {
+// Fades in and out.
+function Shown({ shown, style, children }) {
   const opacity = useSharedValue(shown ? 1 : 0);
   useEffect(() => { opacity.value = withTiming(shown ? 1 : 0, { duration: 150 }); }, [opacity, shown]);
   const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
-    <Animated.View style={animated} pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown}>
+    <Animated.View style={[style, animated]} pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown}>{children}</Animated.View>
+  );
+}
+
+function Control({ shown, children, ...rest }) {
+  return (
+    <Shown shown={shown}>
       <PressableScale hitSlop={8} {...rest}>
         <BlurPill style={styles.control}>{children}</BlurPill>
       </PressableScale>
-    </Animated.View>
+    </Shown>
   );
 }
 
@@ -179,15 +188,15 @@ function Film({ video, active, onNext, onReplay }) {
         accessible={false}
         testID="video-tap"
       />
+      <Shown shown={canSkip && started && !atEnd} style={[styles.replay, { top: insets.top }]}>
+        <ReplayButton onPress={replay} testID="video-replay" />
+      </Shown>
       <View pointerEvents="box-none" style={[styles.controls, { bottom: Math.max(insets.bottom, space.s4) + space.s2 }]}>
         <Control shown={canSkip && !atEnd} accessibilityLabel="Skip video" onPress={() => leave('skipped')} testID="video-skip">
           <View style={styles.skip}>
             <Animated.Text style={[type.label, { color: colors.text }]}>Skip</Animated.Text>
             <IconSymbol name="chevron.right" size={12} color={colors.text} />
           </View>
-        </Control>
-        <Control shown={canSkip && started && !atEnd} accessibilityLabel="Replay video" onPress={replay} testID="video-replay">
-          <IconSymbol name="arrow.counterclockwise" size={20} color={colors.text} />
         </Control>
         <Control shown={started && !atEnd} accessibilityLabel={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} testID="video-mute">
           <IconSymbol name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={20} color={colors.text} />
@@ -238,6 +247,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   poster: { position: 'absolute', width: '100%', height: '100%' },
   controls: { position: 'absolute', left: space.s5, right: space.s5, flexDirection: 'row', justifyContent: 'flex-end', gap: space.s2 }, // right: some films have words on the left
+  replay: { position: 'absolute', left: space.s5, height: BAR, justifyContent: 'center' }, // where the login page has it
   control: { minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   skip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s5 },
   still: { flex: 1, justifyContent: 'space-between', paddingHorizontal: space.s6 },
