@@ -12,6 +12,7 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
+import { countPhotoLoad } from '@/lib/photoLoads';
 
 export function gridImageUrl(photo) {
   return photo?.thumb_url || photo?.file_url || null;
@@ -51,6 +52,7 @@ export default function PhotoTile({ photo, width, height, onPress }) {
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
+          onLoad={countPhotoLoad}
           recyclingKey={photo?._id ? String(photo._id) : photo?.file_url}
           transition={120}
         />

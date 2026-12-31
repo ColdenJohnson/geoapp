@@ -17,6 +17,16 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
 - **Privacy:** the owner chose to submit 1.3.6 with the policy and App Privacy answers unchanged. Neither mentions phone numbers or contacts; the answers also leave out photos, comments and usage data, and list the user ID as not linked.
 - **Try by hand on a phone:** double tap on a feed photo, taking a daily photo from a locked card, and the unlock animation. The simulator couldn't check these.
 
+## Later, when we grow (decided 2026-12-31)
+The numbers to watch are on the dashboard's Costs tab.
+- **Move photos to Cloudflare R2.** Not now: photos cost about $0.
+  - **Build it** when photo downloads pass **70 GB in any 30 days** (about 390 monthly users), or before a campaign expected to add 300+ users.
+  - **Switch it on** at **100 GB in 30 days**, or when photos cost more than $5 a month. It pays for itself from about 800 monthly users.
+  - Design: a small Worker that fills R2 from Firebase on first request; the backend swaps the address in its replies, so saved links and old builds keep working. Delete from Firebase first, then R2. The owner adds the R2 subscription and the $5 Workers plan.
+- **Redis (shared memory for several servers).** Not now: the quest list's 60-second copy lives in each server's own memory (`QUEST_LIST_COPY_MS` in `geoapp_backend/utils/questList.js`), which works the same with one or two servers, for free.
+  - **Reconsider** when any two are true: five or more servers running steadily; shared data still causing over 30% of database work; or limits that must be exact across servers.
+  - First choice then: Upstash, free up to 500k commands a month.
+
 ## Product / design
 - **Vote screen layout redesign.** Layout mockups are in `docs/vote-mockups/`; pick a direction. Photos must stay 3:4.
 - **Bigger UI redesign pass** across the feed, vote and quest screens. The current pass kept the existing look but made it cleaner.

@@ -15,6 +15,7 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { COPY, FIRST_QUEST_COVER } from '@/lib/firstQuest/guide';
+import { countPhotoLoad } from '@/lib/photoLoads';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -71,6 +72,7 @@ export default function QuestCardFace({
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
+            onLoad={countPhotoLoad}
             recyclingKey={pinId}
             transition={120}
           />
