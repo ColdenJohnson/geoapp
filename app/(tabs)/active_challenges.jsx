@@ -36,6 +36,7 @@ import { DailyPromptTab } from '@/components/dailyPrompt/DailyPromptTab';
 import { Toast, useToast } from '@/components/ui/Toast';
 import FriendPickerSheet from '@/components/challenge/FriendPickerSheet';
 import QuestCardFace from '@/components/quests/QuestCardFace';
+import { makeDailyWithToast } from '@/components/quests/makeDaily';
 import QuestOptionsPopup from '@/components/quests/QuestOptionsPopup';
 import QuestHeader from '@/components/quests/QuestHeader';
 import SwipeBadges from '@/components/quests/SwipeBadges';
@@ -855,6 +856,7 @@ export default function ActiveChallengesScreen() {
     else if (actionId === 'join') beginUploadForChallenge(challenge);
     else if (actionId === 'view_photos') handleViewPhotos(challenge);
     else if (actionId === 'report') handleReportChallenge(challenge);
+    else if (actionId === 'daily') makeDailyWithToast(challenge.pinId, showToast);
   }, [
     beginUploadForChallenge,
     challengeOptions,
@@ -862,6 +864,7 @@ export default function ActiveChallengesScreen() {
     handleReportChallenge,
     handleShareChallenge,
     handleViewPhotos,
+    showToast,
     toggleChallengeSavedState,
   ]);
 
@@ -1223,6 +1226,7 @@ export default function ActiveChallengesScreen() {
               challenge={challengeOptions.challenge}
               // The quest report goes against its cover photo: not yours to report.
               canReport={!ownHandle || challengeOptions.challenge.featuredPhotoHandle !== `@${ownHandle}`}
+              canMakeDaily={showAdminQuestTools}
               onAction={handleOptionAction}
               onClose={closeChallengeOptions}
             />

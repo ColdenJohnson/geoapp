@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ActivityRow from '@/components/activity/ActivityRow';
+import ReactorsSheet from '@/components/activity/ReactorsSheet';
 import { openActivityItem } from '@/components/activity/openActivityItem';
 import Card from '@/components/ui/Card';
 import ScreenHeader from '@/components/ui/ScreenHeader';
@@ -28,6 +29,7 @@ export default function ActivityScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [resolved, setResolved] = useState({}); // item id -> 'accepted' | 'declined'
   const [busyId, setBusyId] = useState(null);
+  const [reactionsOf, setReactionsOf] = useState(null); // the grouped reactions row whose list is open
   const loadingMoreRef = useRef(false);
 
   const loadFirstPage = useCallback(async () => {
@@ -95,7 +97,7 @@ export default function ActivityScreen() {
         item={item}
         resolved={resolved[item.id] || null}
         busy={busyId === item.id}
-        onPress={() => openActivityItem(router, item)}
+        onPress={() => (item.type === 'reactions' ? setReactionsOf(item) : openActivityItem(router, item))}
         onAccept={() => answerRequest(item, true)}
         onDecline={() => answerRequest(item, false)}
       />
@@ -126,6 +128,7 @@ export default function ActivityScreen() {
         contentContainerStyle={{ paddingHorizontal: space.s5, paddingTop: space.s2, paddingBottom: insets.bottom + space.s6 }}
         showsVerticalScrollIndicator={false}
       />
+      <ReactorsSheet item={reactionsOf} onClose={() => setReactionsOf(null)} />
     </View>
   );
 }

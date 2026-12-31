@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, V
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 
+import AheadPopup from '@/components/dailyPrompt/AheadPopup';
 import Avatar from '@/components/friends/Avatar';
 import Card from '@/components/ui/Card';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -20,6 +21,7 @@ export function DailyPromptTab({ bottomInset = 0 }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { height: windowHeight } = useWindowDimensions();
   const isFocused = useIsFocused();
+  const { user } = useContext(AuthContext);
   const state = useDailyPromptState(); // shared with the "new daily" dots; submits and votes refresh it
   const todayId = state?.today?.challengeId;
 
@@ -65,6 +67,7 @@ export function DailyPromptTab({ bottomInset = 0 }) {
       contentContainerStyle={[styles.container, { paddingBottom: bottomInset + space.s4 }]}
       showsVerticalScrollIndicator={false}
     >
+      <AheadPopup uid={user?.uid} today={today} focused={isFocused} onGoAgain={openToday} />
       {today ? (
         <DayCard eyebrow="Today" prompt={today.prompt} creator={today.creator} onPress={openToday} disabled={today.viewerHasSubmitted} styles={styles}>
           {today.viewerHasSubmitted ? (

@@ -2,7 +2,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 
-jest.mock('@/lib/api', () => ({ fetchSavedQuests: jest.fn() }));
+jest.mock('@/lib/api', () => ({ fetchSavedQuests: jest.fn(), makeQuestDaily: jest.fn() }));
 jest.mock('@/lib/pinChallengeCache', () => ({ readPinCommentsCache: jest.fn() }));
 jest.mock('@/lib/photoCommentRanking', () => ({ getTopRankedPhotoComment: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn() }));
@@ -30,6 +30,25 @@ describe('QuestOptionsPopup', () => {
       fireEvent.press(getByTestId(`quest-options-${id}`));
       expect(onAction).toHaveBeenLastCalledWith(id);
     }
+  });
+
+  it('offers Daily only to admins, and the toast tells how it went', async () => {
+    const onAction = jest.fn();
+    const popup = (extra) => <QuestOptionsPopup challenge={challenge} onAction={onAction} onClose={jest.fn()} {...extra} />;
+    const { queryByTestId, getByTestId, rerender } = render(popup());
+    expect(queryByTestId('quest-options-daily')).toBeNull();
+    rerender(popup({ canMakeDaily: true }));
+    fireEvent.press(getByTestId('quest-options-daily'));
+    expect(onAction).toHaveBeenLastCalledWith('daily');
+
+    const { makeQuestDaily } = require('@/lib/api');
+    const { makeDailyWithToast } = require('@/components/quests/makeDaily');
+    const toast = jest.fn();
+    makeQuestDaily.mockResolvedValueOnce({ success: true, position: 4 });
+    await makeDailyWithToast('q1', toast);
+    makeQuestDaily.mockResolvedValueOnce({ success: false, error: 'Already in the daily queue' });
+    await makeDailyWithToast('q1', toast);
+    expect(toast.mock.calls.map(([text]) => text)).toEqual(['In the daily queue, number 4', 'Already in the daily queue']);
   });
 
   it('closes from the backdrop', () => {

@@ -133,3 +133,33 @@ describe('DailyPromptTab', () => {
     expect(screen.queryByTestId('daily-creator')).toBeNull();
   });
 });
+
+describe('did it before it was the daily', () => {
+  const open = async () => {
+    const screen = render(<App open />);
+    await waitFor(() => expect(screen.getByText('Best shadow')).toBeTruthy());
+    await act(async () => {});
+    return screen;
+  };
+
+  it('says so on opening Daily, and Go again starts the camera', async () => {
+    respond({ today: today({ viewerDidBefore: true }) });
+    const screen = await open();
+    expect(screen.getByText('Look at you, ahead of the game.')).toBeTruthy();
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('daily_ahead_seen_v1:me', 'c1');
+    fireEvent.press(screen.getByTestId('daily-ahead-go'));
+    expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/daily_prompt_submit' }));
+    expect(screen.queryByTestId('daily-ahead')).toBeNull();
+  });
+
+  it('only once per quest', async () => {
+    AsyncStorage.getItem.mockImplementation(async (key) => (key.startsWith('daily_ahead') ? 'c1' : null));
+    respond({ today: today({ viewerDidBefore: true }) });
+    expect((await open()).queryByTestId('daily-ahead')).toBeNull();
+  });
+
+  it('not for someone new to it, or on a backend without the field', async () => {
+    respond({ today: today() });
+    expect((await open()).queryByTestId('daily-ahead')).toBeNull();
+  });
+});

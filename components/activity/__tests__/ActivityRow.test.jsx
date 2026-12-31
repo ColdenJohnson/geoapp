@@ -16,6 +16,18 @@ describe('ActivityRow', () => {
     expect(UNSAFE_getAllByType(Image).some((img) => img.props.source?.uri === 'https://img/t.jpg')).toBe(true);
   });
 
+  it('groups the reactions on a photo: names for one or two people, a number from three', () => {
+    const bo = { uid: 'u2', handle: 'bo', display_name: 'Bo', avatar: null };
+    const row = (extra) => <ActivityRow item={{ ...base, type: 'reactions', actors: [actor, bo], emojis: ['🔥'], ...extra }} />;
+    const { getByLabelText, getByText, rerender } = render(row({ actors: [actor], count: 1 }));
+    expect(getByLabelText('Ava reacted 🔥 to your photo')).toBeTruthy();
+    rerender(row({ count: 2 }));
+    expect(getByLabelText('Ava and Bo reacted 🔥 to your photo')).toBeTruthy();
+    rerender(row({ count: 12, emojis: ['🔥', '🦆', '😂'] }));
+    expect(getByLabelText('12 people reacted 🔥🦆😂 to your photo')).toBeTruthy();
+    expect(getByText(/Something blue/)).toBeTruthy();
+  });
+
   it('quotes a comment and shows the quest prompt for challenges', () => {
     const { getByText, rerender } = render(<ActivityRow item={{ ...base, type: 'comment', text: 'wow' }} />);
     expect(getByText(/“wow”/)).toBeTruthy();

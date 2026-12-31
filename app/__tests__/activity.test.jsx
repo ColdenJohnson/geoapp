@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import { acceptFriendRequest, rejectFriendRequest } from '@/lib/api';
+import { acceptFriendRequest, fetchPhotoReactors, rejectFriendRequest } from '@/lib/api';
 import { fetchActivity, markActivitySeen } from '@/lib/activity';
 import ActivityScreen from '@/app/activity';
 import { AuthContext } from '@/hooks/AuthContext';
@@ -12,7 +12,7 @@ jest.mock('@/hooks/AuthContext', () => {
   return { AuthContext: React.createContext({}) };
 });
 jest.mock('@/lib/apiClient', () => ({ apiGet: jest.fn(), apiPost: jest.fn() }));
-jest.mock('@/lib/api', () => ({ acceptFriendRequest: jest.fn(), rejectFriendRequest: jest.fn() }));
+jest.mock('@/lib/api', () => ({ acceptFriendRequest: jest.fn(), rejectFriendRequest: jest.fn(), fetchPhotoReactors: jest.fn() }));
 jest.mock('@/lib/activity', () => ({
   ...jest.requireActual('@/lib/activity'),
   fetchActivity: jest.fn(),
@@ -54,6 +54,38 @@ describe('ActivityScreen', () => {
     fetchActivity.mockResolvedValue({ items: [], nextCursor: null });
     const { findByTestId } = renderScreen();
     expect(await findByTestId('activity-empty')).toBeTruthy();
+  });
+
+  describe('grouped reactions', () => {
+    const row = item('reactions:1', 'reactions', { actors: [actor], count: 1, emojis: ['🔥'] });
+    const openSheet = async () => {
+      fetchActivity.mockResolvedValue({ items: [row], nextCursor: null });
+      const screen = renderScreen();
+      fireEvent.press(await screen.findByTestId('activity-reactions:1'));
+      return screen;
+    };
+
+    it('lists who reacted with what; the photo and the people open', async () => {
+      fetchPhotoReactors.mockResolvedValue([{ uid: 'u1', handle: 'ava', display_name: 'Ava', photo_url: null, emoji: '🔥' }]);
+      const screen = await openSheet();
+      expect(router.push).not.toHaveBeenCalled();
+      expect(fetchPhotoReactors).toHaveBeenCalledWith('p-reactions:1');
+      expect(await screen.findByLabelText('Ava reacted 🔥')).toBeTruthy();
+      fireEvent.press(screen.getByTestId('reactors-photo'));
+      expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ photoId: 'p-reactions:1' }) }));
+
+      require('@/lib/navigation').resetNavigationLock();
+      fireEvent.press(screen.getByTestId('activity-reactions:1'));
+      fireEvent.press(await screen.findByTestId('reactor-u1'));
+      expect(router.push).toHaveBeenLastCalledWith('/user_profile/u1');
+    });
+
+    it('offers another try when loading fails', async () => {
+      fetchPhotoReactors.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+      const screen = await openSheet();
+      fireEvent.press(await screen.findByTestId('reactors-retry'));
+      await waitFor(() => expect(fetchPhotoReactors).toHaveBeenCalledTimes(2));
+    });
   });
 
   it('opens the photo when an item is tapped', async () => {

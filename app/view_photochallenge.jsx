@@ -45,7 +45,8 @@ import { AloneMosaic, EmptyTile, OwnTile } from '@/components/firstQuest/Tiles';
 import { usePageGuide } from '@/components/firstQuest/usePageGuide';
 import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
-import { isQuestSaved, setQuestSaved } from '@/components/quests/questModel';
+import { makeDailyWithToast } from '@/components/quests/makeDaily';
+import { isAdminUid, isQuestSaved, setQuestSaved } from '@/components/quests/questModel';
 import { PUBLIC_WEB_URL } from '@/lib/apiClient';
 import { COPY } from '@/lib/firstQuest/guide';
 import { firstQuestTiles, isFirstQuest } from '@/lib/firstQuest/quest';
@@ -554,6 +555,14 @@ export default function ViewPhotoChallengeScreen() {
         safeArea
         right={(
           <>
+            {isAdminUid(user?.uid) && !pinPending ? (
+              <IconButton
+                name="calendar.badge.plus"
+                onPress={() => makeDailyWithToast(pinId, showToast)}
+                accessibilityLabel="Make this a daily quest"
+                testID="quest-daily-button"
+              />
+            ) : null}
             <IconButton
               name={isSaved ? 'bookmark.fill' : 'bookmark'}
               onPress={handleToggleSave}
