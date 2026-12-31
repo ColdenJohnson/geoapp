@@ -12,6 +12,7 @@ import {
   fetchUserTopPhotos,
 } from '@/lib/api';
 import { getFeedState, hydrateFeed, refreshFeed, subscribeFeed } from '@/lib/feedStore';
+import { forgetOtherUsersPhotos } from '@/lib/keptPhotos';
 import {
   getAchievementDefinition,
   predictQuestChallengeAchievements,
@@ -377,6 +378,7 @@ export function AuthProvider({ children }) {
     };
 
     const unsubAuth = auth().onAuthStateChanged((fbUser) => {
+      void forgetOtherUsersPhotos(fbUser?.uid || null);
       if (!fbUser) {
         setUser(null);
         setProfile(null);

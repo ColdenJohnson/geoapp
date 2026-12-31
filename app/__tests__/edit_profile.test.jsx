@@ -1,7 +1,7 @@
 /* eslint-env jest */
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import EditProfileScreen from '@/app/edit_profile';
 import { AuthContext } from '@/hooks/AuthContext';
@@ -29,6 +29,10 @@ jest.mock('@/lib/profilePhoto', () => ({
   cropPhoto: jest.fn(async () => 'file:///small.jpg'),
   sendProfilePhoto: jest.fn(async () => true),
 }));
+jest.mock('@/lib/autoSavePhotos', () => ({
+  getAutoSave: jest.fn(async () => false),
+  setAutoSave: jest.fn(async (_uid, on) => on),
+}));
 jest.mock('@/lib/onboarding/permissions', () => ({
   getNotifications: jest.fn(() => new Promise(() => {})), // unknown, unless a test says
   requestNotifications: jest.fn(async () => ({ status: 'granted' })),
@@ -37,6 +41,8 @@ jest.mock('@/lib/onboarding/permissions', () => ({
 const { cropPhoto, pickPhoto, sendProfilePhoto } = require('@/lib/profilePhoto');
 const { getNotifications, requestNotifications } = require('@/lib/onboarding/permissions');
 const { setUserHandle, updateUserProfile } = require('@/lib/api');
+const { getAutoSave, setAutoSave } = require('@/lib/autoSavePhotos');
+const AUTO_SAVE = 'Save my photos to camera roll';
 
 function renderScreen(overrides = {}) {
   const themePreference = overrides.themePreference || overrides.profile?.theme_preference || 'dark';
@@ -156,6 +162,32 @@ describe('EditProfileScreen', () => {
     updateUserProfile.mockResolvedValueOnce(null);
     await act(async () => { fireEvent(getByLabelText('Suggest me to new people'), 'valueChange', false); });
     expect(updateUserProfile).toHaveBeenCalledWith('user-1', { suggest_to_strangers: false });
+  });
+
+  it('saving posts to the camera roll is off until the user turns it on', async () => {
+    const { getByLabelText } = renderScreen();
+    await act(async () => {});
+    expect(getByLabelText(AUTO_SAVE).props.value).toBe(false);
+    expect(setAutoSave).not.toHaveBeenCalled();
+    await act(async () => { fireEvent(getByLabelText(AUTO_SAVE), 'valueChange', true); });
+    expect(setAutoSave).toHaveBeenCalledWith('user-1', true);
+    expect(getByLabelText(AUTO_SAVE).props.value).toBe(true);
+  });
+
+  it('refused photo access puts the switch back and says how to allow it', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    setAutoSave.mockResolvedValueOnce(false);
+    const { getByLabelText } = renderScreen();
+    await act(async () => { fireEvent(getByLabelText(AUTO_SAVE), 'valueChange', true); });
+    expect(getByLabelText(AUTO_SAVE).props.value).toBe(false);
+    expect(alert).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
+  });
+
+  it('shows the switch as on when it is', async () => {
+    getAutoSave.mockResolvedValueOnce(true);
+    const { getByLabelText } = renderScreen();
+    await waitFor(() => expect(getByLabelText(AUTO_SAVE).props.value).toBe(true));
   });
 
   it('asks for notifications if iOS never did, else opens Settings', async () => {

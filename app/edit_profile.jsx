@@ -21,6 +21,7 @@ import { space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 import auth from '@react-native-firebase/auth';
 import { goBackOrHome } from '@/lib/navigation';
+import { getAutoSave, setAutoSave } from '@/lib/autoSavePhotos';
 import { getNotifications, requestNotifications } from '@/lib/onboarding/permissions';
 import { forgetPendingName } from '@/lib/profileName';
 import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
@@ -185,6 +186,26 @@ export default function EditProfileScreen() {
   const onPressNotifications = async () => {
     if (notifications === 'undetermined') setNotifications((await requestNotifications()).status);
     else Linking.openSettings();
+  };
+
+  // Also looked at again when the app comes back, because the permission can be taken away in Settings.
+  const [autoSave, setAutoSaveShown] = useState(false);
+  useEffect(() => {
+    const refresh = () => getAutoSave(user?.uid).then(setAutoSaveShown).catch(() => {});
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    return () => subscription.remove();
+  }, [user?.uid]);
+  const onToggleAutoSave = async (next) => {
+    setAutoSaveShown(next);
+    const isOn = await setAutoSave(user.uid, next).catch(() => false);
+    setAutoSaveShown(isOn);
+    if (next && !isOn) {
+      Alert.alert('Photos access is off', 'Allow SideQuest to add photos in Settings, then turn this on again.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => Linking.openSettings() },
+      ]);
+    }
   };
 
   // Each editor saves on its own. Resolves with an error message to keep the sheet open.
@@ -363,6 +384,20 @@ export default function EditProfileScreen() {
         </GroupedList>
         <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s2, paddingHorizontal: space.s5 }]}>
           People new to SideQuest may see you as a suggested friend.
+        </Text>
+
+        <GroupedList style={{ marginTop: space.s4 }}>
+          <PreferenceToggleRow
+            icon="square.and.arrow.down"
+            label="Save my photos to camera roll"
+            value={autoSave}
+            onValueChange={onToggleAutoSave}
+            disabled={!user?.uid}
+            testID="edit-auto-save"
+          />
+        </GroupedList>
+        <Text style={[type.meta, { color: colors.textMuted, marginTop: space.s2, paddingHorizontal: space.s5 }]}>
+          Photos you post are also saved to your phone.
         </Text>
 
         <GroupedList style={{ marginTop: space.s6 }}>

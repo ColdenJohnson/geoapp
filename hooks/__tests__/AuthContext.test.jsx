@@ -33,6 +33,9 @@ jest.mock('@/lib/api', () => ({
   fetchUserTopPhotos: jest.fn(() => Promise.resolve([])),
 }));
 
+jest.mock('@/lib/keptPhotos', () => ({ forgetOtherUsersPhotos: jest.fn(async () => {}) }));
+
+const { forgetOtherUsersPhotos } = require('@/lib/keptPhotos');
 const { fetchAchievementCatalog, fetchUsersByUID, fetchFeed } = require('@/lib/api');
 const AsyncStorage = require('@react-native-async-storage/async-storage');
 describe('AuthProvider', () => {
@@ -320,6 +323,15 @@ describe('AuthProvider', () => {
     });
     const renderAuth = () => renderHook(() => React.useContext(AuthContext), {
       wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
+    });
+
+    it('clears the full-size photos of everyone but the signed-in user, on every auth change', async () => {
+      renderAuth();
+      expect(forgetOtherUsersPhotos).toHaveBeenLastCalledWith(null);
+      signInAs(makeFbUser({ uid: 'u2' }));
+      renderAuth();
+      expect(forgetOtherUsersPhotos).toHaveBeenLastCalledWith('u2');
+      await act(async () => {});
     });
 
     it('signs out and clears local data when reload reports user-not-found', async () => {
