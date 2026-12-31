@@ -341,7 +341,7 @@ export default function ViewPhotoScreen() {
     const fileUrl = selectedPhoto?.file_url;
     if (!fileUrl || savingToLibrary) return;
 
-    const { status } = await MediaLibrary.requestPermissionsAsync();
+    const { status } = await MediaLibrary.requestPermissionsAsync(true); // add-only: saving needs no more
     if (status !== 'granted') {
       showToast('Camera roll access is required to save photos.', 2500);
       return;

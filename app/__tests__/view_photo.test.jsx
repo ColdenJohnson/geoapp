@@ -188,6 +188,7 @@ describe('view_photo', () => {
     await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalled());
     expect(fetchPhotoOriginalUrl).toHaveBeenCalledWith('photo-1');
     expect(FileSystem.downloadAsync.mock.calls[0][0]).toBe('https://x/original.jpg');
+    expect(MediaLibrary.requestPermissionsAsync).toHaveBeenCalledWith(true); // add-only
   });
 
   it('saves the capture on the phone, with no download, while the high-quality copy is still going up', async () => {
