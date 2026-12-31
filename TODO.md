@@ -41,8 +41,8 @@ The numbers to watch are on the dashboard's Costs tab.
   - **Privacy (owner's decision):** update the privacy policy and the App Store privacy answers for contacts before submitting 1.4.0. The app sends contacts' names and phone numbers, and the backend stores them encrypted.
   - **VoiceOver** reads the contacts sheet in the friends hub as one item, so its rows and buttons can't be reached one by one.
 
-## Delete the old large profile photos: **30 days after the shrink script ran** (2027-01-31 if it ran on 2027-01-01)
-`scripts/shrink_profile_photos.js` in `geoapp_backend/` made 400 px copies and listed the originals in the collection `retiredprofilephotos`. In `geoapp_backend/`:
+## Delete the old large profile photos: **2027-01-30, after 14:00 UTC**
+The shrink ran on 2026-12-31. `scripts/shrink_profile_photos.js` in `geoapp_backend/` made 400 px copies and listed the originals in the collection `retiredprofilephotos`. In `geoapp_backend/`:
 1. `node scripts/delete_retired_profile_photos.js` (dry run: prints how many are due).
 2. `node scripts/delete_retired_profile_photos.js --apply --expect-db geode_prod`. It skips anything retired less than 30 days ago or still in use, and can be run again.
 3. When a dry run says 0 are due and none are left waiting, remove both scripts, their test and the collection.
@@ -95,9 +95,13 @@ How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
 - Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
 - Consider turning off email/password sign-up in the Firebase console: the app doesn't offer it, and it makes new accounts free for someone who is banned.
 
+## Old server versions: clean-up policy, waiting for the owner
+It would permanently delete 357 of about 400 old versions. In `geoapp_backend/`, dry run first, then again with `--no-dry-run`:
+`gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy --project=geoapp-fb --location=us-central1 --policy=scripts/artifact_cleanup_policy.json --dry-run`
+
 ## Photo storage rules
 How it works: `geoapp_backend/docs/STORAGE_RULES.md`. Live since 2026-12-31, without an expiry date: only signed-in people can upload, and nobody can list or delete from outside.
-- **2027-01-14: close `images/` to signed-out people.** 40 older photos have a saved link that only works while a photo can be opened by its exact name. Run `node scripts/fix_stale_photo_links.js` (dry run, then `--apply`), then change the one rule. Steps are in that doc.
+- `images/` has been closed to signed-out people since 2026-12-31. If a photo doesn't load for anyone, run `node scripts/fix_stale_photo_links.js` (dry run first); see that doc.
 - Later: Firebase App Check, once builds up to 1.4.0 are gone. The app doesn't have it, so turning it on now would stop all uploads.
 
 ## Website and domains
