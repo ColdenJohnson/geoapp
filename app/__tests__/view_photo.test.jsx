@@ -56,12 +56,14 @@ jest.mock('@/lib/api', () => ({
     { _id: 'c1', text: mockLongText, created_by: 'u2', created_by_handle: 'bob', createdAt: '2026-01-01' },
   ]),
   fetchChallengeByPinId: jest.fn(async () => ({ message: 'Something blue' })),
+  fetchPhotoOriginalUrl: jest.fn(async () => null),
   fetchPhotoReactions: jest.fn(async () => ({ groups: [], viewer_emoji: null })),
   fetchPhotosByPinId: jest.fn(async () => [mockPhoto]),
   likePhotoComment: jest.fn(),
   unlikePhotoComment: jest.fn(),
 }));
 
+jest.mock('@/lib/photoOriginals', () => ({ waitingOriginalUri: jest.fn(async () => null) }));
 jest.mock('@/lib/uploadQueue', () => ({
   removeUploadQueueItem: jest.fn(),
   retryUploadQueueItem: jest.fn(),
@@ -104,7 +106,8 @@ const { useLocalSearchParams, __mocks__: { routerMock } } = require('expo-router
 const { primePinPhotoCache, writePinPhotosCache } = require('@/lib/pinChallengeCache');
 const FileSystem = require('expo-file-system');
 const MediaLibrary = require('expo-media-library');
-const { addPhotoReaction, fetchPhotosByPinId } = require('@/lib/api');
+const { addPhotoReaction, fetchPhotoOriginalUrl, fetchPhotosByPinId } = require('@/lib/api');
+const { waitingOriginalUri } = require('@/lib/photoOriginals');
 const { ActivityIndicator, Image } = require('react-native');
 const { showActionSheet } = require('@/lib/actionSheet');
 const { default: ViewPhotoScreen, REACTION_EMOJIS } = require('../view_photo');
@@ -178,7 +181,24 @@ describe('view_photo', () => {
     fetchPhotosByPinId.mockResolvedValue([mockPhoto]);
   });
 
-  it('saves the raw photo without the watermark endpoint and cleans up the temp file', async () => {
+  it('saves the high-quality copy when the photo has one', async () => {
+    fetchPhotoOriginalUrl.mockResolvedValueOnce('https://x/original.jpg');
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Save photo');
+    await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalled());
+    expect(fetchPhotoOriginalUrl).toHaveBeenCalledWith('photo-1');
+    expect(FileSystem.downloadAsync.mock.calls[0][0]).toBe('https://x/original.jpg');
+  });
+
+  it('saves the capture on the phone, with no download, while the high-quality copy is still going up', async () => {
+    waitingOriginalUri.mockResolvedValueOnce('file:///docs/queued-uploads/a.jpg');
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Save photo');
+    await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalledWith('file:///docs/queued-uploads/a.jpg'));
+    expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
+  });
+
+  it('saves the normal photo of an older post, without the watermark endpoint and cleans up the temp file', async () => {
     const screen = render(<ViewPhotoScreen />);
     await runMenuAction(screen, 'Save photo');
 
