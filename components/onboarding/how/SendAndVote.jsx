@@ -121,7 +121,7 @@ function Side({ side, image, isVote, box, split, divider, enter, flip, bump, win
 // photos: what useVotePhotos() gave.
 export default function SendAndVote({ photos, width, height, isVote, active, onDone, reduceMotion }) {
   const colors = usePalette();
-  const cardWidth = Math.min(width * 0.55, (height - 64) * 0.7);
+  const cardWidth = Math.min(width * 0.52, (height - 64) * 0.7);
   const cardHeight = cardWidth * 1.4;
   const apart = Math.min(cardWidth * 0.49, (width - cardWidth) / 2); // from the middle, so they overlap rather than leave the screen
   const box = {
