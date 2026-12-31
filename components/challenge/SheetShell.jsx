@@ -15,11 +15,13 @@ export default function SheetShell({ visible, onClose, overlayTestID, children }
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable
+          accessible={false} // else VoiceOver sees the whole sheet as one button
           style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}
           onPress={onClose}
           testID={overlayTestID}
         >
           <Pressable
+            accessible={false}
             onPress={() => {}}
             style={{
               backgroundColor: colors.surface,
