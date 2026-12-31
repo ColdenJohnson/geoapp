@@ -44,8 +44,7 @@ import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { showActionSheet } from '@/lib/actionSheet';
 import { blockUser } from '@/lib/blockUser';
-import { deletePhoto, fetchPhotoOriginalUrl, fetchPhotoReactions } from '@/lib/api';
-import { waitingOriginalUri } from '@/lib/photoOriginals';
+import { deletePhoto, fetchPhotoReactions } from '@/lib/api';
 import { removeFeedPhoto, setFeedPhotoReactions } from '@/lib/feedStore';
 import { buildViewPhotoChallengeRoute, goBackOrHome, openDailyTab } from '@/lib/navigation';
 import { writePinCommentsCache, writePinPhotosCache } from '@/lib/pinChallengeCache';
@@ -336,10 +335,10 @@ export default function ViewPhotoScreen() {
     );
   }, [executeDeleteSelectedPhoto, photos, selectedPhoto?.daily_submission, selectedPhotoCanDelete, selectedPhotoDeletePending]);
 
-  // Saves the best copy there is (no watermark) to the camera roll: the original, or the normal photo for older ones.
+  // Downloads the original file (no watermark) to the camera roll.
   const saveSelectedPhotoToLibrary = useCallback(async () => {
-    const fileUrl = selectedPhoto?.file_url;
-    if (!fileUrl || savingToLibrary) return;
+    const url = selectedPhoto?.file_url;
+    if (!url || savingToLibrary) return;
 
     const { status } = await MediaLibrary.requestPermissionsAsync(true); // add-only: saving needs no more
     if (status !== 'granted') {
@@ -350,18 +349,12 @@ export default function ViewPhotoScreen() {
     setSavingToLibrary(true);
     const localUri = `${FileSystem.cacheDirectory}geo_save_${Date.now()}.jpg`;
     try {
-      const waitingUri = await waitingOriginalUri(selectedPhoto._id);
-      if (waitingUri) {
-        await MediaLibrary.saveToLibraryAsync(waitingUri);
-      } else {
-        const url = await fetchPhotoOriginalUrl(selectedPhoto._id) || fileUrl;
-        // TODO: Re-add a proper watermark; /photo/watermark is only kept for old app versions.
-        const download = await FileSystem.downloadAsync(url, localUri);
-        if (download?.status !== 200) {
-          throw new Error(`Photo download failed with status ${download?.status}`);
-        }
-        await MediaLibrary.saveToLibraryAsync(download.uri);
+      // TODO: Re-add a proper watermark; /photo/watermark is only kept for old app versions.
+      const download = await FileSystem.downloadAsync(url, localUri);
+      if (download?.status !== 200) {
+        throw new Error(`Photo download failed with status ${download?.status}`);
       }
+      await MediaLibrary.saveToLibraryAsync(download.uri);
       showToast('Saved to camera roll.', 2000);
     } catch (error) {
       console.error('Failed to save photo to library', error);
@@ -370,7 +363,7 @@ export default function ViewPhotoScreen() {
       setSavingToLibrary(false);
       FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
     }
-  }, [selectedPhoto?._id, selectedPhoto?.file_url, savingToLibrary, showToast]);
+  }, [selectedPhoto?.file_url, savingToLibrary, showToast]);
 
   const retrySelectedPhotoUpload = useCallback(async () => {
     if (!selectedPhotoQueueId) return;
