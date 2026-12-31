@@ -12,6 +12,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, w
 import { usePalette } from '@/hooks/usePalette';
 import { press } from '@/lib/haptics';
 import { DUCK } from '@/lib/social';
+import { countPhotoLoad } from '@/lib/photoLoads';
 import { radii } from '@/theme/tokens';
 
 export const DOUBLE_TAP_MS = 220;
@@ -60,6 +61,7 @@ export default function FeedPhoto({ photo, itemId, width, height, onOpen, onDoub
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         cachePolicy="memory-disk"
+        onLoad={countPhotoLoad}
         recyclingKey={String(photo?._id || itemId)}
         transition={120}
       />

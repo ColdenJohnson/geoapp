@@ -18,6 +18,7 @@ import Animated, {
 import { usePalette } from '@/hooks/usePalette';
 import { press } from '@/lib/haptics';
 import { DUCK } from '@/lib/social';
+import { countPhotoLoad } from '@/lib/photoLoads';
 import { radii } from '@/theme/tokens';
 
 const DETAIL_IMAGE_MAX_SCALE = 4;
@@ -224,6 +225,7 @@ export default function ZoomableDetailImage({
               style={styles.image}
               contentFit="cover"
               cachePolicy="memory-disk"
+              onLoad={countPhotoLoad}
               // Instant opens come from a screen that already showed this image (memory cache): draw it
               // on the first frame instead of fading in from blank.
               transition={instant ? 0 : 120}

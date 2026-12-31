@@ -9,6 +9,7 @@ import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
+import { countPhotoLoad } from '@/lib/photoLoads';
 
 export const GRID_COLUMNS = 3;
 export const GRID_GAP = space.s2;
@@ -42,6 +43,7 @@ export const Tile = memo(function Tile({ photo, size, index, onPress, showElo = 
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
+          onLoad={countPhotoLoad}
           recyclingKey={String(photo._id)}
           transition={100}
         />

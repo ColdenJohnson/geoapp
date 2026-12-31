@@ -21,6 +21,7 @@ import Animated, {
 import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import * as haptics from '@/lib/haptics';
+import { countPhotoLoad } from '@/lib/photoLoads';
 import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 import {
@@ -370,6 +371,7 @@ function Half({ index, photo, prompt, dividerX, deckW, winnerSide, preview, prog
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
+          onLoad={countPhotoLoad}
         />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shadeStyle]} pointerEvents="none" />
@@ -451,6 +453,7 @@ function Thumb({ index, photo, dividerX, deckW, enabled, holding, preview, panni
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           cachePolicy="memory-disk"
+          onLoad={countPhotoLoad}
         />
         <Animated.View style={[StyleSheet.absoluteFill, styles.thumbRing, { borderColor: colors.accent }, ringStyle]} />
       </Animated.View>

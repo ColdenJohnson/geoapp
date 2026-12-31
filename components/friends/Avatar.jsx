@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { usePalette } from '@/hooks/usePalette';
+import { countPhotoLoad } from '@/lib/photoLoads';
 
 export function userLabel(user) {
   return user?.display_name || user?.handle || 'anon';
@@ -22,6 +23,7 @@ function Avatar({ user, size = 36, style }) {
         style={[frame, { backgroundColor: colors.chip }, style]}
         contentFit="cover"
         cachePolicy="memory-disk"
+        onLoad={countPhotoLoad}
         recyclingKey={user.uid || user.photo_url}
         transition={120}
       />
