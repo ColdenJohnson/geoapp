@@ -104,6 +104,9 @@ export default function Upload({ initialUri = null }) {
   useEffect(() => {
     if (isGuided && hasPermission) trackGuide('camera_viewed');
   }, [hasPermission, isGuided]);
+  useEffect(() => {
+    if (isGuided && cameraDenied) trackGuide('camera_denied');
+  }, [cameraDenied, isGuided]);
 
   // For Dev
 

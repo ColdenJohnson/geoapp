@@ -19,5 +19,5 @@ const DECLINE = {
 };
 
 export default function NotifStep({ onNext }) {
-  return <PermissionPrimer testID="step-notif" card={CARD} declines={[DECLINE]} request={requestNotifications} onResult={onNext} />;
+  return <PermissionPrimer testID="step-notif" stepId="notif" card={CARD} declines={[DECLINE]} request={requestNotifications} onResult={onNext} />;
 }

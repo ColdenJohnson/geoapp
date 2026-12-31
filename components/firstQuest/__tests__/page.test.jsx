@@ -146,7 +146,7 @@ describe('the watcher', () => {
     await settle(119000);
     expect(finishGuide).not.toHaveBeenCalled();
     await settle(2000);
-    expect(finishGuide).toHaveBeenCalledWith('skipped');
+    expect(finishGuide).toHaveBeenCalledWith('skipped', 'wandered');
   });
 
   it('never ends it on the Quests tab or while the camera is open', async () => {
@@ -157,13 +157,13 @@ describe('the watcher', () => {
   });
 
   it.each([
-    ['another quest', { type: 'add_photo', pinId: 'pin-1' }, 'skipped'],
-    ['the first quest from before', { type: 'add_photo', pinId: FIRST_QUEST_ID }, 'finished'],
+    ['another quest', { type: 'add_photo', pinId: 'pin-1' }, ['skipped', 'posted_elsewhere']],
+    ['the first quest from before', { type: 'add_photo', pinId: FIRST_QUEST_ID }, ['finished']],
   ])('ends when a photo goes to %s', (_, item, result) => {
     at('/active_challenges');
     act(() => mockQueue.listener([]));
     expect(finishGuide).not.toHaveBeenCalled();
     act(() => mockQueue.listener([item]));
-    expect(finishGuide).toHaveBeenCalledWith(result);
+    expect(finishGuide).toHaveBeenCalledWith(...result);
   });
 });

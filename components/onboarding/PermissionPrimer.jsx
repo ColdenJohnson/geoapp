@@ -9,7 +9,9 @@ import BackButton from '@/components/onboarding/BackButton';
 import PrimerCard from '@/components/onboarding/PrimerCard';
 import { StepContext } from '@/components/onboarding/stepContext';
 import { usePalette } from '@/hooks/usePalette';
+import { trackStep } from '@/lib/analytics';
 import { light, medium, motion, outExpo, success, warning } from '@/lib/onboarding/feel';
+import { FLOW_VERSION } from '@/lib/onboarding/steps';
 import { space } from '@/theme/tokens';
 
 const LANDING = [light, medium, warning];
@@ -55,8 +57,9 @@ function Layer({ depth, align, children }) {
 
 // card, declines: PrimerCard copy. request: () => Promise<{ status }>.
 // align: 'bottom' leaves room for a scene above the cards. bare: no canvas, because the scene is drawn behind this component.
+// stepId: a "no" that brings up another card is reported as it happens (onb_<stepId>_no1, _no2), so leaving on a later card can be told apart.
 // onResult(result, { declines }): 'granted' | 'limited' | 'denied_ios' | 'declined'.
-export default function PermissionPrimer({ card, declines, request, background, align = 'center', bare = false, onResult, testID }) {
+export default function PermissionPrimer({ card, declines, request, background, align = 'center', bare = false, stepId, onResult, testID }) {
   const colors = usePalette();
   const { active, leaving, onBack } = useContext(StepContext);
   const [declined, setDeclined] = useState(0);
@@ -77,8 +80,10 @@ export default function PermissionPrimer({ card, declines, request, background, 
   };
 
   const handleQuiet = () => {
-    if (declined < declines.length) setDeclined(declined + 1);
-    else finish('declined');
+    if (declined < declines.length) {
+      if (stepId) trackStep(`onb_${stepId}_no${declined + 1}`, { flow: FLOW_VERSION });
+      setDeclined(declined + 1);
+    } else finish('declined');
   };
 
   const handleLoud = async () => {

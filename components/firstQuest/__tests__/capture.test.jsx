@@ -99,7 +99,7 @@ describe('camera', () => {
     expect(Linking.openSettings).toHaveBeenCalled();
     fireEvent.press(screen.getByText('Not now'));
     expect(router.back).toHaveBeenCalled();
-    expect(events()).toEqual([]);
+    expect(events()).toEqual(['onb_fq_camera_denied']);
   });
 
   it('is unchanged for every other quest, and for existing users', async () => {

@@ -216,11 +216,12 @@ export function OnboardingProvider({ children }) {
     if (['vote', 'page'].includes(id) && current && !current.guideUploaded) setProgress({ ...current, guideUploaded: true });
   }, [setProgress]);
 
-  const finishGuide = useCallback((result) => {
+  // reason: why a tour was skipped, for the dashboard (BE journeySteps SKIP_REASONS)
+  const finishGuide = useCallback((result, reason) => {
     setReplay(null);
     const current = latest.current.progress;
     if (!current || current.done) return;
-    track('onb_done', { result });
+    track('onb_done', { result, ...(reason ? { reason } : null) });
     setProgress({ ...current, done: result });
   }, [setProgress]);
 

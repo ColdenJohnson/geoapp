@@ -24,7 +24,7 @@ export default function FirstQuestGuide() {
   // Two minutes on another tab: they'd rather look around. The card stays in the deck, without the tour.
   useEffect(() => {
     if (!isAway) return undefined;
-    const timer = globalThis.setTimeout(() => finishGuide('skipped'), WANDERED_OFF_MS);
+    const timer = globalThis.setTimeout(() => finishGuide('skipped', 'wandered'), WANDERED_OFF_MS);
     return () => globalThis.clearTimeout(timer);
   }, [finishGuide, isAway]);
 
@@ -33,7 +33,9 @@ export default function FirstQuestGuide() {
     if (!isWaiting) return undefined;
     return subscribeUploadQueue((items) => {
       const posted = items.filter((item) => PHOTO_TYPES.includes(item?.type));
-      if (posted.length) finishGuide(posted.some((item) => isFirstQuest(item.pinId)) ? 'finished' : 'skipped');
+      if (!posted.length) return;
+      if (posted.some((item) => isFirstQuest(item.pinId))) finishGuide('finished');
+      else finishGuide('skipped', 'posted_elsewhere');
     });
   }, [finishGuide, isWaiting]);
 

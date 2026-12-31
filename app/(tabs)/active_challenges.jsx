@@ -943,7 +943,7 @@ export default function ActiveChallengesScreen() {
     if (dx < -SWIPE_THRESHOLD) {
       if (!isGuiding) return false;
       if (cardGuide.wrongWay() > 1) {
-        finishGuide('skipped');
+        finishGuide('skipped', 'swiped_away');
         return false;
       }
     }
@@ -1018,7 +1018,7 @@ export default function ActiveChallengesScreen() {
     releaseFirstQuest,
     resetCardPosition,
   ]);
-  const skipTour = useCallback(() => finishGuide('skipped'), [finishGuide]);
+  const skipTour = useCallback(() => finishGuide('skipped', 'button'), [finishGuide]);
   const handleStageLayout = useCallback((event) => {
     const { width, height } = event.nativeEvent.layout;
     setStageSize((prev) => {

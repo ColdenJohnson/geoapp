@@ -116,7 +116,7 @@ export default function HowStep({ active, onNext, onSkip, reduceMotion }) {
             ) : null}
           </View>
           <View style={styles.skip}>
-            {canSkip && !(isLast && isDone) ? <Arrive><QuietButton label="Skip" onPress={() => onSkip()} testID="how-skip" /></Arrive> : null}
+            {canSkip && !(isLast && isDone) ? <Arrive><QuietButton label="Skip" onPress={() => onSkip({ card: index + 1 })} testID="how-skip" /></Arrive> : null}
           </View>
         </View>
       )}

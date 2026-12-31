@@ -25,6 +25,7 @@ import PressableScale from '@/components/ui/PressableScale';
 import { usePalette } from '@/hooks/usePalette';
 import { trackStep } from '@/lib/analytics';
 import { heavy, motion, outExpo, pop } from '@/lib/onboarding/feel';
+import { FLOW_VERSION } from '@/lib/onboarding/steps';
 import { radii, space } from '@/theme/tokens';
 import { displayFonts, type } from '@/theme/typography';
 
@@ -92,6 +93,7 @@ export default function LoginStep({ active, onNext, onBack, flow, reduceMotion }
       await signInWithApple({ onName: (name) => flow.set('appleName', name) });
       onNext('apple');
     } catch (failure) {
+      trackStep('onb_login_apple_failed', { flow: FLOW_VERSION }); // cancelled counts too
       setError(errorText(failure));
     } finally {
       setAppleBusy(false);

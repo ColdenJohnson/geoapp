@@ -147,7 +147,7 @@ export default function ContactsStep({ onNext, flow }) {
       ) : null}
       {asking ? (
         <StepContext.Provider value={cards}>
-          <PermissionPrimer card={CARD} declines={DECLINES} request={requestContacts} align="bottom" bare onResult={handleResult} />
+          <PermissionPrimer stepId="contacts" card={CARD} declines={DECLINES} request={requestContacts} align="bottom" bare onResult={handleResult} />
         </StepContext.Provider>
       ) : null}
       {done ? ( // no need to wait for it
