@@ -6,5 +6,4 @@ export const VIDEO = {
   end: require('./wall-5.end.jpg'), // the picture the login page starts from: at handoverMs, or the last one
   tail: require('./wall-5.tail.m4a'), // the music goes on with this on the login page
   cues: require('./wall-5.cues.json'), // { durationMs, handoverMs?, haptics, captions, end: { background, text }, tail: { startMs, durationMs, volume } }
-  credit: 'Ethereal Pulse by Surf House Productions | https://surf-house-productions.bandcamp.com | CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
 };
