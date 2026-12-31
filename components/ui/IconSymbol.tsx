@@ -34,6 +34,7 @@ const MAPPING = {
   'bell': 'notifications-none',
   'bell.fill': 'notifications',
   'ellipsis': 'more-horiz',
+  'calendar.badge.plus': 'event',
   'xmark': 'close',
   'plus': 'add',
   'bookmark': 'bookmark-border',

@@ -15,6 +15,13 @@ import { radii, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
 const THUMB = 48;
+const asUser = (actor) => ({ uid: actor?.uid, display_name: actor?.display_name, handle: actor?.handle, photo_url: actor?.avatar });
+
+// "Ava", "Ava and Bo" or "12 people", for the reactions on one photo.
+function reactorsLabel({ actors = [], count }) {
+  if (count > 2) return `${count} people`;
+  return actors.map(userLabel).join(' and ');
+}
 
 // [bold name, rest of the sentence, optional muted detail]
 function describe(item) {
@@ -23,6 +30,8 @@ function describe(item) {
       return ['wants to be friends', null];
     case 'reaction':
       return [`reacted ${item.emoji || ''}`.trim(), null];
+    case 'reactions':
+      return [`reacted ${(item.emojis || []).join('')} to your photo`, item.pin?.prompt || null];
     case 'comment':
       return [item.mentioned ? 'mentioned you in a comment' : 'commented', item.text ? `\u201C${item.text}\u201D` : null];
     case 'challenge_received':
@@ -45,7 +54,7 @@ export default function ActivityRow({
 }) {
   const colors = usePalette();
   const [sentence, detail] = describe(item);
-  const name = userLabel(item.actor);
+  const name = item.type === 'reactions' ? reactorsLabel(item) : userLabel(item.actor);
   const time = shortTimeAgo(item.created_at);
   const isRequest = item.type === 'friend_request';
   const thumb = item.photo?.thumb_url;
@@ -59,7 +68,12 @@ export default function ActivityRow({
       accessibilityLabel={`${name} ${sentence}`}
       style={[{ flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: space.s4 }, style]}
     >
-      <Avatar user={{ uid: item.actor?.uid, display_name: item.actor?.display_name, handle: item.actor?.handle, photo_url: item.actor?.avatar }} size={44} />
+      {item.count > 1 ? (
+        <View style={{ width: 44, height: 44 }}>
+          <Avatar user={asUser(item.actors?.[1])} size={30} style={{ position: 'absolute', top: 0, right: 0 }} />
+          <Avatar user={asUser(item.actor)} size={32} style={{ position: 'absolute', bottom: 0, left: 0, borderWidth: 2, borderColor: colors.surface }} />
+        </View>
+      ) : <Avatar user={asUser(item.actor)} size={44} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         {isChallenge ? (
           <>

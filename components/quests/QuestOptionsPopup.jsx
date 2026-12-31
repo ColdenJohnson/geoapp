@@ -12,7 +12,7 @@ import { usePalette } from '@/hooks/usePalette';
 import { radii, shadows, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
-export default function QuestOptionsPopup({ challenge, canReport = true, onAction, onClose }) {
+export default function QuestOptionsPopup({ challenge, canReport = true, canMakeDaily = false, onAction, onClose }) {
   const colors = usePalette();
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -27,6 +27,7 @@ export default function QuestOptionsPopup({ challenge, canReport = true, onActio
     { id: 'share', icon: 'square.and.arrow.up', label: 'Share' },
     { id: 'save', icon: challenge.isSaved ? 'bookmark.fill' : 'bookmark', label: challenge.isSaved ? 'Saved' : 'Save' },
     { id: 'join', icon: 'camera.fill', label: 'Join' },
+    canMakeDaily ? { id: 'daily', icon: 'calendar.badge.plus', label: 'Daily' } : null, // admins
     canReport ? { id: 'report', icon: 'flag', label: 'Report', danger: true } : null,
   ].filter(Boolean);
 
