@@ -62,6 +62,7 @@ jest.mock('@/lib/api', () => ({
   unlikePhotoComment: jest.fn(),
 }));
 
+jest.mock('@/lib/keptPhotos', () => ({ forgetPhoto: jest.fn(async () => {}), keptPhotoUri: jest.fn(async () => null) }));
 jest.mock('@/lib/uploadQueue', () => ({
   removeUploadQueueItem: jest.fn(),
   retryUploadQueueItem: jest.fn(),
@@ -104,7 +105,8 @@ const { useLocalSearchParams, __mocks__: { routerMock } } = require('expo-router
 const { primePinPhotoCache, writePinPhotosCache } = require('@/lib/pinChallengeCache');
 const FileSystem = require('expo-file-system');
 const MediaLibrary = require('expo-media-library');
-const { addPhotoReaction, fetchPhotosByPinId } = require('@/lib/api');
+const { addPhotoReaction, deletePhoto, fetchPhotosByPinId } = require('@/lib/api');
+const { forgetPhoto, keptPhotoUri } = require('@/lib/keptPhotos');
 const { ActivityIndicator, Image } = require('react-native');
 const { showActionSheet } = require('@/lib/actionSheet');
 const { default: ViewPhotoScreen, REACTION_EMOJIS } = require('../view_photo');
@@ -176,6 +178,34 @@ describe('view_photo', () => {
     await runMenuAction(screen, 'Delete');
     expect(Alert.alert.mock.calls[0][0]).toBe('Delete photo?');
     fetchPhotosByPinId.mockResolvedValue([mockPhoto]);
+  });
+
+  it('saves the full camera file, with no download, when this phone still has it', async () => {
+    keptPhotoUri.mockResolvedValueOnce('file:///cache/kept-photos/me/photo-1.jpg');
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Save photo');
+    await waitFor(() => expect(MediaLibrary.saveToLibraryAsync.mock.calls).toEqual([['file:///cache/kept-photos/me/photo-1.jpg']]));
+    expect(keptPhotoUri).toHaveBeenCalledWith('photo-1');
+    expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
+  });
+
+  it('downloads the normal photo when the camera file cannot be saved (e.g. iOS just cleared it)', async () => {
+    keptPhotoUri.mockResolvedValueOnce('file:///cache/kept-photos/me/photo-1.jpg');
+    MediaLibrary.saveToLibraryAsync.mockRejectedValueOnce(new Error('gone'));
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Save photo');
+    await waitFor(() => expect(MediaLibrary.saveToLibraryAsync).toHaveBeenCalledTimes(2));
+    expect(FileSystem.downloadAsync.mock.calls[0][0]).toBe('https://x/full.jpg');
+  });
+
+  it('forgets the camera file of a deleted photo', async () => {
+    const { Alert } = require('react-native');
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    deletePhoto.mockResolvedValueOnce({ success: true });
+    const screen = render(<ViewPhotoScreen />);
+    await runMenuAction(screen, 'Delete');
+    await act(async () => { await Alert.alert.mock.calls.at(-1)[2].find((button) => button.style === 'destructive').onPress(); });
+    expect(forgetPhoto).toHaveBeenCalledWith('photo-1');
   });
 
   it('saves the raw photo without the watermark endpoint and cleans up the temp file', async () => {

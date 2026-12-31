@@ -20,6 +20,7 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
 ## Product / design
 - **Vote screen layout redesign.** Layout mockups are in `docs/vote-mockups/`; pick a direction. Photos must stay 3:4.
 - **Bigger UI redesign pass** across the feed, vote and quest screens. The current pass kept the existing look but made it cleaner.
+- **Daily submissions have no thumbnail.** Quest photos get a 400 px one; a daily submission only has the full 1024 px file (`daily_submit` in `lib/uploadQueue.js` skips it, and `DailyPromptSubmission` has no `thumb_url`), so lists of daily photos download more than they need.
 - **Watermark on downloaded photos.** The old logo overlay was removed because it rendered badly. A proper version could come back later.
 - **Permissions and invite flow.** Make the app more friend-focused: get permissions at the right time and push users to invite and add friends.
 - **Daily prompt 4-photo vote.** It was left unchanged; it needs a review.
