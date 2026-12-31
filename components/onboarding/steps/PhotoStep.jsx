@@ -17,6 +17,8 @@ import { AuthContext } from '@/hooks/AuthContext';
 import { usePalette } from '@/hooks/usePalette';
 import { light } from '@/lib/onboarding/feel';
 import { cropPhoto, sendProfilePhoto } from '@/lib/profilePhoto';
+import { trackStep } from '@/lib/analytics';
+import { FLOW_VERSION } from '@/lib/onboarding/steps';
 import { sizes, space } from '@/theme/tokens';
 import { type } from '@/theme/typography';
 
@@ -61,6 +63,8 @@ export default function PhotoStep({ active, onNext, onSkip, flow, reduceMotion }
     saving.current = cropPhoto(user.uid, photo, rect, bake)
       .then((uri) => {
         flow.set('photoUri', uri);
+        // Apart from the step's result, which keeps the first answer: someone may skip, come back and add one.
+        trackStep('onb_photo_added', { flow: FLOW_VERSION, source: source.current });
         sendProfilePhoto(user.uid, uri, patchProfile);
         return true;
       })

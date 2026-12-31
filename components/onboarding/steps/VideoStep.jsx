@@ -81,7 +81,8 @@ function Film({ video, active, onNext, onReplay }) {
     if (over.current) return;
     over.current = true;
     stopRumble();
-    const props = { variant: video.id, muted: mutedRef.current };
+    const watched = Math.round((player.currentTime * 1000 * 100) / handoverOf(video.cues));
+    const props = { variant: video.id, muted: mutedRef.current, watched_pct: result === 'finished' ? 100 : Math.max(0, Math.min(100, watched || 0)) };
     if (result === 'finished') {
       setFilmEnd(video, player.currentTime * 1000 - tailLateMs()); // the words on the login page go by the music
       handOver();
