@@ -14,7 +14,6 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
 - **Confirm the admin inbox:** open Cloudflare's email in `hq_sidequest@proton.me` and click the link. Until then `newside.quest/admin` can't send a sign-in code. Then sign in once: email login hasn't been tested end to end.
 - **Fill in the dashboard's past:** `node scripts/backfill_daily_activity.js --apply --expect-db geode_prod` (dry run on 2026-12-29: 2,114 user-days).
 - **App Store downloads on the dashboard:** needs the vendor number (see "Admin dashboard and tracking").
-- **Privacy:** the owner chose to submit 1.3.6 with the policy and App Privacy answers unchanged. Neither mentions phone numbers or contacts; the answers also leave out photos, comments and usage data, and list the user ID as not linked.
 - **Try by hand on a phone:** double tap on a feed photo, taking a daily photo from a locked card, and the unlock animation. The simulator couldn't check these.
 
 ## Later, when we grow (decided 2026-12-31)
@@ -38,7 +37,6 @@ The numbers to watch are on the dashboard's Costs tab.
 - **Onboarding v3 (1.4.0): done, on `main` for TestFlight since 2026-12-30; not sent to the App Store.** Steps are listed in `lib/onboarding/steps.js`, screens in `components/onboarding/steps/`; test with `docs/NEW_USER_TESTING.md`. A new step also needs its `onb_*` events in the backend. Open items:
   - **Check on a phone** (the simulator can't): haptics, brightness going up and back down, video sound with the silent switch on, the camera, sending invites by SMS, Apple sign-in, the film's music going on over the login page, and the user's own music resuming after that.
   - **When 1.4.0 is live in the App Store** and most people have it, add `/invite/*` to the association files so invite links open the app. Steps: `sidequest-website/README.md`, "Later: let invite links open the app". Not earlier: older builds open those links on a missing screen.
-  - **Privacy (owner's decision):** update the privacy policy and the App Store privacy answers for contacts before submitting 1.4.0. The app sends contacts' names and phone numbers, and the backend stores them encrypted.
   - **VoiceOver** reads the contacts sheet in the friends hub as one item, so its rows and buttons can't be reached one by one.
 
 ## Delete the old large profile photos: **2027-01-30, after 14:00 UTC**
@@ -92,7 +90,6 @@ How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
 - Run `node scripts/backfill_daily_activity.js` (dry run), then with `--apply --expect-db geode_prod`, so the charts cover the time before tracking.
 - App: sessions, the sign-in steps and the banned screen need the next app release.
 - Downloads: add the four `ASC_*` settings. The vendor number is in App Store Connect under Payments and Financial Reports.
-- Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
 - Consider turning off email/password sign-up in the Firebase console: the app doesn't offer it, and it makes new accounts free for someone who is banned.
 
 ## Old server versions: clean-up policy, waiting for the owner
@@ -108,7 +105,6 @@ How it works: `geoapp_backend/docs/STORAGE_RULES.md`. Live since 2026-12-31, wit
 See `sidequest-website/README.md` for the setup.
 - **Transfer the `newside.quest` registration from Porkbun to Cloudflare, once Cloudflare supports `.quest`.** Checked 2026-12-28: `extension_not_supported`. Even if support arrives, it can't move before 2027-02-26 (60-day lock on new domains). Recheck from `sidequest-website/`: `npx cf registrar registrations transfer-check --domains '[{"domain_name":"newside.quest"}]'`. DNS and hosting are already on Cloudflare, so only registration and renewal would move.
 - **Shared SideQuest email as owner of the Cloudflare account.** The mailbox is `hq_sidequest@proton.me` (set up 2026-12-29). Add it to the SideQuest account as Super Administrator, confirm it can sign in, and only then consider removing anyone.
-- **Privacy policy review.** The text moved unchanged from September 2025. It doesn't mention contacts or phone sign-in, which the app uses now. Update it before the next App Store submission.
 - **`startside.quest`**: get control from Michael first. The live app depends on it, so it must stay online. Plan: `sidequest-website/DOMAIN_MIGRATION.md`.
 - **Release the move to `newside.quest` with the next app update.** It's on the local `newside-domain` branch in both repos. Before the app release, check that `https://api.newside.quest/healthz/` and `https://newside.quest/.well-known/apple-app-site-association` work. Deploy the backend branch (redirects `startside.quest`'s `/`, `/support` and `/privacy` to the new site), then follow `docs/RELEASING.md`, including its next-version-only URL step.
 
