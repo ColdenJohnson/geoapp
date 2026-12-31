@@ -12,6 +12,8 @@ import { AuthContext } from '@/hooks/AuthContext';
 
 const mockSignOut = jest.fn(async () => {});
 jest.mock('@react-native-firebase/auth', () => jest.fn(() => ({ signOut: mockSignOut })));
+const mockTrack = jest.fn();
+jest.mock('@/lib/analytics', () => ({ trackStep: (...args) => mockTrack(...args) }));
 jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext(null) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
 
@@ -44,6 +46,12 @@ describe('PermissionPrimer', () => {
     fireEvent.press(screen.getByLabelText('No 2'));
     expect(onResult).toHaveBeenCalledWith('declined', { declines: 2 });
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('reports a no that brings up another card, and leaves the last answer to the step', () => {
+    render(<PermissionPrimer stepId="contacts" card={copy(0)} declines={[copy(1), copy(2)]} request={jest.fn()} onResult={jest.fn()} />);
+    ['No 0', 'No 1', 'No 2'].forEach((label) => fireEvent.press(screen.getByLabelText(label)));
+    expect(mockTrack.mock.calls.map(([name]) => name)).toEqual(['onb_contacts_no1', 'onb_contacts_no2']);
   });
 
   it.each([['granted', 'granted'], ['limited', 'limited'], ['denied', 'denied_ios']])('system says %s after one no: %s', async (status, result) => {

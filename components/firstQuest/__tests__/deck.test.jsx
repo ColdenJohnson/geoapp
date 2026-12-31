@@ -114,7 +114,7 @@ describe('during the tour', () => {
     expect(topCard()).toBe(FIRST_QUEST_ID);
     expect(finishGuide).not.toHaveBeenCalled();
     await swipe(-200);
-    expect(finishGuide).toHaveBeenCalledWith('skipped');
+    expect(finishGuide).toHaveBeenCalledWith('skipped', 'swiped_away');
     expect(topCard()).toBe('cat');
   });
 
@@ -130,7 +130,7 @@ describe('during the tour', () => {
   it('can be skipped', async () => {
     const screen = await open(tour(), [FIRST, CAT]);
     fireEvent.press(screen.getByText('Skip the tour'));
-    expect(finishGuide).toHaveBeenCalledWith('skipped');
+    expect(finishGuide).toHaveBeenCalledWith('skipped', 'button');
   });
 
   it('asks again while the quest is missing, then gives up', async () => {

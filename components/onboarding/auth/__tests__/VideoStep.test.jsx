@@ -62,7 +62,7 @@ it('waits behind the card, then plays, and hands its last frame to the login pag
   await pass(20);
   expect(playCue).toHaveBeenCalledTimes(1); // the cue at 0
   act(() => { film().emit('playToEnd'); });
-  expect(onNext.mock.calls).toEqual([['finished', { variant: VIDEO.id, muted: false }]]);
+  expect(onNext.mock.calls).toEqual([['finished', { variant: VIDEO.id, muted: false, watched_pct: 100 }]]);
   expect(takeFilmEnd()).toMatchObject({ cues: { id: VIDEO.id } });
 });
 
@@ -89,14 +89,14 @@ it('shows Skip for 3 s after a tap, and skipping leaves no last frame', async ()
   fireEvent.press(screen.getByTestId('video-skip'));
   fireEvent.press(screen.getByTestId('video-skip'));
   await pass(200);
-  expect(onNext.mock.calls).toEqual([['skipped', { variant: VIDEO.id, muted: false }]]);
+  expect(onNext.mock.calls).toEqual([['skipped', { variant: VIDEO.id, muted: false, watched_pct: 0 }]]);
   expect(takeFilmEnd()).toBeNull();
 });
 
 it('moves on when the video cannot start or fails', async () => {
   render(element());
   await pass(4200);
-  expect(onNext.mock.calls).toEqual([['error', { variant: VIDEO.id, muted: false }]]);
+  expect(onNext.mock.calls).toEqual([['error', { variant: VIDEO.id, muted: false, watched_pct: 0 }]]);
   screen.unmount();
   onNext.mockClear();
   mockPlayers.length = 0;
@@ -216,7 +216,7 @@ describe('the sound', () => {
     await at(HANDOVER - 200);
     expect(onNext).not.toHaveBeenCalled();
     await at(HANDOVER + 5);
-    expect(onNext.mock.calls).toEqual([['finished', { variant: VIDEO.id, muted: false }]]);
+    expect(onNext.mock.calls).toEqual([['finished', { variant: VIDEO.id, muted: false, watched_pct: 100 }]]);
     expect(takeFilmEnd()).toBe(VIDEO);
     screen.unmount();
     await pass(1000);

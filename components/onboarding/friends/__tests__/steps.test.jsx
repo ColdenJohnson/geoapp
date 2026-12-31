@@ -14,6 +14,7 @@ import { findPeople, forgetPeople, reasonText } from '../people';
 jest.mock('@/hooks/AuthContext', () => ({ AuthContext: require('react').createContext({}) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) }));
 jest.mock('expo-contacts', () => ({ Fields: {}, getContactByIdAsync: jest.fn(async () => null), presentAccessPickerAsync: jest.fn(async () => []) }));
+jest.mock('@/lib/analytics', () => ({ trackStep: jest.fn() }));
 jest.mock('@/lib/api', () => ({ removeFriend: jest.fn(async () => ({ success: true })), searchUserByHandle: jest.fn(async () => []) }));
 jest.mock('@/lib/contactsSync', () => ({ syncContactsNow: jest.fn(async () => ({ ok: true, count: 3 })), hasSyncedContacts: jest.fn(async () => true) }));
 jest.mock('@/lib/contactDiscovery', () => ({ ...jest.requireActual('@/lib/contactDiscovery'), loadContacts: jest.fn(async () => []) }));
