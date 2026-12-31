@@ -108,7 +108,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     setLink(result.data);
     // Friends who joined already, and invites sent before the app was closed: those places stay filled.
     const { joined = [], sent = 0 } = result.data;
-    setInvited((now) => (now.length ? now : [...joined, ...Array(Math.max(0, Math.min(sent, PLACES) - joined.length)).fill({})]));
+    setInvited((now) => (now.length ? now : [...joined, ...Array(Math.max(0, sent - joined.length)).fill({})]));
     return result.data;
   }, []);
   useEffect(() => {
@@ -189,7 +189,7 @@ export default function InviteStep({ onNext, onSkip, flow }) {
     </>
   );
 
-  let counter = `${Math.min(invited.length, PLACES)} of ${PLACES} invited`;
+  let counter = invited.length > PLACES ? `${invited.length} invited` : `${invited.length} of ${PLACES} invited`;
   if (!invited.length && composers.length) counter = 'Link ready to send';
   const canSee = HAS_ACCESS.includes(status);
 

@@ -125,34 +125,92 @@ describe('WordsIn', () => {
 });
 
 describe('Slogans', () => {
-  const LINES = ['FORGET', 'THE SCROLL.', 'REMEMBER', 'THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.'];
-  const setup = (context) => {
-    const times = LINES.map((_, i) => Date.now() + (i + 1) * 900);
-    render(
-      <StepContext.Provider value={{ active: true, leaving: false, reduceMotion: false, ...context }}>
-        <Slogans times={times} width={350} height={400} />
-      </StepContext.Provider>,
-    );
-    LINES.forEach((line) => { fireEvent(screen.getByText(line), 'layout', { nativeEvent: { layout: { width: line.length * 70 } } }); });
+  const WORDS = ['FORGET', 'THE', 'SCROLL.', 'REMEMBER', 'FEELING.', 'GO', 'OUTSIDE.', 'BRING', 'PROOF.'];
+  const BEAT = 468.75;
+  // In small steps: each word sets the timer for the next one.
+  const play = async (ms) => {
+    for (let left = ms; left > 0; left -= 25) await wait(Math.min(25, left));
   };
-  const sizeOf = (line) => StyleSheet.flatten(screen.getByText(line).props.style).fontSize;
+  const element = (context, props) => (
+    <StepContext.Provider value={{ active: true, leaving: false, reduceMotion: false, ...context }}>
+      <Slogans startAt={Date.now()} width={350} height={250} {...props} />
+    </StepContext.Provider>
+  );
+  const setup = (context, props) => {
+    render(element(context, props));
+    WORDS.forEach((word) => { fireEvent(screen.getByText(word), 'layout', { nativeEvent: { layout: { width: word.length * 70 } } }); });
+  };
+  const shown = () => WORDS.filter((word) => screen.queryByText(word)).join(' ');
+  const taps = () => Haptics.impactAsync.mock.calls.length;
 
-  it('is one sentence for VoiceOver, fits its room, and taps once with every line', async () => {
+  it('shows one slogan at a time, a word a beat, each slogan in place of the last, in a loop', async () => {
     setup();
     expect(screen.getByLabelText('Forget the scroll. Remember the feeling. Go outside. Bring proof.')).toBeTruthy();
-    expect(LINES.reduce((sum, line) => sum + sizeOf(line) * 0.8, 0)).toBeLessThanOrEqual(400);
-    await wait(850);
-    expect(Haptics.impactAsync).not.toHaveBeenCalled();
-    await wait(100);
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-    await wait(10000);
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(6);
+    await play(5);
+    const seen = [shown()];
+    for (let beat = 1; beat <= 16; beat += 1) {
+      await play(BEAT);
+      seen.push(shown());
+    }
+    expect(seen).toEqual([
+      'FORGET', 'FORGET THE', 'FORGET THE SCROLL.', 'FORGET THE SCROLL.',
+      'REMEMBER', 'THE REMEMBER', 'THE REMEMBER FEELING.', 'THE REMEMBER FEELING.',
+      'GO', 'GO OUTSIDE.', 'GO OUTSIDE.', 'GO OUTSIDE.',
+      'BRING', 'BRING PROOF.', 'BRING PROOF.', 'BRING PROOF.',
+      'FORGET',
+    ]);
   });
 
-  it.each([['Reduce Motion', { reduceMotion: true }], ['another page on top', { active: false }]])('has no haptics with %s', async (_, context) => {
-    setup(context);
-    await wait(10000);
-    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  it('taps with every word of the first loop, then never again', async () => {
+    setup();
+    await play(5);
+    expect(taps()).toBe(1);
+    await play(BEAT * 2);
+    expect(taps()).toBe(3);
+    await play(BEAT * 14);
+    expect(taps()).toBe(10);
+    await play(BEAT * 32);
+    expect(taps()).toBe(10);
+  });
+
+  it('is as wide as the page, or smaller to fit its height', async () => {
+    const tall = () => ['FORGET', 'THE', 'SCROLL.'].reduce((sum, word) => sum + StyleSheet.flatten(screen.getByText(word).props.style).fontSize * 0.8, 0);
+    setup();
+    await play(BEAT * 2 + 5);
+    expect(tall()).toBeCloseTo(250);
+    screen.unmount();
+    setup({}, { height: 1000 });
+    await play(BEAT * 2 + 5);
+    ['FORGET', 'THE', 'SCROLL.'].forEach((word) => {
+      expect(StyleSheet.flatten(screen.getByText(word).props.style).fontSize * word.length * 0.7).toBeCloseTo(343);
+    });
+  });
+
+  it('waits for the film, pauses under the email sheet, and goes on without a second tap', async () => {
+    const startAt = Date.now();
+    setup({}, { startAt: null });
+    await play(3000);
+    expect(shown()).toBe('');
+    screen.rerender(element({}, { startAt: startAt + 3000 }));
+    await play(BEAT + 5);
+    expect([shown(), taps()]).toEqual(['FORGET THE', 2]);
+    screen.rerender(element({}, { startAt: startAt + 3000, paused: true }));
+    await play(5000);
+    expect([shown(), taps()]).toEqual(['FORGET THE', 2]);
+    screen.rerender(element({}, { startAt: startAt + 3000 }));
+    await play(5);
+    expect(taps()).toBe(2);
+    await play(BEAT);
+    expect([shown(), taps()]).toEqual(['FORGET THE SCROLL.', 3]);
+  });
+
+  it('with Reduce Motion shows whole slogans, 3 s each, and no haptics', async () => {
+    setup({ reduceMotion: true });
+    await play(5);
+    expect(shown()).toBe('FORGET THE SCROLL.');
+    await play(3000);
+    expect(shown()).toBe('THE REMEMBER FEELING.');
+    expect(taps()).toBe(0);
   });
 });
 

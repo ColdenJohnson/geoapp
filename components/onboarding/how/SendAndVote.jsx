@@ -19,7 +19,7 @@ import { type } from '@/theme/typography';
 
 const MINE = require('@/assets/onboarding/how/summit-mine.jpg');
 const FRIENDS = require('@/assets/onboarding/how/summit-friend.jpg');
-const FRIEND = require('@/assets/onboarding/how/friend.jpg');
+const FRIEND = require('@/assets/onboarding/how/friend-camera.jpg');
 
 // Both photos, decoded before the cards that show them. A decoded image is drawn at once and never loaded again, so there is no moment
 // without it. Until then (null) the file itself does.
@@ -121,13 +121,14 @@ function Side({ side, image, isVote, box, split, divider, enter, flip, bump, win
 // photos: what useVotePhotos() gave.
 export default function SendAndVote({ photos, width, height, isVote, active, onDone, reduceMotion }) {
   const colors = usePalette();
-  const cardWidth = Math.min(width * 0.49, (height - 72) * 0.68);
+  const cardWidth = Math.min(width * 0.55, (height - 64) * 0.7);
   const cardHeight = cardWidth * 1.4;
+  const apart = Math.min(cardWidth * 0.49, (width - cardWidth) / 2); // from the middle, so they overlap rather than leave the screen
   const box = {
     width, height, cardWidth, cardHeight,
     centers: [
-      { x: width / 2 - cardWidth * 0.49, y: height / 2 + 6 },
-      { x: width / 2 + cardWidth * 0.49, y: height / 2 - 30 },
+      { x: width / 2 - apart, y: height / 2 + 6 },
+      { x: width / 2 + apart, y: height / 2 - 30 },
     ],
   };
   const from = { x: box.centers[0].x, y: box.centers[0].y + cardHeight / 2 };
@@ -316,7 +317,7 @@ const styles = StyleSheet.create({
   side: { position: 'absolute', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   photo: { position: 'absolute', top: 0, left: 0 },
   back: { alignItems: 'center', justifyContent: 'center', gap: space.s3 },
-  friend: { width: 72, height: 72, borderRadius: 36 },
+  friend: { width: 80, height: 80, borderRadius: 40 },
   who: { position: 'absolute', top: space.s3, left: space.s3, right: space.s3, alignItems: 'flex-start' },
   whoPill: { height: 28, paddingHorizontal: space.s3, justifyContent: 'center' },
   edge: { borderWidth: 3 },

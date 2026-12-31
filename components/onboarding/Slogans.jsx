@@ -1,22 +1,21 @@
-// The words on the login page: a poster of lines as wide as the page, which come in one by one, each at its own moment (after the
-// film: with the notes of its music). The first statement steps back when the second one starts. The last line stays red.
-import React, { useContext, useEffect, useState } from 'react';
+// The slogans on the login page, on a loop: one word a beat, each as wide as the page, stacked. Then the words leave and the next
+// slogan replaces them. Every slogan takes one bar of the film's music, so after the film they stay in time with it.
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { StepContext } from '@/components/onboarding/stepContext';
+import WordsIn from '@/components/onboarding/WordsIn';
 import { usePalette } from '@/hooks/usePalette';
-import { motion, outExpo, soft } from '@/lib/onboarding/feel';
+import { rigid } from '@/lib/onboarding/feel';
 import { displayFonts } from '@/theme/typography';
 
-const LINES = ['FORGET', 'THE SCROLL.', 'REMEMBER', 'THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.'];
-export const LINE_COUNT = LINES.length;
+const SLOGANS = ['FORGET THE SCROLL.', 'REMEMBER THE FEELING.', 'GO OUTSIDE.', 'BRING PROOF.'].map((line) => line.split(' '));
+const WORDS = [...new Set(SLOGANS.flat())];
 const SPOKEN = 'Forget the scroll. Remember the feeling. Go outside. Bring proof.';
-const FORGOTTEN = 2; // lines that step back once the next one is there
-const FORGOTTEN_OPACITY = 0.42;
-const IN_MS = 420; // as soft as a plucked note
-const RED_MS = 520;
-const RISE = 18;
+export const BEAT_MS = 60000 / 128; // the film's music is 128 BPM
+const BAR_MS = BEAT_MS * 4;
+const LEAVE_MS = 200; // the words go this long before the next bar
+const STILL_MS = 3000; // Reduce Motion: a whole slogan at a time
 const MEASURE_AT = 100; // font size used to measure
 // Nunito's own line box, as shares of the font size. iOS cuts letters off at a smaller lineHeight, so the text keeps this one
 // and negative margins bring the lines together: capitals (0.705 high) with a small gap.
@@ -24,88 +23,85 @@ const LINE_BOX = 1.364;
 const ABOVE_CAPITALS = 0.306;
 const LINE_HEIGHT = 0.8;
 
-function Line({ text, fontSize, at, backAt, staysRed }) {
+// What happens in one loop, and when. words: how many are there.
+const MOVING = SLOGANS.flatMap((words, line) => [
+  ...words.map((_, i) => ({ line, words: i + 1, at: line * BAR_MS + i * BEAT_MS })),
+  { line, words: words.length, leaving: true, at: (line + 1) * BAR_MS - LEAVE_MS },
+]);
+const STILL = SLOGANS.map((words, line) => ({ line, words: words.length, at: line * STILL_MS }));
+
+// startAt: when the first word lands, as a Date.now() value; null = not yet. width/height: the room it has.
+export default function Slogans({ startAt, paused = false, width, height }) {
   const colors = usePalette();
-  const { leaving, reduceMotion } = useContext(StepContext);
-  const shown = useSharedValue(0);
-  const red = useSharedValue(1);
-  const back = useSharedValue(1); // opacity
-  useEffect(() => {
-    if (reduceMotion) {
-      shown.value = withTiming(1, { duration: motion.reduced });
-      red.value = staysRed ? 1 : 0;
-      back.value = backAt ? FORGOTTEN_OPACITY : 1;
-      return;
-    }
-    const wait = (moment) => Math.max(0, moment - Date.now());
-    shown.value = withDelay(wait(at), withTiming(1, { duration: IN_MS, easing: outExpo }));
-    if (!staysRed) red.value = withDelay(wait(at) + IN_MS / 2, withTiming(0, { duration: RED_MS }));
-    if (backAt) back.value = withDelay(wait(backAt), withTiming(FORGOTTEN_OPACITY, { duration: RED_MS }));
-    // Plays once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (leaving) shown.value = withTiming(0, { duration: motion.leave });
-  }, [leaving, shown]);
-  const animated = useAnimatedStyle(() => ({
-    opacity: shown.value * back.value,
-    color: interpolateColor(red.value, [0, 1], [colors.text, colors.accent]),
-    transform: [{ translateY: reduceMotion ? 0 : (1 - shown.value) * RISE }],
-  }));
-  return (
-    <Animated.Text
-      allowFontScaling={false} // already as wide as the page
-      numberOfLines={1}
-      style={[styles.line, {
-        fontSize, lineHeight: fontSize * LINE_BOX, letterSpacing: -fontSize * 0.03,
-        marginTop: -fontSize * ABOVE_CAPITALS, marginBottom: fontSize * (ABOVE_CAPITALS + LINE_HEIGHT - LINE_BOX),
-      }, animated]}
-    >
-      {text}
-    </Animated.Text>
-  );
-}
-
-// times: when each line comes in, as Date.now() values. width/height: the room it has.
-export default function Slogans({ times, width, height }) {
   const { active, reduceMotion } = useContext(StepContext);
-  const [measured, setMeasured] = useState({}); // line -> width at MEASURE_AT
-  const ready = LINES.every((line) => measured[line]);
+  const [measured, setMeasured] = useState({}); // word -> width at MEASURE_AT
+  const [step, setStep] = useState(-1); // goes on counting in every loop
+  const origin = useRef(null); // when step 0 was, or would have been
+  const ready = WORDS.every((word) => measured[word]);
+  const steps = reduceMotion ? STILL : MOVING;
+  const loopMs = SLOGANS.length * (reduceMotion ? STILL_MS : BAR_MS);
 
   useEffect(() => {
-    if (!active || reduceMotion) return undefined;
-    const timers = times.filter((time) => time > Date.now()).map((time) => globalThis.setTimeout(soft, time - Date.now()));
-    return () => timers.forEach((timer) => globalThis.clearTimeout(timer));
-  }, [active, reduceMotion, times]);
+    if (!ready || !active || paused || startAt === null) return undefined;
+    const timeOf = (n) => (n < 0 ? 0 : Math.floor(n / steps.length) * loopMs + steps[n % steps.length].at);
+    const next = step + 1;
+    origin.current ??= startAt;
+    // Each step goes by the start, not by the one before, so nothing adds up. After a pause it goes on from where it was.
+    if (Date.now() - origin.current - timeOf(next) > BEAT_MS) origin.current = Date.now() - timeOf(Math.max(step, 0));
+    const timer = globalThis.setTimeout(() => {
+      if (!reduceMotion && next < steps.length && !steps[next].leaving) rigid(); // the first loop only
+      setStep(next);
+    }, Math.max(0, origin.current + timeOf(next) - Date.now()));
+    return () => globalThis.clearTimeout(timer);
+  }, [active, loopMs, paused, ready, reduceMotion, startAt, step, steps]);
 
-  const sizes = LINES.map((line) => (width / measured[line]) * MEASURE_AT * 0.98);
-  const tall = sizes.reduce((sum, size) => sum + size * LINE_HEIGHT, 0);
-  const fit = Math.min(1, height / tall); // a short screen: all smaller, so the lines keep their proportions
+  // As wide as the page, unless the slogan would then be too tall.
+  const sizes = useMemo(() => SLOGANS.map((words) => {
+    const wide = words.map((word) => (width / measured[word]) * MEASURE_AT * 0.98);
+    const fit = Math.min(1, height / wide.reduce((sum, size) => sum + size * LINE_HEIGHT, 0));
+    return wide.map((size) => size * fit);
+  }), [height, measured, width]);
 
+  const now = step < 0 ? null : steps[step % steps.length];
+  const words = now ? SLOGANS[now.line] : [];
   return (
-    <View style={{ width }} accessible accessibilityRole="text" accessibilityLabel={SPOKEN} testID="slogans">
-      {ready ? LINES.map((line, index) => (
-        <Line
-          key={line}
-          text={line}
-          fontSize={sizes[index] * fit}
-          at={times[index]}
-          backAt={index < FORGOTTEN ? times[FORGOTTEN] : 0}
-          staysRed={index === LINES.length - 1}
-        />
-      )) : (
+    <View
+      // As tall as the whole slogan from its first word, so the words don't move as more come in.
+      style={{ width, height: now ? sizes[now.line].reduce((sum, size) => sum + size * LINE_HEIGHT, 0) : undefined }}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={SPOKEN}
+      testID="slogans"
+    >
+      {words.slice(0, now?.words).map((word, index) => {
+        const fontSize = sizes[now.line][index];
+        return (
+          <WordsIn
+            key={`${now.line}-${index}`}
+            text={word}
+            accentWord={index === words.length - 1 ? word : undefined}
+            exiting={Boolean(now.leaving)}
+            haptic="none"
+            fixedSize
+            accessibilityRole="text"
+            containerStyle={{ marginTop: -fontSize * ABOVE_CAPITALS, marginBottom: fontSize * (ABOVE_CAPITALS + LINE_HEIGHT - LINE_BOX) }}
+            style={{ fontFamily: displayFonts.black, fontSize, lineHeight: fontSize * LINE_BOX, letterSpacing: -fontSize * 0.03, color: colors.text }}
+          />
+        );
+      })}
+      {ready ? null : (
         <View style={styles.measure} pointerEvents="none">
-          {LINES.map((line) => (
+          {WORDS.map((word) => (
             <Text
-              key={line}
+              key={word}
               allowFontScaling={false}
               onLayout={({ nativeEvent }) => {
-                const lineWidth = nativeEvent.layout.width;
-                setMeasured((now) => ({ ...now, [line]: lineWidth || 1 }));
+                const wordWidth = nativeEvent.layout.width;
+                setMeasured((all) => ({ ...all, [word]: wordWidth || 1 }));
               }}
-              style={[styles.line, styles.measureText]}
+              style={styles.measureText}
             >
-              {line}
+              {word}
             </Text>
           ))}
         </View>
@@ -115,7 +111,6 @@ export default function Slogans({ times, width, height }) {
 }
 
 const styles = StyleSheet.create({
-  line: { fontFamily: displayFonts.black },
   measure: { position: 'absolute', opacity: 0, width: 4000, alignItems: 'flex-start' },
-  measureText: { fontSize: MEASURE_AT, letterSpacing: -MEASURE_AT * 0.03 },
+  measureText: { fontFamily: displayFonts.black, fontSize: MEASURE_AT, letterSpacing: -MEASURE_AT * 0.03 },
 });

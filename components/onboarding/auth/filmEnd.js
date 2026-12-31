@@ -16,10 +16,9 @@ export const handoverOf = (cues) => cues.handoverMs ?? cues.durationMs;
 // How long the music goes on after that.
 export const musicAfter = (cues) => cues.tail.startMs + cues.tail.durationMs - handoverOf(cues);
 
-// The Date.now() values of `count` moments in that music: its notes, from the cue file. Without them, spread over the first half.
-export function momentsAfter(cues, count) {
-  const { accentsMs = [] } = cues.tail;
-  const from = handoverOf(cues);
-  const step = musicAfter(cues) / 2 / count;
-  return Array.from({ length: count }, (_, i) => filmStart + (accentsMs.length >= count ? accentsMs[i] : from + (i + 1) * step));
+// When the next beat of the film's music is, as a Date.now() value. Just missed one? Then that one: now.
+const JUST_MISSED_MS = 120;
+export function nextBeat(beatMs) {
+  const beat = Math.ceil((Date.now() - filmStart - JUST_MISSED_MS) / beatMs);
+  return filmStart + beat * beatMs;
 }
