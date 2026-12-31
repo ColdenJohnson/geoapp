@@ -78,6 +78,11 @@ How it works: `geoapp_backend/docs/ADMIN_DASHBOARD.md`. To go live:
 - Privacy policy and App Store privacy answers were left unchanged on purpose. Usage tracking is new; review both before the next submission.
 - Consider turning off email/password sign-up in the Firebase console: the app doesn't offer it, and it makes new accounts free for someone who is banned.
 
+## Photo storage rules
+How it works: `geoapp_backend/docs/STORAGE_RULES.md`. Live since 2026-12-31, without an expiry date: only signed-in people can upload, and nobody can list or delete from outside.
+- **2027-01-14: close `images/` to signed-out people.** 40 older photos have a saved link that only works while a photo can be opened by its exact name. Run `node scripts/fix_stale_photo_links.js` (dry run, then `--apply`), then change the one rule. Steps are in that doc.
+- Later: Firebase App Check, once builds up to 1.4.0 are gone. The app doesn't have it, so turning it on now would stop all uploads.
+
 ## Website and domains
 See `sidequest-website/README.md` for the setup.
 - **Transfer the `newside.quest` registration from Porkbun to Cloudflare, once Cloudflare supports `.quest`.** Checked 2026-12-28: `extension_not_supported`. Even if support arrives, it can't move before 2027-02-26 (60-day lock on new domains). Recheck from `sidequest-website/`: `npx cf registrar registrations transfer-check --domains '[{"domain_name":"newside.quest"}]'`. DNS and hosting are already on Cloudflare, so only registration and renewal would move.
