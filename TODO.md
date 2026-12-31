@@ -30,6 +30,12 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
   - **Privacy (owner's decision):** update the privacy policy and the App Store privacy answers for contacts before submitting 1.4.0. The app sends contacts' names and phone numbers, and the backend stores them encrypted.
   - **VoiceOver** reads the contacts sheet in the friends hub as one item, so its rows and buttons can't be reached one by one.
 
+## Delete the old large profile photos: **30 days after the shrink script ran** (2027-01-31 if it ran on 2027-01-01)
+`scripts/shrink_profile_photos.js` in `geoapp_backend/` made 400 px copies and listed the originals in the collection `retiredprofilephotos`. In `geoapp_backend/`:
+1. `node scripts/delete_retired_profile_photos.js` (dry run: prints how many are due).
+2. `node scripts/delete_retired_profile_photos.js --apply --expect-db geode_prod`. It skips anything retired less than 30 days ago or still in use, and can be run again.
+3. When a dry run says 0 are due and none are left waiting, remove both scripts, their test and the collection.
+
 ## Remove legacy compat: **2027-01-06**
 - Follow step 4 of `geoapp_backend/docs/BACKEND_RELEASES.md`: count `[legacy-compat]` log lines in Cloud Run for the last 7 days. If old builds are near zero, remove it.
 - What it covers: App Store 1.3.4 and 1.3.5 build 329, the pre-redesign builds.
@@ -41,7 +47,7 @@ Backend and website are live, and 1.3.6 (338) was submitted for review on 2026-1
 - **Deploy branch is now `redesign-v2`** (built on `redesign`): feed reactions/comments/owner, `/activity` + unread, comment edit/delete, reports + hiding reported content, suggestion fixes, `/healthz`. The v2 app (TestFlight 333+) needs it for the feed social data, Notifications, reports and comment edits.
 - New indexes on deploy: PhotoReaction `{photo_id, createdAt}`, Report (partial unique on open reports). New field `UserProfile.activity_seen_at`.
 - Run `scripts/make_all_pins_public.js --apply` against prod (privacy concept removed).
-- Run `scripts/backfill_thumbnails.js --apply` against prod (adds `thumb_url` to existing photos). It needs credentials with write access to the `geoapp-fb` bucket.
+- Done: `scripts/backfill_thumbnails.js --apply` against prod (seen in the bucket on 2026-12-31).
 - Check that prod has the unique `{created_by, client_upload_id}` index; the test DB doesn't.
 - `/view_photos_by_pin` and `/ranked_quests` still return everything with no limits. Both screens are cache-first, but add pagination if quests grow large.
 - `PATCH /update_user_profile/:uid` is now owner-only. Before, any signed-in user could edit any profile.
